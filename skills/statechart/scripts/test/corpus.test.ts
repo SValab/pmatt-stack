@@ -58,7 +58,10 @@ for (const name of fs.readdirSync(corpus)) {
 
 test("a spec in a folder whose name is not ASCII checks under the POSIX locale", { skip }, () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "spec-é");
-  fs.cpSync(path.join(corpus, "Login"), dir, { recursive: true });
+  // fs.cpSync fails to create a non-ASCII folder on Windows, so copy file by file.
+  fs.mkdirSync(dir);
+  for (const f of fs.readdirSync(path.join(corpus, "Login")))
+    fs.copyFileSync(path.join(corpus, "Login", f), path.join(dir, f));
   const out = path.join(dir, "out");
   const r = spawnSync(
     process.execPath,

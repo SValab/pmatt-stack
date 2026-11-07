@@ -12,7 +12,7 @@ A test checks the cases that someone thought to write. Formal verification check
 
 The tool you pick sets the toolchain. Before the first run, tell the user which toolchain you will use and what this machine lacks.
 
-- **TLA+ through the `statechart` skill:** Node 22.18+ (or Bun 1.1.5+ or Deno 2+), Java 11+, and TLC (`tla2tools.jar`). If mise is installed, it installs Java and TLC on the first run. On Windows, run `statechart` from WSL, because its scripts need a POSIX `/bin/sh` and process groups. Git Bash is enough for the rest of this skill.
+- **TLA+ through the `statechart` skill:** Node 22.18+ (or Bun 1.1.5+ or Deno 2+), Java 11+, and TLC (`tla2tools.jar`). If mise is installed, it installs Java and TLC on the first run. On Windows, Git Bash or PowerShell with a Windows build of Node runs `statechart` and the rest of this skill.
 - **Any other verifier:** the version the repo pins, or the newest release you can install. Record the version in the generated skill.
 
 ## Choose the target from the code

@@ -40,6 +40,9 @@ import {
 import { addPast, deadEnds, finder, lasso, mark } from "./passes/annotate.ts";
 import { pathGraph } from "./passes/paths.ts";
 
+// TLC on Windows ends its lines with CRLF.
+const noCr = (line: string) => (line.endsWith("\r") ? line.slice(0, -1) : line);
+
 export function* fileLines(file: string) {
   const fd = fs.openSync(file, "r");
   try {
@@ -55,10 +58,10 @@ export function* fileLines(file: string) {
         kept = end;
         continue;
       }
-      yield* buf.toString("utf8", 0, cut).split("\n");
+      yield* buf.toString("utf8", 0, cut).split("\n").map(noCr);
       kept = buf.copy(buf, 0, cut + 1, end);
     }
-    yield buf.toString("utf8", 0, kept);
+    yield noCr(buf.toString("utf8", 0, kept));
   } finally {
     fs.closeSync(fd);
   }
@@ -94,10 +97,10 @@ const runChild = (file: string, args: string[], options: { cwd: string; env: Nod
 
 export const killGroup = (pid: number) =>
   new Promise((resolve) =>
-    spawn("/bin/sh", ["-c", 'kill -s KILL -- "-$1"', "sh", String(pid)], { stdio: "ignore" }).on(
-      "exit",
-      resolve,
-    ),
+    (process.platform === "win32"
+      ? spawn("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true })
+      : spawn("/bin/sh", ["-c", 'kill -s KILL -- "-$1"', "sh", String(pid)], { stdio: "ignore" })
+    ).on("exit", resolve),
   );
 
 export const messageOf = (error: unknown) =>
@@ -141,10 +144,10 @@ function* outputLines(output: Output) {
       rest = buf;
       continue;
     }
-    yield* utf8.decode(buf.subarray(0, cut)).split("\n");
+    yield* utf8.decode(buf.subarray(0, cut)).split("\n").map(noCr);
     rest = buf.subarray(cut + 1);
   }
-  yield utf8.decode(rest);
+  yield noCr(utf8.decode(rest));
 }
 
 const messagesOf = (output: Output): Iterable<Part> => ({
@@ -281,9 +284,13 @@ export async function check(specFile: string, configFile: string): Promise<Check
     const runJava = (name: string, main: string, args: string[], jvm: string[] = []) => {
       const tmp = path.join(dir, `tmp-${name}`);
       fs.mkdirSync(tmp);
+      // Windows cannot spawn a shebang script, so a JAVA wrapper written in TypeScript runs on
+      // this runtime there. The tests use one to record TLC's output.
+      const viaRuntime = process.platform === "win32" && /\.[cm]?[jt]s$/.test(tlc.java);
       return runToFiles(
-        tlc.java,
+        viaRuntime ? process.execPath : tlc.java,
         [
+          ...(viaRuntime ? [...process.execArgv, tlc.java] : []),
           `-Djava.io.tmpdir=${tmp}`,
           `-DTLA-Library=${folder}`,
           ...jvm,

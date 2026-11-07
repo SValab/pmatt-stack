@@ -97,9 +97,9 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `pr` | model | M:engineering/pr, P:poteto-mode/playbooks/opening-a-pr.md | One template: Why, Summary visual, What changed, Evidence, Merge danger (door and blast radius), Verification. Add pstack's commit and stack mechanics. Write PR prose with `writing-files`. Write the body to a file and pass `--body-file`. |
 | `create-verification-skill` | model | P:create-verification-skill | The generated `verify-<app>` skill replaces `control-ui` and `control-cli`. For a web UI it may drive the built-in browser (`mcp__Claude_Browser__*`). |
 | `maintain-verification-skill` | model | P:maintain-verification-skill | Port. |
-| `create-formal-verification-skill` | user | P:create-formal-verification-skill | Port. Name the toolchain: Node 22.18+, Java, TLC, and Git Bash or WSL. |
+| `create-formal-verification-skill` | user | P:create-formal-verification-skill | Port. Name the toolchain: Node 22.18+, Java, TLC, and Git Bash or PowerShell. |
 | `maintain-formal-verification-skill` | user | P:maintain-formal-verification-skill | Port. |
-| `statechart` | model | P:statechart | Port the scripts unchanged. Keep the test corpus. |
+| `statechart` | model | P:statechart | Port the scripts with Windows support: `taskkill /T` in place of POSIX process groups, CRLF-safe line reading, and a TypeScript `JAVA` wrapper run through Node. Keep the test corpus. |
 
 ### Learning and improving
 

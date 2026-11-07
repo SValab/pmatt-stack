@@ -21,5 +21,3 @@ Babysitting starts when the user asks for it, which is normally once a phase or 
 9. **Stop at the human's line.** Owner approval is a wait, not a blocker to fix. Babysitting never authorizes merging. Only an explicit request to merge, land, ship, or merge when ready does. Route that request to Shipping. Surface the escalation and keep working the rest. After `READY`, a queued `WAITING`/`merge-queue` stop, or `COMPLETE`, sweep the run's triage decisions once. Offer any pattern worth keeping as a candidate entry in `../references/review-bot-triage.md` in its own PR. Never keep it only in private memory.
 
 `drive` ends at merge-ready. Landing the stack is `playbooks/shipping.md`.
-
-The watcher's thread annotations `isBugbot` and `bugbotReviewPasses` recognize only one upstream bot. Ignore those fields and count passes from the review history.

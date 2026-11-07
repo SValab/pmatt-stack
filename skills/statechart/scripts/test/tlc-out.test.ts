@@ -18,6 +18,7 @@ const plain = (text: string) => [...plainText(readMessages(text))].join("");
 
 const steady = (text: string) =>
   text
+    .replace(/\r\n/g, "\n")
     .replace(/"chart-[0-9a-f]{32}"/g, '"chart"')
     .replace(/\bfp \d+ and seed -?\d+/g, "fp _ and seed _")
     .replace(/\[pid: \d+\]/g, "[pid: _]")

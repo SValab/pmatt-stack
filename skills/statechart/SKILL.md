@@ -15,11 +15,15 @@ Work in a scratch folder such as `.scratch/statechart/<topic>/`, away from produ
 sh "<skill dir>/scripts/statechart" SPEC.tla [--config FILE] [--view FILE] [--out DIR]
 ```
 
-`<skill dir>` is the base directory that the Skill tool reports when it loads this skill. Call the launcher through `sh`, because a Windows checkout does not keep the launcher's executable bit.
+`<skill dir>` is the base directory that the Skill tool reports when it loads this skill. Call the launcher through `sh`, because a Windows checkout does not keep the launcher's executable bit. Without a POSIX shell, call Node directly:
+
+```sh
+node --disable-warning=ExperimentalWarning "<skill dir>/scripts/statechart.ts" SPEC.tla [--config FILE] [--view FILE] [--out DIR]
+```
 
 ### Toolchain
 
-- **Shell.** On Windows, run the command from WSL. The scripts spawn `/bin/sh` and kill POSIX process groups, and a Windows build of Node can do neither. A run from Git Bash with a Windows build of Node should fail, going by the source. That run is untested. macOS and Linux need nothing extra.
+- **Shell.** On Windows, run the command from Git Bash or PowerShell with a Windows build of Node. To stop TLC, the scripts run `taskkill /T` on Windows and kill the TLC process group on macOS and Linux.
 - **Runtime.** Node 22.18 to 22.x, or Node 23.6 or later, runs the TypeScript directly. Bun 1.1.5 or later, or Deno 2.0 or later, also works. The launcher tries Node, then Bun, then Deno, and uses the first one it finds.
 - **Java and TLC.** On the first run, mise installs Java (`java@temurin-25`) and `tla2tools.jar` 1.7.4, so that run needs the network. Without mise, set `TLA2TOOLS` to the path of `tla2tools.jar` and `JAVA` to a Java 11 or later binary.
 

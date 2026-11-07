@@ -108,23 +108,39 @@ try {
         ...(flags.view ? [flags.view] : []),
       ],
       {
-        detached: true,
+        // On Windows a detached worker has no console, and its java children can then fail to
+        // start (0xC0000142). taskkill /T reaches the whole tree without a process group.
+        detached: process.platform !== "win32",
         stdio: ["ignore", "inherit", "inherit"],
-        env: { ...process.env, TMPDIR: tmp },
+        env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp },
+        windowsHide: true,
       },
     );
-    janitor = spawn(
-      "/bin/sh",
-      [
-        "-c",
-        'while read -r line; do :; done; kill -s KILL -- "-$1"; rm -rf -- "$2" "$3"',
-        "sh",
-        String(worker.pid),
-        stage,
-        tmp,
-      ],
-      { detached: true, stdio: ["pipe", "ignore", "ignore"] },
-    );
+    janitor =
+      process.platform === "win32"
+        ? spawn(
+            process.execPath,
+            [
+              "-e",
+              'process.stdin.resume().on("end", () => { require("child_process").spawnSync("taskkill", ["/T", "/F", "/PID", process.argv[1]], { stdio: "ignore", windowsHide: true }); for (const d of process.argv.slice(2)) require("fs").rmSync(d, { recursive: true, force: true }); });',
+              String(worker.pid),
+              stage,
+              tmp,
+            ],
+            { detached: true, stdio: ["pipe", "ignore", "ignore"], windowsHide: true },
+          )
+        : spawn(
+            "/bin/sh",
+            [
+              "-c",
+              'while read -r line; do :; done; kill -s KILL -- "-$1"; rm -rf -- "$2" "$3"',
+              "sh",
+              String(worker.pid),
+              stage,
+              tmp,
+            ],
+            { detached: true, stdio: ["pipe", "ignore", "ignore"] },
+          );
     const exited = new Promise<number>((resolve) =>
       worker.on("exit", (code) => resolve(code ?? 2)),
     );
