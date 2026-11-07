@@ -1,0 +1,9 @@
+{
+  "name": "pmatt-stack",
+  "description": "Matt Pocock's skills and Lauren Tan's pstack, merged into one Claude Code plugin: planning, grilling, TDD, debugging, verification, review, and PR landing.",
+  "author": {
+    "name": "Shahil"
+  },
+  "license": "MIT",
+  "keywords": ["skills", "workflow", "tdd", "code-review", "grilling", "verification", "principles"]
+}

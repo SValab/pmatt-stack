@@ -1,0 +1,36 @@
+---
+name: implement
+description: Build one ticket or a planned piece of work test-first, commit it, review it against the pre-ticket commit, and finish the ticket.
+disable-model-invocation: true
+---
+
+Implement the work described by the user in the spec or tickets.
+
+If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
+
+Before any edit, record the **pre-ticket commit** with `git rev-parse HEAD`. Every later review diffs against it.
+
+Write the **throughput checkpoint** as four items in the session's task list:
+
+- **Blocking first steps.** Run these steps before any fan-out.
+- **Independent workstreams.** Run work on disjoint files, services, or layers in parallel. Run work that writes to a shared target in series.
+- **Shared mutable state.** By default, split the shared state so each worker writes its own part. Serialize only when a real invariant requires it.
+- **Smallest safe decomposition.** If one worker is best, say why.
+
+When an item does not apply, for example because the work touches one file or has no fan-out, write it as `n/a: <reason>`.
+
+Call the Skill tool with "tdd" where possible, at pre-agreed seams.
+
+Run typechecking regularly, single test files regularly, and the full test suite once at the end. A git worktree has no gitignored files, such as fixtures, credentials, and `.env` files, so tests that need those files skip. A skipped test is not a pass. Name each skipped test, and either copy the missing files into the worktree or run that test from the main checkout.
+
+When the work is a refactor, call the Skill tool with "principles" and read `minimize-reader-load.md` for the reader-load test. If the refactor does not lower reader load somewhere, revert it.
+
+Commit your work to the current branch.
+
+Then call the Skill tool with "code-review" and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Fix each finding, rerun the test files the fixes touch, and commit the fixes.
+
+Finish the ticket the way the issue tracker doc says:
+
+- Tick each acceptance criterion the work meets.
+- When every criterion is met, close the ticket.
+- When a criterion is unmet, leave the ticket open, relabel it `ready-for-human`, and comment with what is left and why.

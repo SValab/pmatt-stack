@@ -1,0 +1,13 @@
+{
+  "name": "pmatt-stack",
+  "owner": {
+    "name": "Shahil"
+  },
+  "plugins": [
+    {
+      "name": "pmatt-stack",
+      "source": "./",
+      "description": "Matt Pocock's skills and Lauren Tan's pstack, merged for Claude Code."
+    }
+  ]
+}

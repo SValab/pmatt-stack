@@ -1,0 +1,112 @@
+---
+name: setup-pmatt-stack
+description: Configure this repo for pmatt-stack once, with its issue tracker, triage labels, domain doc layout, and an optional verification skill.
+disable-model-invocation: true
+---
+
+# Setup pmatt-stack
+
+Scaffold the per-repo configuration that the planning, triage, and building skills read at run time:
+
+- **Issue tracker**: where specs and tickets live. Local markdown under `.scratch/`, GitHub, or GitLab.
+- **Labels**: the strings for the five triage roles, and the `wayfinder:*` labels.
+- **Domain docs**: where `GLOSSARY.md` and ADRs live, and the rules for reading them.
+
+This is a prompt-driven skill, not a script. Explore, present what you found, confirm with the user, then write.
+
+## Process
+
+### 1. Explore
+
+Look at the repo's starting state. Read what exists rather than assuming. Check each of these:
+
+- `git remote -v` and `.git/config`: is there a GitHub or GitLab remote?
+- `CLAUDE.md` and `AGENTS.md` at the repo root: does either exist, and does either already hold an `## Agent skills` section?
+- `GLOSSARY.md` and `GLOSSARY-MAP.md` at the repo root, and the legacy `CONTEXT.md` and `CONTEXT-MAP.md`. If a legacy file exists, offer to `git mv` it to its `GLOSSARY` name and use the new name in `docs/agents/domain.md`.
+- `docs/adr/` and any `src/*/docs/adr/` folders.
+- `docs/agents/`: does this skill's earlier output already exist?
+- `.scratch/`: a sign that local-markdown tickets are already in use. Check whether `.gitignore` excludes it.
+- A `verify-*` skill in `.claude/skills/`, or another harness that drives the real app.
+- Monorepo signals: a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. No such signal means single-context, the layout of almost every repo.
+
+### 2. Present findings and ask
+
+Summarise what is present and what is missing. Then take the sections in order. Ask about one section, get its answer, then move to the next. Lead each section with the recommended answer so the user can accept it in a word. Skip a section that exploration already settled.
+
+**Section A: Issue tracker.**
+
+> The issue tracker is where specs and tickets live for this repo. `to-spec`, `to-tickets`, `triage`, `wayfinder`, `implement`, and `implement-spec` read from it and write to it. They need to know whether to write a markdown file under `.scratch/`, call `gh issue create`, or call `glab issue create`.
+
+Recommend **Local markdown** unless the user says otherwise:
+
+- **Local markdown**: tickets live as files under `.scratch/<feature>/` in this repo. When `.gitignore` excludes `.scratch/`, the tickets stay in this checkout only, and a worktree does not see them. Say so, and ask whether to keep it ignored.
+- **GitHub**: tickets live in the repo's GitHub Issues, through the `gh` CLI.
+- **GitLab**: tickets live in the repo's GitLab Issues, through the [`glab`](https://gitlab.com/gitlab-org/cli) CLI.
+- **Other** (Azure DevOps, Jira, Linear): ask the user to describe the workflow in one paragraph, and record it as prose.
+
+Record the choice in `docs/agents/issue-tracker.md`. The GitHub and GitLab templates carry a "PRs as a request surface" flag, set to **no**. Leave it and don't raise it. A user who wants external PRs in the triage queue can change the flag later.
+
+A GitHub or GitLab tracker needs a reachable repo. When the user picks one and no remote points at that host, get the repo URL from them and wire it up (`git init` if needed, `git remote add origin <url>`) before going further. This step is done when `gh repo view` or `glab repo view` prints the project from inside this folder. If the command fails, stop and tell the user what is missing.
+
+**Section B: Triage labels.** Ask exactly one question:
+
+> Do you want to keep the default triage labels? (recommended: **yes**)
+
+The defaults are the five roles, each label equal to its name: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as they are. Collect overrides only on **no**, so `triage` applies the existing labels instead of creating duplicates. A user usually answers no because the tracker already uses other names, such as `bug:triage` for `needs-triage`.
+
+**Section C: Domain docs.** Default to **single-context**: one `GLOSSARY.md` and `docs/adr/` at the repo root. It fits almost every repo, so write it without asking. Offer **multi-context** (a root `GLOSSARY-MAP.md` that points to one `GLOSSARY.md` per context) only when exploration found monorepo signals, and then confirm which layout the user wants.
+
+### 3. Confirm and edit
+
+Show the user a draft of:
+
+- the `## Agent skills` block for the instruction file (see step 4),
+- `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
+
+Let them edit before you write.
+
+### 4. Write
+
+**Pick the instruction file.** If `CLAUDE.md` exists, edit it. Otherwise, if `AGENTS.md` exists, edit it. If neither exists, recommend creating `CLAUDE.md`, because Claude Code reads it, and confirm with the user. Never create one of the two when the other already exists.
+
+If an `## Agent skills` block already exists, update it in place rather than appending a duplicate. Don't touch the sections around it.
+
+The block:
+
+```markdown
+## Agent skills
+
+### Issue tracker
+
+[one-line summary of where tickets live]. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+[one-line summary of the label vocabulary]. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+[one-line summary of the layout: "single-context" or "multi-context"]. See `docs/agents/domain.md`.
+```
+
+**Write the docs files** from the seed templates in this skill's folder:
+
+- [issue-tracker-local.md](./issue-tracker-local.md): local-markdown tracker
+- [issue-tracker-github.md](./issue-tracker-github.md): GitHub tracker
+- [issue-tracker-gitlab.md](./issue-tracker-gitlab.md): GitLab tracker
+- [triage-labels.md](./triage-labels.md): label mapping
+- [domain.md](./domain.md): domain doc rules and layout
+
+For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from the user's description. Give it the same three sections the templates have: conventions, what "publish to the issue tracker" means, and what "fetch the relevant ticket" means.
+
+**Create the labels** on GitHub or GitLab when the tracker lacks them: each configured triage label, plus `wayfinder:map`, `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling`, and `wayfinder:task`. Use `gh label create <name>` or `glab label create --name <name>`. A local tracker needs no labels.
+
+### 5. Offer a verification skill
+
+If exploration found no `verify-*` skill and no other harness that drives the real app, offer once: "Do you want a project verification skill, so agents can drive the app the way a user does and prove a change works? I can generate one with `create-verification-skill`." On yes, call the Skill tool with `pmatt-stack:create-verification-skill`. On no, move on and don't repeat the offer.
+
+If the code holds a race, an invariant, or a retry path that tests rarely reach, mention once that `/pmatt-stack:create-formal-verification-skill` can prove such a property. It is user-invoked, so the user types it.
+
+### 6. Done
+
+Tell the user the setup is complete and which skills now read these files. They can edit `docs/agents/*.md` directly later. Re-run this skill only to switch trackers or start over.

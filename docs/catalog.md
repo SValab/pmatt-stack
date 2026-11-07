@@ -1,0 +1,191 @@
+# Catalog: what the plugin ships and where each skill comes from
+
+This file is the contract for the port. It fixes every skill name, its source, its invocation mode, and the changes it needs. [analysis.md](analysis.md) holds the reasons. Upstream snapshots live in `upstream/`, at the commits in [upstream/UPSTREAM.md](../upstream/UPSTREAM.md).
+
+The tables use these keys:
+
+- `M:` path under `upstream/mattpocock-skills/skills/`
+- `P:` path under `upstream/pstack/skills/`
+- `U:` the user's own skill under `~/.claude/skills/`
+- **user** means `disable-model-invocation: true`: only a person types it. **model** means the agent and other skills can reach it with the Skill tool.
+
+Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
+
+## Scope rules
+
+- Claude Code on Windows only. Scripts run in Git Bash. Drop every Cursor and Codex branch, and every `agents/openai.yaml`.
+- Stable skills only. Matt's `in-progress/` and `misc/` buckets are out. pstack's `orchestrate` playbook is out.
+- Models: `opus` or `sonnet`, with an effort. Never `haiku`.
+- `writing-files` stays a global skill in `~/.claude/skills/`. Skills here call it by name and never copy it.
+- The user's global `end-with-report` hook shapes every final reply. The router's reply rules defer to it.
+- ponytail is uninstalled. The laziness voice is the `laziness-protocol` principle.
+
+## Skills (54)
+
+### Entry points
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `pmatt-mode` | user | P:poteto-mode | The router. See [Router](#router). |
+| `pmatt-help` | user | M:engineering/ask-matt, P:poteto-help | One help skill that names the next skill and never starts work. Matt's flow map plus pstack's close-calls table. It opens the SKILL.md of any skill it recommends before it describes it. It says that user-invoked skills are installed even though the agent cannot call them. |
+| `setup-pmatt-stack` | user | M:engineering/setup-matt-pocock-skills, P:setup-pstack | Keep the tracker, labels, and domain docs from Matt's setup. Drop pstack's model-rule writer (the router's `references/models.md` holds the roles). Keep the offer to run `create-verification-skill`. Replace every heredoc in the tracker templates with "write the body to a file, then `--body-file`". |
+
+### Planning and building (Matt's chain)
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `wayfinder` | user | M:engineering/wayfinder | Rename references. Name `idea-refine` as the diverge step. |
+| `to-spec` | user | M:engineering/to-spec | Stop putting `ready-for-agent` on the parent spec. Only tickets get it. |
+| `to-tickets` | user | M:engineering/to-tickets | Every acceptance criterion must be falsifiable: name the command, test, or observation that fails it. |
+| `implement` | user | M:engineering/implement, P:poteto-mode/playbooks/feature.md, refactoring.md | Fix the order bug: commit first, then run `code-review` against the pre-ticket commit. After review, tick the ticket's acceptance boxes and close or relabel the ticket. Add pstack's throughput checkpoint, and "keep a refactor only if reader load dropped". Warn that worktrees lack gitignored fixtures, so a skipped test is not a pass. |
+| `implement-spec` | user | M:engineering/implement-spec, the "Implementing a spec" section of `~/.claude/CLAUDE.md`, P:poteto-mode/playbooks/autopilot-full.md | Bake in every CLAUDE.md rule: explore first, at most three implementers, the implementer brief, a `code-review` per ticket with a fresh fixer, the merge policy, one full test run per merge. The ticket-ticking subagent runs on `sonnet`, not Haiku. Add a stop rule after the fix pass. Define the merger subagent inline. Add "assume the session dies": push early, record each subagent's id, state, and stuck-after time. |
+| `implement-tickets-sequentially` | user | U:implement-tickets-sequentially | Copy with `ticket.md`. Rename references. |
+| `triage` | user | M:engineering/triage | Rename references. |
+| `idea-refine` | model | U:idea-refine | Copy with its three reference files. |
+
+### Deciding and designing
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `grilling` | model | M:productivity/grilling, the "Grilling" section of `~/.claude/CLAUDE.md`, P:principle-never-block-on-the-human | Bake in the Decide/Ask split. Before any question, classify it: a fact (the agent finds it), an experiment (route to `prototype`), or a decision (Ask, or Decide when you would bet on your answer). |
+| `grill-me` | user | M:productivity/grill-me | Rename references. |
+| `grill-with-docs` | user | M:engineering/grill-with-docs | Rename references. |
+| `domain-modeling` | model | M:engineering/domain-modeling | Add a rule against glossary bloat: a term earns an entry only when two people or two files used it two ways. |
+| `codebase-design` | model | M:engineering/codebase-design, P:principle-exhaust-the-design-space | Fold pstack's `exhaust-the-design-space` principle into DESIGN-IT-TWICE: one constraint per runner. |
+| `architect` | model | P:architect | Rewrite in Matt's vocabulary (seam, interface, depth, deletion test) and call `codebase-design` for it. Keep the lifecycle (ground, sketch, agree, implement, scrap) and the usage-first rationale page. The user checkpoint applies only to one-way doors. |
+| `improve-codebase-architecture` | user | M:engineering/improve-codebase-architecture | Add a "report only" mode that writes the survey and stops. |
+| `prototype` | model | M:engineering/prototype, P:poteto-mode/playbooks/prototype.md, P:principle-experience-first, P:principle-exhaust-the-design-space | Add: a prototype replaces a question to the human when an experiment can settle it. Variants sit behind one switcher. Propose a variant the user did not ask for. |
+| `arena` | model | P:arena | Add Matt's one constraint per runner. Runners on `sonnet`, judge on `opus`. Say that every panel is one model family. |
+| `swarm` | model | P:swarm | Port. |
+| `sharpen` | user | P:sharpen | Port. |
+| `to-questionnaire` | user | M:productivity/to-questionnaire | Rename references. |
+
+### Understanding
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `how` | model | P:how | Add: when the user asks to keep the findings, write them to a file as `research` does. |
+| `why` | model | P:why | Finish the cut-off "Common Failure Modes" list. Fix the missing step 2 in `references/sources/slack.md`. |
+| `research` | model | M:engineering/research | Add `why`'s confidence tiers. Add one line: a research subagent never spawns another research subagent. |
+| `explain` | model | P:teach | Renamed from pstack's `teach`. One-shot explainer. |
+| `teach` | user | M:productivity/teach | Fix the orphaned `GLOSSARY-FORMAT.md` link. Randomise which option holds a quiz's right answer. |
+| `wait-what` | user | M:productivity/wait-what | Rename references. Replaces pstack's `bro`. |
+| `ketchup` | model | P:ketchup | Port. `ketchup-video` is out. |
+| `handoff` | user | M:productivity/handoff | Write the handoff to `.scratch/handoff.md` in the repo, not the OS temp folder. Name `recall` as the reader. |
+| `recall` | user | P:recall | Read transcripts from `~/.claude/projects/<slug>/*.jsonl`, this workspace only. |
+
+### Code, tests, and debugging
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `tdd` | model | M:engineering/tdd, P:tdd, P:principle-test-behavior-not-implementation | One merged skill on Matt's base. Add the rule that the test must fail for the intended reason. Add a fallback for when a test is impractical, the rule "prefer no new test over a bad test", and the evidence report. A database write counts as behaviour when the observer sits outside the code under test. |
+| `diagnosing-bugs` | model | M:engineering/diagnosing-bugs, P:poteto-mode/playbooks/bug-fix.md, P:principle-fix-root-causes, P:principle-attack-the-premise | Matt's six phases. Add the guard-legitimacy test, "pattern, not instance", and attack-the-premise as the breaker after two failed fixes. Point the perf branch at `pmatt-mode`'s perf playbooks. |
+| `typescript-best-practices` | model | P:typescript-best-practices | Port. |
+| `no-comments` | model | P:no-comments | Keep a comment that records a deliberate shortcut and its ceiling. Treat existing `ponytail:` comments as such. |
+| `benchmark-checklist` | model | P:benchmark-checklist | Port. |
+| `show-me-your-work` | model | P:show-me-your-work | Port. `log.sh` runs in Git Bash. |
+| `figure-it-out` | model | P:figure-it-out | Port. Route "needs decisions across sessions" to `wayfinder` and "needs one gated run" here. |
+| `correct` | user | P:correct | Port. |
+
+### Review, verify, ship
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `code-review` | model | M:engineering/code-review | Add one line: a review subagent never spawns another review subagent. Keep the name. Claude Code also has a built-in `/code-review`, so a person types `/pmatt-stack:code-review`. |
+| `interrogate` | model | P:interrogate | Port. The panel is one family, so vary constraint and tier and say so. |
+| `blast-radius` | model | P:blast-radius | Port. |
+| `pr` | model | M:engineering/pr, P:poteto-mode/playbooks/opening-a-pr.md | One template: Why, Summary visual, What changed, Evidence, Merge danger (door and blast radius), Verification. Add pstack's commit and stack mechanics. Write PR prose with `writing-files`. Write the body to a file and pass `--body-file`. |
+| `create-verification-skill` | model | P:create-verification-skill | The generated `verify-<app>` skill replaces `control-ui` and `control-cli`. For a web UI it may drive the built-in browser (`mcp__Claude_Browser__*`). |
+| `maintain-verification-skill` | model | P:maintain-verification-skill | Port. |
+| `create-formal-verification-skill` | user | P:create-formal-verification-skill | Port. Name the toolchain: Node 22.18+, Java, TLC, and Git Bash or WSL. |
+| `maintain-formal-verification-skill` | user | P:maintain-formal-verification-skill | Port. |
+| `statechart` | model | P:statechart | Port the scripts unchanged. Keep the test corpus. |
+
+### Learning and improving
+
+| Skill | Mode | Sources | Changes |
+|---|---|---|---|
+| `retro` | user | M:engineering/retro, P:reflect | Matt's categories become the reviewer lenses. Add reflect's three reviewers, the synthesizer filter, and the approval gate. |
+| `writing-for-agents` | model | M:productivity/writing-for-agents | Rename references. |
+| `skill-descriptions` | model | U:skill-descriptions | Copy. Step 4 names this repo as the source copy. |
+| `automate-me` | user | P:automate-me | The generated `<name>-mode` skill goes in `.claude/skills/` or in this plugin. |
+| `principles` | model | P:principle-* (24 files) | See [Principles](#principles). |
+
+## Principles
+
+The principles are one skill. `skills/principles/SKILL.md` holds the index, with one line per principle: when it applies, then the rule. `skills/principles/<name>.md` holds each rule in full. The skill has twenty principles:
+
+`attack-the-premise`, `build-the-lever`, `encode-lessons-in-structure`, `experience-first`, `explain-the-number`, `fix-root-causes`, `foundational-thinking`, `guard-the-context-window`, `laziness-protocol`, `make-operations-idempotent`, `minimize-reader-load`, `model-in-data`, `never-block-on-the-human`, `outcome-oriented-execution`, `prove-it-works`, `redesign-from-first-principles`, `seam-discipline`, `separate-before-serializing-shared-state`, `sequence-verifiable-units`, `type-system-discipline`.
+
+| Upstream | Becomes |
+|---|---|
+| `boundary-discipline` | `seam-discipline`, rewritten with seam and interface |
+| `model-the-domain` | `model-in-data` (the name collided with `domain-modeling`) |
+| `subtract-before-you-add` | merged into `laziness-protocol` |
+| `migrate-callers-then-delete-legacy-apis` | merged into `outcome-oriented-execution` |
+| `exhaust-the-design-space` | folded into `prototype` and `codebase-design` |
+| `test-behavior-not-implementation` | folded into `tdd` |
+
+The principle files also change in these ways:
+
+- Restore the core rule in the bodies that held it only in frontmatter: `encode-lessons-in-structure`, `guard-the-context-window`, `laziness-protocol`.
+- Strip `foundational-thinking` to scaffold-first and option value.
+- `minimize-reader-load` uses seam and interface.
+- `laziness-protocol` adds the shortcut marker: a deliberate shortcut gets a one-line comment that names its ceiling and the upgrade path.
+- `never-block-on-the-human` holds the fact, experiment, or decision classifier.
+- `seam-discipline` holds the locality caveat: extract a pure function only when the pure core keeps locality.
+- Keep the citation contract: name each principle that shaped a decision and the choice it changed, and cite only a principle whose file you read this session.
+
+## Router
+
+`skills/pmatt-mode/` holds `SKILL.md`, `playbooks/`, `references/models.md`, `references/review-bot-triage.md`, and `scripts/watch-pr/`.
+
+- Playbooks kept (20): `investigation`, `bug-fix`, `perf-issue`, `hillclimb`, `runtime-forensics`, `trace-forensics`, `feature`, `refactoring`, `prototype`, `visual-parity`, `authoring-a-skill`, `eval`, `babysit`, `shipping`, `autonomous-run`, `autopilot-full`, `autopilot-stack`, `session-pickup`, `pause-safely`, `opening-a-pr`.
+- Playbooks dropped: `orchestrate` (beta, needs Cursor Projects), `multi-phase-plan` (too heavy as a default), `worktree-cleanup` (macOS and Cursor paths). Drop `check-plan.mjs`, `check-plan.test.ts`, and `worktree-audit.sh` with them.
+- A new route for planned, multi-session work: the router names `wayfinder`, `to-spec`, `to-tickets`, `implement`, or `implement-spec` and tells the user to run it. Those are user-invoked, so the router never calls them.
+- `bugbot-triage.md` becomes `review-bot-triage.md`, for any review bot.
+- `prototype.md` and `opening-a-pr.md` become thin playbooks that call the `prototype` and `pr` skills.
+- `authoring-a-skill.md` calls `writing-for-agents`, `skill-descriptions`, and `writing-files`, then runs `node scripts/check-skills.mjs` when the skill lives in this repo.
+- `references/models.md` maps each role to `opus` or `sonnet` plus an effort. Panels vary constraint and tier, and say that they are one model family.
+- Reply rules: keep pstack's evidence labels (measured, inferred, guess) and "never hand the human a check you could run". The shape of the final reply follows the user's `end-with-report` hook.
+
+## Replacements across every skill
+
+| Old | New |
+|---|---|
+| `setup-matt-pocock-skills`, `setup-pstack` | `setup-pmatt-stack` |
+| `ask-matt`, `poteto-help` | `pmatt-help` |
+| `poteto-mode`, `/pstack:<x>` | `pmatt-mode`, `/pmatt-stack:<x>` |
+| `poteto-agent` | `pmatt-agent` (plugin agent `pmatt-stack:pmatt-agent`) |
+| `principle-<x>` skill | the `principles` skill, file `<x>.md`, with the renames above |
+| pstack `teach`, `reflect`, `bro` | `explain`, `retro`, `wait-what` |
+| `unslop`, `technical-writing` | `writing-files` for files, PR bodies, and commit messages. For chat replies, the router's reply rules. |
+| `deslop` before commit | `no-comments`, then a subtraction pass per `laziness-protocol` |
+| `control-ui`, `control-cli` | the project's `verify-<app>` skill. When none exists, say so and offer `create-verification-skill`. Never claim a pass without one. |
+| `Task`, `AskQuestion`, todolist | the Agent tool, `AskUserQuestion`, the session's task list |
+| `/loop` | a background Bash run (it wakes the session when it exits) or the Monitor tool. The user's settings deny `ScheduleWakeup` and `CronCreate`. |
+| cloud agent, `environment: "cloud"` | the Agent tool with `isolation: "worktree"`. The worktree branches from the default branch, so name the branch the worker checks out. |
+| `readonly: true` | `subagent_type: "Explore"`, and the brief says "do not edit files" |
+| model slugs, "a different model family" | `opus` or `sonnet` plus an effort, and "a different constraint and tier" |
+| Bugbot | any review bot, per `review-bot-triage.md` |
+| `~/.cursor/...`, Cursor transcripts | `~/.claude/...`, `~/.claude/projects/<slug>/*.jsonl` |
+| `/tmp/...` | `.scratch/...` in the repo |
+| a heredoc for file content | write the file with the Write tool, then `--body-file` or `git commit -F` |
+| `../<other-skill>/SKILL.md` | the skill's name. Call a model-invoked skill with the Skill tool. For a user-invoked one, tell the user to run `/pmatt-stack:<name>`. |
+| "boundary" for a module edge | seam or interface |
+
+Frontmatter: `name` equals the folder name. Drop pstack's `icon` and `color`. Write each description by the rules in `skill-descriptions`. Run `node scripts/check-skills.mjs skills/<name>` on each finished skill.
+
+## Agents
+
+| Agent | Source | Changes |
+|---|---|---|
+| `agents/pmatt-agent.md` | P:../agents/poteto-agent.md | Rename. `model: inherit`. |
+| `agents/comment-sicko.md` | P:../agents/comment-sicko.md | Port. Keep shortcut-marker comments. |
+
+## Left out
+
+- Matt `in-progress/`: `chief-of-staff`, `claude-handoff`, `loop-me`, `setup-ts-deep-modules`, `software-factory`, `writing-beats`, `writing-fragments`, `writing-shape`. All are beta.
+- Matt `misc/`: frozen.
+- Matt `wizard`: switched off in the user's settings.
+- pstack: `make-bot-ui`, `ketchup-video`, `bro`, `in-your-own-words` (now a router rule), `technical-writing` and `unslop` (replaced by `writing-files`), Benny automations, the three dropped playbooks.

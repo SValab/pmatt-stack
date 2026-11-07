@@ -1,0 +1,2 @@
+# The launcher is a POSIX sh script and the test corpus compares bytes, so keep LF on Windows checkouts.
+* text=auto eol=lf

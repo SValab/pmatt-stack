@@ -1,0 +1,2 @@
+# Shell launchers break under CRLF, and core.autocrlf is on for this machine.
+* text=auto eol=lf
