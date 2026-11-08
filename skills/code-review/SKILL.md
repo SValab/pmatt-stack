@@ -37,7 +37,7 @@ Search the repo for every file that documents how code should be written. When `
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
-- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
+- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell. A name or shape that the spec states exactly, such as a required test name or script, also overrides the baseline.
 - **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
 
 Each smell reads *what it is* → *how to fix*; match it against the diff:
