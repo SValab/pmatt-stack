@@ -29,7 +29,7 @@ Commit your work to the current branch.
 
 Then call the Skill tool with "code-review" and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Fix each finding, rerun the test files the fixes touch, and commit the fixes.
 
-Then check each criterion that only the running app can show. When the repo has a `verify-<app>` skill in `.claude/skills/`, drive each such criterion through that skill and save the evidence where the skill says. When the ticket asks for a `verify-<app>` skill and none exists, call the Skill tool with "create-verification-skill" once the app starts, then drive each such criterion through the new skill. When neither case holds, report each such criterion as unverified. An unverified criterion is unmet.
+Then check each criterion that only the running app can show. When the repo has a `verify-<app>` skill in `.claude/skills/`, call the Skill tool with `feature-map`. For each such criterion, use `fmap action run` to run the action whose `outcome` the criterion names, and import the run with `fmap import`. When no action covers the criterion, drive the criterion through the `verify-<app>` skill. Then write an action for the criterion on the `verify-<app>` harness and accept the action, as the `feature-map` skill's actions reference says. When the ticket asks for a `verify-<app>` skill and none exists, call the Skill tool with "create-verification-skill" once the app starts, then verify each such criterion the same way. When neither case holds, report each such criterion as unverified. An unverified criterion is unmet.
 
 Finish the ticket the way the issue tracker doc says:
 

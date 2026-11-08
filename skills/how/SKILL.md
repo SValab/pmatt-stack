@@ -9,6 +9,10 @@ Explore the codebase to answer "how does X work?" questions. Produce architectur
 
 Spawn every agent with the Agent tool and `subagent_type: "Explore"`, and write "do not edit files" in each brief. After the agents return, check `git status`. Run explorers on `model: "sonnet"` at `effort: "high"`, or at `medium` for a narrow, mechanical slice. Run explainers on `model: "opus"` at `effort: "high"`, or at `xhigh` for a cross-cutting subsystem.
 
+## Map first
+
+When the repo has a `.feature-map/`, call the Skill tool with `feature-map` before you explore. Then run `fmap find` with the question's words. As starting points, give each agent the matching record ids and the source paths that those records' evidence cites. If the question asks what the product does for a user or a role, rather than how the code does it, use the `feature-map` skill's Investigate mode instead.
+
 ## 1. Assess complexity
 
 If the scope is ambiguous, state your interpretation and explore. The user can redirect.

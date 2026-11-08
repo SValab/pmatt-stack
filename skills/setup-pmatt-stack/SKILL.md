@@ -27,6 +27,7 @@ Look at the repo's starting state. Read what exists rather than assuming. Check 
 - `docs/agents/`: does this skill's earlier output already exist?
 - `.scratch/`: a sign that local-markdown tickets are already in use. Check whether `.gitignore` excludes it.
 - A `verify-*` skill in `.claude/skills/`, or another harness that drives the real app.
+- The `feature-map` skill at `.claude/skills/feature-map/`, and a map at `.feature-map/`.
 - Monorepo signals: a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. No such signal means single-context, the layout of almost every repo.
 
 ### 2. Present findings and ask
@@ -105,7 +106,7 @@ For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from 
 
 If the repo has no app that starts yet, as in a new project, make no offer. `create-verification-skill` must launch the app to prove what it writes. Tell the user that `implement-spec` creates the verification skill once the app first starts, and move on.
 
-If exploration found no `verify-*` skill and no other harness that drives the real app, offer once: "Do you want a project verification skill, so agents can drive the app the way a user does and prove a change works? I can generate one with `create-verification-skill`." On yes, call the Skill tool with `pmatt-stack:create-verification-skill`. On no, move on and don't repeat the offer.
+If exploration found no `verify-*` skill and no other harness that drives the real app, offer once: "Do you want a project verification skill, so agents can drive the app the way a user does and prove a change works? I can generate one with `create-verification-skill`, which also seeds a feature map of what the app does." On yes, check for the `feature-map` skill. If it is missing, tell the user to install `feature-map` first, because `create-verification-skill` needs it. Otherwise, call the Skill tool with `pmatt-stack:create-verification-skill`. On no, move on and don't repeat the offer.
 
 If the code holds a race, an invariant, or a retry path that tests rarely reach, mention once that `/pmatt-stack:create-formal-verification-skill` can prove such a property. It is user-invoked, so the user types it.
 

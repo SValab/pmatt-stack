@@ -87,16 +87,18 @@ A long run can outlive its session. Keep the run in a state that a fresh session
 9. **Verify the whole build in the running app.** When the work has no surface a user drives, skip this step. Once every ticket is merged or blocked, spawn one **verifier subagent** with `model: "sonnet"` and no worktree isolation, working in the main checkout on the integration branch tip. The verifier did not write the code, so it checks the build without the author's assumptions. Brief it to:
    - read the `verify-<app>` skill and the spec;
    - refresh or remove any line in the skill that dates the build;
-   - add a feature file to the skill's feature map for each user-facing feature the spec added, in the shape the map already uses, and commit those files;
-   - drive every feature in the feature map, and every unticked criterion that only the running app can show, through the `verify-<app>` skill;
+   - set `FMAP_WORK=.scratch/<spec-slug>/verify/`, so every run folder lands there;
+   - call the Skill tool with `feature-map`, and run its Explore mode scoped to the features the spec added, with `--runtime "verify-<app> skill"`. For each user-facing feature the spec added, write an action on the `verify-<app>` harness, accept it with `fmap action accept`, and import the good input run. Turn each record that the spec left as `proposed` into `active` once its evidence holds;
+   - run every action in the map with `fmap action run`, and import each run with `fmap import`, so the runs check the old features for regressions too. Import a failed run only when the product caused the failure, not when the environment did;
+   - for each unticked criterion that only the running app can show, use the imported run of the action whose `outcome` the criterion names. When no action has that `outcome`, drive the criterion through the `verify-<app>` skill;
    - skip each ticket's **Needs** lines and report neither `PASS` nor `FAIL` for them, because they are claims only the full system can prove;
-   - save the evidence under `.scratch/<spec-slug>/verify/`;
-   - report one verdict for each feature and criterion, with the evidence path:
-     - `PASS`: the verifier exercised it and it held;
+   - run `fmap validate` until it reports no errors, then run `fmap views` and commit the map's changes;
+   - report one verdict for each feature and criterion, with the run folder or evidence path:
+     - `PASS`: an imported run passed, or the verifier exercised it and it held;
      - `COVERED-BY-TESTS`: the verifier did not exercise it, and a named test result is the only evidence;
      - `NOT RUN`: nothing exercised it;
      - `FAIL`: it failed. A failure seen once and not reproduced is `FAIL (unreproduced)`, never a note.
 
    Push the integration branch. Spawn a fresh ticking subagent as in step 7, with the verifier's report, to tick each `PASS` criterion and each `COVERED-BY-TESTS` criterion whose named test passed. Leave `NOT RUN` criteria unticked and list them in the final report. When a criterion fails, leave its ticket open and relabel the ticket `ready-for-human`. When no `verify-<app>` skill exists, do the same for each ticket with a criterion that only the running app can show.
 
-10. If a draft PR exists and no merged ticket failed step 9, mark the PR ready for review. If any ticket failed step 9, leave the PR as a draft. If no draft PR exists, resolve each merged ticket whose criteria are all ticked, the way the issue tracker closes work. Then report the integration branch, the tickets merged, each blocked ticket with its blocker, each finding the fixers left open, each uncovered pattern from step 2 with its owner and whether that owner covered it, each `FAIL` from step 9 with its evidence path, and each **Needs** line from every ticket as "Not checked here: <claim>. Needs <place>." Needs lines never block a ticket or the PR. Tell the user that `/pmatt-stack:maintain-verification-skill` keeps the feature map in line with later changes.
+10. If a draft PR exists and no merged ticket failed step 9, mark the PR ready for review. If any ticket failed step 9, leave the PR as a draft. If no draft PR exists, resolve each merged ticket whose criteria are all ticked, the way the issue tracker closes work. Then report the integration branch, the tickets merged, each blocked ticket with its blocker, each finding the fixers left open, each uncovered pattern from step 2 with its owner and whether that owner covered it, each `FAIL` from step 9 with its evidence path, and each **Needs** line from every ticket as "Not checked here: <claim>. Needs <place>." Needs lines never block a ticket or the PR. Tell the user that `/pmatt-stack:maintain-verification-skill` keeps the harness and the feature map in line with later changes, and that `.feature-map/views/` holds the pages a stakeholder reads.

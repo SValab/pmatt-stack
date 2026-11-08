@@ -18,6 +18,14 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 3. Write the spec using the template below, then publish it to the project issue tracker. Leave the spec without a triage label. `ready-for-agent` marks one ticket an agent can build alone, and an agent that polls for it would try to build the whole spec. `to-tickets` puts the label on each ticket.
 
+4. When the repo has a `.feature-map/`, record the spec's intent in the map, so a stakeholder can compare what is planned with what is built. Call the Skill tool with `feature-map`. List each feature, rule, and outcome the spec adds or changes, in business words. Show the list to the user. Once the user confirms the list, write it to the map:
+   - Find each record with `fmap find`. Create each record the map lacks, and set its `lifecycle.status` to `proposed`.
+   - On each rule, set `intended.status` to `approved` and `intended.statement` to what the spec says.
+   - Back the list with one `stakeholder_confirmation` evidence record. Give each claim the aspect `intended`. Name the published spec in `method`. The user's confirmation counts as the stakeholder's.
+   - Run `fmap validate` until it reports no errors. Then run `fmap views` and commit the records.
+
+   The build later moves each record to `active` with evidence of what the code does. Where the code differs from the spec, the map records a discrepancy and keeps both statements.
+
 <spec-template>
 
 ## Problem Statement
