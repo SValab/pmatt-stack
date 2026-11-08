@@ -2,7 +2,29 @@
 
 This file holds extra lenses for the Diverge step of [`idea-refine`](SKILL.md), and one lens for the Converge step. Pick the lens that fits the idea. Each section says when its lens fits.
 
-Adapted from `frameworks.md` in [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/main/skills/idea-refine).
+Adapted from `frameworks.md` in [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/main/skills/idea-refine). The frames come from [UditAkhourii/adhd](https://github.com/UditAkhourii/adhd/blob/main/skills/adhd/SKILL.md), MIT, copyright 2026 ADHD contributors.
+
+## Frames
+
+Each frame is one branch's lens in the Diverge step. Wild frames push far from the obvious answer, and every Diverge run takes at least one. For a code problem, take four code or design frames and one wild frame.
+
+| Frame | Kind | Vantage |
+|---|---|---|
+| Hardware engineer | code, wild | Think in latency, memory layout, and timing budgets. Reframe it as a firmware problem. |
+| Regulator | design | Audit for compliance and failure. What must be provable, traceable, or refusable? |
+| Ten-year-old | wild | Has never seen software, so tries naive approaches that ignore convention. |
+| Hostile competitor | code, design | Exploit or sabotage the obvious solution, then invert each attack into an idea. |
+| Biology | code, wild | Force a mechanism from biology onto it: immune systems, evolution, cell signalling. |
+| Logistics | code, design | Apply queues, batching, just-in-time, hub-and-spoke, or returns literally. |
+| Game design | design | Loops, rewards, friction, and save states, with the user as the player. |
+| Markets | design, wild | Auctions, futures, and clearing houses for the problem. |
+| Inversion | code, design | Brainstorm how to guarantee failure, then negate each answer. |
+| $0 and one hour | code | No money, no team. The crudest version that still does the load-bearing thing. |
+| Infinite budget, ten years | design, wild | Build the maximal version, with no limit on money or time. |
+| Remove the load-bearing assumption | code, design, wild | Name what everyone treats as fixed (the framework, the database, request and response), then remove it. |
+| Speedrunner | code, wild | Skips, glitches, and shortcuts: the abusive but legal path. |
+| Ant colony | code, wild | No central planner. Many simple agents with local rules. |
+| 3am on-call | code, design | Woken when it breaks. What design would never page you? |
 
 ## SCAMPER
 

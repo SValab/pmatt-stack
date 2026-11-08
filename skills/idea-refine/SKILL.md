@@ -19,7 +19,9 @@ Done when the user has confirmed that sentence, and the person and the success m
 
 ### 2. Diverge
 
-Offer five to seven directions. Take each one from a different lens, and state the reason for it:
+Ideas written in one context copy the first idea. So each idea comes from an isolated branch, and a separate critic judges them.
+
+**Pick five lenses.** At least one must be a wild lens from [`LENSES.md`](LENSES.md). The core lenses are:
 
 - **Inversion**: do the opposite.
 - **Constraint removal**: budget, time, or tech stops mattering.
@@ -29,9 +31,19 @@ Offer five to seven directions. Take each one from a different lens, and state t
 - **Scale**: the version ten times larger.
 - **Expert lens**: what a domain expert finds obvious and an outsider misses.
 
-Base each direction on what the repo already holds, and cite the files.
+**Branch.** In one message, spawn one subagent per lens with the Agent tool, `model: sonnet`. Give each the confirmed "How might we…" sentence, the files from step 1 that bear on it, and one lens. Never give a branch another branch's output. Brief each branch:
 
-When two directions read alike, or the user is fixed on one solution, read [`LENSES.md`](LENSES.md) for more lenses.
+> You generate ideas; you do not judge them. Under the lens below, write six short, distinct ideas, one sentence each. The three obvious answers anyone would give are banned. Read the named files, and cite the file each idea builds on, if any. Do not rank or hedge. Reply with only a list: each idea, then one line on why the lens leads to it.
+
+**Critique.** Spawn one more subagent, `model: opus`, with the sentence and every branch's ideas. Brief it to:
+
+- Score each idea 0 to 10 on novelty, viability, and fit. Novelty is the distance from the obvious answer. Viability means the idea could ship in this repo. Fit means it serves the person and the success measure in the sentence.
+- Flag each trap with a one-line reason: a hidden cost, a false economy, a design that will not scale, or a premature abstraction.
+- Group the ideas into three to six clusters by the angle underneath them.
+
+**Offer.** From the critic's report, offer five to seven directions, at most one per cluster, ranked by 0.35 × novelty + 0.40 × viability + 0.25 × fit. Leave out the traps, but list them with their reasons below the directions. Show each direction's scores and lens. Base each direction on what the repo holds, and cite the files. Mark one non-obvious direction with ★. End with one provocation: the wildest idea that survived, as a question.
+
+When the directions still read alike, or the user is fixed on one solution, read the other lenses in [`LENSES.md`](LENSES.md) and branch again on new lenses.
 
 Done when every direction differs from the rest in who it serves or what it gives up, one is smaller than the original idea, and one is a direction the user did not ask for. Then wait for the user to react.
 

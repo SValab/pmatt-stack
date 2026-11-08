@@ -7,6 +7,7 @@ The tables use these keys:
 - `M:` path under `upstream/mattpocock-skills/skills/`
 - `P:` path under `upstream/pstack/skills/`
 - `U:` the user's own skill under `~/.claude/skills/`
+- `A:` path in [UditAkhourii/adhd](https://github.com/UditAkhourii/adhd) at commit `47beee2`, with no copy in `upstream/`
 - **user** means `disable-model-invocation: true`: only a person types it. **model** means the agent and other skills can reach it with the Skill tool.
 
 Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
@@ -34,14 +35,14 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 
 | Skill | Mode | Sources | Changes |
 |---|---|---|---|
-| `wayfinder` | user | M:engineering/wayfinder | Rename references. Name `idea-refine` as the diverge step. |
+| `wayfinder` | user | M:engineering/wayfinder | Rename references. Name `idea-refine` as the diverge step. Before the first question on a ticket, introduce the ticket to a user who has no context: the destination, what the ticket decides, the decisions it builds on, and what it unblocks. |
 | `to-spec` | user | M:engineering/to-spec | Stop putting `ready-for-agent` on the parent spec. Only tickets get it. |
 | `to-tickets` | user | M:engineering/to-tickets | Every acceptance criterion must be falsifiable: name the command, test, or observation that fails it. A criterion that only the running app can show names the user journey that fails it. Place the first drivable ticket as early as the blocking edges allow, keep it thin, give it a criterion that a `verify-<app>` skill exists and its proof run passes, and give each surface its own. Name the first drivable ticket below the ticket list. When a ticket depends on a component outside this repo, write its criteria against this repo's side of the seam. Put the claim that only the full system can prove on a Needs line, which never blocks the ticket. A missing seam gets a prefactor ticket. |
 | `implement` | user | M:engineering/implement, P:poteto-mode/playbooks/feature.md, refactoring.md | Fix the order bug: commit first, then run `code-review` against the pre-ticket commit. After review, tick the ticket's acceptance boxes and close or relabel the ticket. Add pstack's throughput checkpoint, and "keep a refactor only if reader load dropped". Warn that worktrees lack gitignored fixtures, so a skipped test is not a pass. Drive each criterion that only the running app can show through the `verify-<app>` skill. If the ticket asks for that skill and the app starts, create the skill. An unverified criterion is unmet. Needs lines never block the ticket, and the report lists them as not checked here. |
 | `implement-spec` | user | M:engineering/implement-spec, the "Implementing a spec" section of `~/.claude/CLAUDE.md`, P:poteto-mode/playbooks/autopilot-full.md | Bake in every CLAUDE.md rule: explore first, at most three implementers, the implementer brief, a `code-review` per ticket with a fresh fixer, the merge policy, one full test run per merge. The ticket-ticking subagent runs on `sonnet`, not Haiku. Add a stop rule after the fix pass. Define the merger subagent inline. Add "assume the session dies": push early, record each subagent's id, state, and stuck-after time. Implementers skip each criterion that only the running app can show and list it for the parent. Create the `verify-<app>` skill after the first merge that makes the app start. Add a final step where a `sonnet` verifier extends the feature map, drives every feature and every such criterion, and saves evidence. A failure keeps the PR a draft. The verifier leaves Needs lines alone, and the final report lists them as not checked here. |
 | `implement-tickets-sequentially` | user | U:implement-tickets-sequentially | Copy with `ticket.md`. Rename references. `ticket.md` drives each criterion that only the running app can show through the `verify-<app>` skill. An unverified criterion blocks the ticket. `ticket.md` reports Needs lines under `Needs attention` as not checked here. |
 | `triage` | user | M:engineering/triage | Rename references. |
-| `idea-refine` | model | U:idea-refine | Copy with its three reference files. |
+| `idea-refine` | model | U:idea-refine, A:skills/adhd | Copy with its three reference files. Diverge runs one isolated `sonnet` branch per lens and an `opus` critic that scores novelty, viability, and fit and flags traps. Add adhd's 15 frames to `LENSES.md`. |
 
 ### Deciding and designing
 
