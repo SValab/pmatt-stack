@@ -7,13 +7,14 @@ The parent skill, `implement-tickets-sequentially`, names a folder of tickets. T
 ## Steps
 
 1. Find the repo's issue tracker doc. `AGENTS.md` or `CLAUDE.md` points to it. Read the issue tracker doc, and the triage labels doc if the repo has one.
-2. Pick the ticket. A ticket is ready when its status is the `ready-for-agent` label and every ticket it lists as blocking it is closed. Take the lowest-numbered ready ticket. If no ticket is ready, skip to step 8 and report `Result: none-ready`.
+2. Pick the ticket. A ticket is ready when its status is the `ready-for-agent` label and every ticket it lists as blocking it is closed. Take the lowest-numbered ready ticket. If no ticket is ready, skip to step 9 and report `Result: none-ready`.
 3. Read the ticket, and only the parts of the spec it names. Record the pre-ticket commit with `git rev-parse HEAD`.
 4. Implement the ticket. Call the Skill tool with `tdd` to build the ticket, at the seams the ticket or spec agrees on. Run typechecking and only the test files your change touches. Leave the full suite for step 5. The step is done when every checklist item in the ticket is met and those test files pass.
 5. Stage your work. Then run the full test suite once. If `AGENTS.md` or `CLAUDE.md` names a script that records a passing tree for the commit hook, such as `sh tests/full.sh`, run that script instead. If the run may take over a minute, start it in the background and wait for the completion notice. Once the run passes, commit the staged tree with no further edits, so the hook sees the tree that passed and skips a second run.
 6. Call the Skill tool with `code-review` and give it the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so this step comes after the commit in step 5. Fix every finding. Rerun only the test files that the fixes touch. If you fixed any finding, stage the fixes and repeat step 5 for them.
-7. Tick each checklist item in the ticket that your work meets. Then close the ticket the way the issue tracker doc says.
-8. Reply with only this report:
+7. Verify each checklist item that only the running app can show. When the repo has a `verify-<app>` skill in `.claude/skills/`, drive each such item through that skill, and save the evidence where the skill says. When no `verify-<app>` skill exists, the ticket asks for one, and the app starts, call the Skill tool with `create-verification-skill`, then drive each such item through the new skill. In every other case, the item is unverified, and an unverified item is unmet.
+8. Tick each checklist item in the ticket that your work meets. When every item is ticked, close the ticket the way the issue tracker doc says. When an item is unmet, leave the ticket open, report `Result: blocked`, and name each unmet item under `Needs attention`.
+9. Reply with only this report:
 
    ```
    Ticket: <path, or none>

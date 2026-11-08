@@ -103,6 +103,8 @@ For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from 
 
 ### 5. Offer a verification skill
 
+If the repo has no app that starts yet, as in a new project, make no offer. `create-verification-skill` must launch the app to prove what it writes. Tell the user that `implement-spec` creates the verification skill once the app first starts, and move on.
+
 If exploration found no `verify-*` skill and no other harness that drives the real app, offer once: "Do you want a project verification skill, so agents can drive the app the way a user does and prove a change works? I can generate one with `create-verification-skill`." On yes, call the Skill tool with `pmatt-stack:create-verification-skill`. On no, move on and don't repeat the offer.
 
 If the code holds a race, an invariant, or a retry path that tests rarely reach, mention once that `/pmatt-stack:create-formal-verification-skill` can prove such a property. It is user-invoked, so the user types it.

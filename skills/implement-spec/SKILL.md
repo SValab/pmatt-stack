@@ -1,6 +1,6 @@
 ---
 name: implement-spec
-description: Build a whole spec on one integration branch, with up to three implementer subagents working the ticket frontier and a review and fix pass per ticket.
+description: Build a whole spec on one integration branch, with up to three implementer subagents working the ticket frontier, a review and fix pass per ticket, and a final check of the build in the running app.
 disable-model-invocation: true
 ---
 
@@ -10,7 +10,7 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 The goal is the entire spec implemented on a single **integration branch**, with every ticket resolved the way the issue tracker closes work.
 
-The tickets are not a list of steps. They are a **task graph** with blocking relationships between them. This means there is always a **frontier** of tickets which are ready to be grabbed. Track the frontier yourself from your merges. The tracker's blocked-by counts change only when a ticket closes, and tickets close only in step 9.
+The tickets are not a list of steps. They are a **task graph** with blocking relationships between them. This means there is always a **frontier** of tickets which are ready to be grabbed. Track the frontier yourself from your merges. The tracker's blocked-by counts change only when a ticket closes, and tickets close only in step 10.
 
 Start every subagent with a fresh context window.
 
@@ -41,6 +41,7 @@ A long run can outlive its session. Keep the run in a state that a fresh session
    - call the Skill tool with `tdd` to build the ticket, at the seams the ticket or spec agrees on;
    - run only its ticket's test files while it builds;
    - treat a skipped test as a failure to report, not a pass: the worktree lacks gitignored fixtures, credentials, and `.env` files;
+   - leave to the parent every criterion that only the running app can show, including a criterion that asks for a `verify-<app>` skill, and list each one under `## Comments`. Build and test without launching the app, because parallel worktrees that each launch it would compete for the same ports;
    - start each test run that may take over a minute in the background, and wait for the completion notice;
    - commit, then merge the integration branch tip into its branch, then run the full suite once;
    - report and stop once its ticket is committed, with this report:
@@ -74,8 +75,19 @@ A long run can outlive its session. Keep the run in a state that a fresh session
 
    Then push the integration branch, run `git worktree remove` on the ticket's worktree, and run `git branch -d` on its branch.
 
-7. **Tick the ticket through a subagent.** When an implementer or fixer reports, spawn a subagent with `model: "sonnet"` and no worktree isolation. Give it the ticket path and the report. Have it tick the finished acceptance boxes and paste the report's `## Comments` note into the ticket the way the issue tracker doc says.
+   **Create the verification skill when the app first starts.** After a merge, if the integration branch has no `.claude/skills/verify-*/` skill, check whether the app now starts there with the repo's own dev command. Once it does, spawn one subagent with no worktree isolation, working in the main checkout. Brief it to call the Skill tool with `pmatt-stack:create-verification-skill`, to commit the generated skill to the integration branch, and to report the skill's path and its proof-run result. Then push. Do this once per surface, after the first merge that makes the app start, and record the skill's path in the run log. When the work has no surface a user drives, skip creating the skill.
+
+7. **Tick the ticket through a subagent.** When an implementer or fixer reports, spawn a subagent with `model: "sonnet"` and no worktree isolation. Give it the ticket path and the report. Have it tick the finished acceptance boxes, leave unticked each criterion that only the running app can show, and paste the report's `## Comments` note into the ticket the way the issue tracker doc says.
 
 8. If the merge changed the **frontier** of available tickets, kick off more **implementer subagents** on the new tickets, up to the cap.
 
-9. Once every ticket is merged or blocked, mark the draft PR ready for review if one exists. If no draft PR exists, resolve each merged ticket the way the issue tracker closes work. Then report the integration branch, the tickets merged, each blocked ticket with its blocker, each finding the fixers left open, and each uncovered pattern from step 2.
+9. **Verify the whole build in the running app.** When the work has no surface a user drives, skip this step. Once every ticket is merged or blocked, spawn one **verifier subagent** with `model: "sonnet"` and no worktree isolation, working in the main checkout on the integration branch tip. The verifier did not write the code, so it checks the build without the author's assumptions. Brief it to:
+   - read the `verify-<app>` skill and the spec;
+   - add a feature file to the skill's feature map for each user-facing feature the spec added, in the shape the map already uses, and commit those files;
+   - drive every feature in the feature map, and every unticked criterion that only the running app can show, through the `verify-<app>` skill;
+   - save the evidence under `.scratch/<spec-slug>/verify/`;
+   - report `PASS` or `FAIL` for each feature and criterion, with the evidence path.
+
+   Push the integration branch. Spawn a fresh ticking subagent as in step 7, with the verifier's report, to tick each criterion that passed. When a criterion fails, leave its ticket open and relabel the ticket `ready-for-human`. When no `verify-<app>` skill exists, do the same for each ticket with a criterion that only the running app can show.
+
+10. If a draft PR exists and no merged ticket failed step 9, mark the PR ready for review. If any ticket failed step 9, leave the PR as a draft. If no draft PR exists, resolve each merged ticket whose criteria are all ticked, the way the issue tracker closes work. Then report the integration branch, the tickets merged, each blocked ticket with its blocker, each finding the fixers left open, each uncovered pattern from step 2, and each `FAIL` from step 9 with its evidence path. Tell the user that `/pmatt-stack:maintain-verification-skill` keeps the feature map in line with later changes.
