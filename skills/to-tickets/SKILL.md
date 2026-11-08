@@ -37,7 +37,9 @@ Break the work into **tracer bullet** tickets.
 
 Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
-Give each ticket **falsifiable** acceptance criteria. Each criterion names the command, test, or observation that would fail it: "`npm test -- invoice` fails while a zero-quantity line is accepted", not "invoices are validated". A criterion breaks this rule when it is already true on the base branch, when another ticket owns it, or when it restates the request. When only the running app can show a criterion, name the user journey that fails it: "Fails when: driving the app, a todo added in one tab is missing after a reload"..
+Give each ticket **falsifiable** acceptance criteria. Each criterion names the command, test, or observation that would fail it: "`npm test -- invoice` fails while a zero-quantity line is accepted", not "invoices are validated". A criterion breaks this rule when it is already true on the base branch, when another ticket owns it, or when it restates the request. When only the running app can show a criterion, name the user journey that fails it: "Fails when: driving the app, a todo added in one tab is missing after a reload".
+
+**Prove only what this repo can reach.** When a criterion depends on a component outside this repo, such as another team's service, write the criterion against our side of the seam. Either drive our app with that component faked at its seam, or test against the agreed contract. For each claim that only the full system can prove, add a **Needs** line to the ticket that names the place that can prove it: "Needs: staging with the billing service, to show that a paid todo list unlocks." A Needs line is not a criterion. It never blocks the ticket, and no run here marks it passed. When our code cannot run at all without the real component, the seam is missing, so add a prefactor ticket that creates the seam.
 
 **Reach a drivable app early.** A **drivable** ticket is the first one after which the app starts and a user can drive one path end to end. When the work has a UI, a CLI, or a service, and the repo has no app that starts yet, place the drivable ticket as early as the blocking edges allow. Keep it thin: hard-coded data, or a fake behind a real seam for an outside system, is fine as long as the app starts and the one path works. Give it this last criterion: "A `verify-<app>` skill exists and its proof run passes. Fails when: `.claude/skills/verify-<app>/` is missing or its proof run fails." With several surfaces, such as a web UI and a mobile app, give each surface its own drivable ticket. When the work has no surface a user drives, such as a library, skip this rule.
 
@@ -51,6 +53,7 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 - **Acceptance criteria**: each with the command, test, or observation that fails it
+- **Needs**: each claim that only the full system can prove, if any
 
 Below the list, name the first drivable ticket, for example: "Nothing can be checked in the running app until ticket 6." If other tickets must come before it, name them.
 
@@ -86,6 +89,8 @@ Do NOT close or modify any parent issue.
 - [ ] Acceptance criterion 1. Fails when: <command, test, or observation>
 - [ ] Acceptance criterion 2. Fails when: <command, test, or observation>
 
+**Needs:** each claim that only the full system can prove, and the place that can prove it. Omit this line when there is none.
+
 </local-ticket-template>
 
 <issue-template>
@@ -102,6 +107,10 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 - [ ] Criterion 1. Fails when: <command, test, or observation>
 - [ ] Criterion 2. Fails when: <command, test, or observation>
+
+## Needs
+
+- Each claim that only the full system can prove, and the place that can prove it. Omit this section when there is none.
 
 ## Blocked by
 

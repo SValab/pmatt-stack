@@ -36,3 +36,5 @@ Finish the ticket the way the issue tracker doc says:
 - Tick each acceptance criterion the work meets.
 - When every criterion is met, close the ticket.
 - When a criterion is unmet, leave the ticket open, relabel it `ready-for-human`, and comment with what is left and why.
+
+A ticket's **Needs** lines are claims only the full system can prove, so they never block the ticket. Leave them unproved here. List each one in your final reply as "Not checked here: <claim>. Needs <place>." Never report one as passed.
