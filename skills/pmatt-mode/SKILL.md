@@ -33,6 +33,7 @@ How to reach another skill:
 | Your reply in chat | The rules in [Writing the reply](#writing-the-reply). |
 | Before commit | **no-comments**, then one subtraction pass over the diff per the `laziness-protocol` principle. |
 | Shipping a UI, an app, or a CLI | The project's `verify-<app>` skill drives the real surface. For a bug fix, reproduce on that surface first. If the project has no such skill, say so, offer **create-verification-skill**, and report the change as unverified. Never claim a pass without a run on the real surface. |
+| Code committed in a repo with a `.feature-map/` | Even when no PR opens, sync the feature map before the final reply, as step 3 of `playbooks/opening-a-pr.md` says. |
 | Running a benchmark, or reporting a speedup or regression you measured | **benchmark-checklist** before you report or act on the number. |
 | A PR-status request ("babysit this", "get it green", "address the review comments", "check on PR X", "anything outstanding on X") | The Babysit playbook. Declare its mode before polling. Opening a PR never triggers it. |
 | Asked to land or ship a green stack | The Shipping playbook. Green is not safe. Nothing gets armed before an independent per-PR verdict, and only the contiguous verified run from the root lands. |

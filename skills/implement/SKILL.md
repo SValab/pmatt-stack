@@ -31,6 +31,8 @@ Then call the Skill tool with "code-review" and pass the pre-ticket commit as th
 
 Then check each criterion that only the running app can show. When the repo has a `verify-<app>` skill in `.claude/skills/`, call the Skill tool with `feature-map`. For each such criterion, use `fmap action run` to run the action whose `outcome` the criterion names, and import the run with `fmap import`. When no action covers the criterion, drive the criterion through the `verify-<app>` skill. Then write an action for the criterion on the `verify-<app>` harness and accept the action, as the `feature-map` skill's actions reference says. When the ticket asks for a `verify-<app>` skill and none exists, call the Skill tool with "create-verification-skill" once the app starts, then verify each such criterion the same way. When neither case holds, report each such criterion as unverified. An unverified criterion is unmet.
 
+Then, when the repo has a `.feature-map/`, call the Skill tool with `feature-map` and run its Synchronize mode with `HEAD` checked out. Run it without asking the user. Commit the map's changes. When Synchronize cannot finish, leave its revision open, run `fmap checkpoint`, and commit the map's changes. List each obstacle in your final reply as "Map not synchronized: <obstacle>." When the map is not synchronized, leave the ticket's criteria as they are.
+
 Finish the ticket the way the issue tracker doc says:
 
 - Tick each acceptance criterion the work meets.
