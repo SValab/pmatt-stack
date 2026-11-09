@@ -29,6 +29,7 @@ Look at the repo's starting state. Read what exists rather than assuming. Check 
 - A `verify-*` skill in `.claude/skills/`, or another harness that drives the real app.
 - The `feature-map` skill at `.claude/skills/feature-map/`, and a map at `.feature-map/`.
 - Monorepo signals: a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. No such signal means single-context, the layout of almost every repo.
+- Hub signals: the repo holds little or no product code, and its docs or a list file of repos, such as a `.tsv` or `.json`, name other git repos that hold the code. A hub is where work starts for code that lives in those repos.
 
 ### 2. Present findings and ask
 
@@ -57,12 +58,19 @@ The defaults are the five roles, each label equal to its name: `needs-triage`, `
 
 **Section C: Domain docs.** Default to **single-context**: one `GLOSSARY.md` and `docs/adr/` at the repo root. It fits almost every repo, so write it without asking. Offer **multi-context** (a root `GLOSSARY-MAP.md` that points to one `GLOSSARY.md` per context) only when exploration found monorepo signals, and then confirm which layout the user wants.
 
+**Section D: Workspace.** When exploration found hub signals, or the user calls this repo a hub, ask the question below. Otherwise, skip this section.
+
+> Is this repo a hub, where work starts for code that lives in other repos? (recommended: **yes**)
+
+On **yes**, fill each column of the code repos table in [workspace.md](./workspace.md). Take each value from what exploration found, and ask the user only for what you could not observe: base branches, branch naming rules, and where PRs go. When the project already keeps the repo list in a file, replace the table with one line that names that file, rather than copying the list. Add `.worktrees/` to this repo's `.gitignore`. Write nothing into any code repo.
+
 ### 3. Confirm and edit
 
 Show the user a draft of:
 
 - the `## Agent skills` block for the instruction file (see step 4),
-- `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
+- `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`,
+- `docs/agents/workspace.md`, when the repo is a hub.
 
 Let them edit before you write.
 
@@ -88,7 +96,13 @@ The block:
 ### Domain docs
 
 [one-line summary of the layout: "single-context" or "multi-context"]. See `docs/agents/domain.md`.
+
+### Workspace
+
+This repo is a hub. The code lives in the code repos that `docs/agents/workspace.md` lists. Every skill that touches code, branches, worktrees, or PRs follows that file.
 ```
+
+Write the `### Workspace` part only for a hub.
 
 **Write the docs files** from the seed templates in this skill's folder:
 
@@ -97,6 +111,7 @@ The block:
 - [issue-tracker-gitlab.md](./issue-tracker-gitlab.md): GitLab tracker
 - [triage-labels.md](./triage-labels.md): label mapping
 - [domain.md](./domain.md): domain doc rules and layout
+- [workspace.md](./workspace.md): the code repos of a hub, and where their worktrees, branches, PRs, and feature maps go
 
 For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from the user's description. Give it the same three sections the templates have: conventions, what "publish to the issue tracker" means, and what "fetch the relevant ticket" means.
 

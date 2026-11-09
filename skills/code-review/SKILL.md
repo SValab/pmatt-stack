@@ -22,6 +22,8 @@ Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so th
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
+When the session's repo has `docs/agents/workspace.md`, that repo is a hub, and the code under review sits in a worktree of a code repo. In that case, run every git command with `git -C <worktree>`. In step 2, take the spec from the hub's tracker. In step 3, search both the hub and the code repo for standards.
+
 ### 2. Identify the spec source
 
 Look for the originating spec, in this order:

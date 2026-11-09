@@ -41,6 +41,8 @@ Give each ticket **falsifiable** acceptance criteria. Each criterion names the c
 
 **Prove only what this repo can reach.** When a criterion depends on a component outside this repo, such as another team's service, write the criterion against our side of the seam. Either drive our app with that component faked at its seam, or test against the agreed contract. For each claim that only the full system can prove, add a **Needs** line to the ticket that names the place that can prove it: "Needs: staging with the billing service, to show that a paid todo list unlocks." A Needs line is not a criterion. It never blocks the ticket, and no run here marks it passed. When our code cannot run at all without the real component, the seam is missing, so add a prefactor ticket that creates the seam.
 
+**In a hub, give each ticket one code repo.** When the repo has `docs/agents/workspace.md`, this repo is a hub, and the code lives in the code repos that the workspace doc lists. Those code repos are part of this project, not components outside it. Give each ticket a `Repo:` line that names the one code repo it changes. Split a change that spans two code repos into one ticket per code repo, joined by a blocking edge. When a claim needs the changes in both code repos, make it a criterion of the later ticket that the hub's `verify-<app>` skill proves, rather than a Needs line.
+
 **Reach a drivable app early.** A **drivable** ticket is the first one after which the app starts and a user can drive one path end to end. When the work has a UI, a CLI, or a service, and the repo has no app that starts yet, place the drivable ticket as early as the blocking edges allow. Keep it thin: hard-coded data, or a fake behind a real seam for an outside system, is fine as long as the app starts and the one path works. Give it this last criterion: "A `verify-<app>` skill exists and its proof run passes. Fails when: `.claude/skills/verify-<app>/` is missing or its proof run fails." With several surfaces, such as a web UI and a mobile app, give each surface its own drivable ticket. When the work has no surface a user drives, such as a library, skip this rule.
 
 **Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
@@ -50,6 +52,7 @@ Give each ticket **falsifiable** acceptance criteria. Each criterion names the c
 Present the proposed breakdown as a numbered list. For each ticket, show:
 
 - **Title**: short descriptive name
+- **Repo**: in a hub, the code repo it changes
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 - **Acceptance criteria**: each with the command, test, or observation that fails it
@@ -84,6 +87,8 @@ Do NOT close or modify any parent issue.
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
+**Repo:** the code repo this ticket changes. Omit this line outside a hub.
+
 **Status:** ready-for-agent
 
 - [ ] Acceptance criterion 1. Fails when: <command, test, or observation>
@@ -102,6 +107,8 @@ A reference to the parent issue on the tracker (if the source was an existing is
 ## What to build
 
 The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
+
+**Repo:** the code repo this ticket changes. Omit this line outside a hub.
 
 ## Acceptance criteria
 

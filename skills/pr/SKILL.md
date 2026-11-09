@@ -20,6 +20,7 @@ A PR body is a one-minute briefing for a reviewer who has the diff. It says why 
 3. **Body.** Fill the template below. Use the domain language from `GLOSSARY.md`. When the repo has `.github/pull_request_template.md`, fill its sections and put this template's content under the closest headings.
 4. **Prose pass.** Run the `writing-files` skill on the body, and on any commit message whose body runs five lines or more.
 5. **Open it ready.** Write the body to `.scratch/pr/<branch>.md` with the Write tool, then run `gh pr create --title "<title>" --body-file .scratch/pr/<branch>.md`. On GitLab, use `glab mr create --title "<title>" --description "$(cat <file>)"`. Never pass `--draft`. If a PR still opens as a draft, run `gh pr ready <number>`. Before you report the PR's status, run `gh pr view <number>`. To edit the body later, change the file and run `gh pr edit <number> --body-file <file>`.
+   When the session's repo has `docs/agents/workspace.md`, that repo is a hub. Run the commit steps in the worktree of the code repo that the change touches. Keep the body file in the hub's `.scratch/pr/`. Open the PR with the command that the workspace doc names for that code repo. When one change opens PRs in several code repos, link the other PRs under **Why** in each body.
 6. **Report** the PR link in full, as `https://github.com/<owner>/<repo>/pull/<number>`.
 
 ## Template

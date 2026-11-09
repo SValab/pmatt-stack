@@ -34,7 +34,10 @@ Answer these from the codebase and only ask the user what you cannot observe:
   - **Service:** plain HTTP with `fetch`.
 - **Observe:** what evidence can be captured? Screenshots, terminal transcripts, response bodies, logs, exit codes, DB state.
 - **Isolate:** can two instances run side by side (ports, data dirs, profiles)? If not, say so in the generated skill: refusing to double-drive a shared instance beats corrupting the user's session.
+- **Lease:** does the app run on this machine, or in an environment an agent borrows from a pool, such as a staging slot, a set of containers, or a test tenant? An agent holds a **lease** on a borrowed environment. A **lease tool** claims the environment, resets its data, deploys a commit to it, and releases it. When the project has a lease tool, the harness wraps it, as [A leased environment](#a-leased-environment) says.
 - **Lint:** does the repo's linter forbid `require`? The harness and the action scripts are CommonJS, so step 2 adds them to the linter's ignore list.
+
+A hub is a repo with `docs/agents/workspace.md`. In a hub, the app is built from the code repos that `docs/agents/workspace.md` lists. Interview those repos and the hub's own tools, and generate the skill in the hub's `.claude/skills/`.
 
 If the checkout doesn't build or start as-is, fix that first (or report it precisely) before generating; a skill written against a broken base teaches wrong steps. When an irrelevant missing asset blocks startup (a static dir the API never serves, a sample config), the generated skill may create it, clearly marked as verification scaffolding, and remove it in cleanup.
 
@@ -52,6 +55,18 @@ Write `.claude/skills/verify-<app>/harness/index.js`, one CommonJS module. When 
 
 Some proofs need more than an action can do, such as a restart on the same data or a start on a broken data path. Make each such proof with an observation script, which calls the harness and records what it saw as an observation. Commit these scripts in `.claude/skills/verify-<app>/observe/`, so Synchronize can run them again when the code they cover changes.
 
+#### A leased environment
+
+When the app runs in a leased environment, the three functions keep their names and wrap the lease tool:
+
+- `launch(options)` claims a lease, resets the environment to known data, deploys the commit under test, and resolves once the app is usable. It records the lease id where `stop()` and `doctor()` can read it. When a deploy takes minutes, the `verify-<app>` skill tells the agent to run `launch` as a background Bash run.
+- `doctor()` checks that the agent still holds the lease, that the environment serves the expected commit, and that auth works. When the lease tool frees idle leases, each `doctor()` run counts as use. An agent keeps its lease through long work by running `doctor()`.
+- `stop()` releases the lease. The environment and its data belong to the pool, so `stop()` leaves both in place.
+
+Record in the `verify-<app>` skill's Gotchas how long a deploy takes, how many leases can exist at once, what the agent does when no lease is free, and how long a lease can sit idle before the lease tool frees it. When the lease tool refuses a lease, the agent stops, reports the refusal, and leaves the lease tool's limits as they are.
+
+In a hub, `launch({ commits })` takes one commit for each code repo the change touches and deploys them together, so one run proves a change that spans repos. `doctor()` resolves to the commit each repo serves. `version(repo)` returns one repo's commit, because each repo's feature map checks its own commit.
+
 ### The skill
 
 Write `.claude/skills/verify-<app>/SKILL.md` with YAML frontmatter (`name: verify-<app>` and a `description` that names the app, the surface, and when to reach for it — without frontmatter the skill never registers) and these sections, each grounded in what the interview actually found (no placeholders left):
@@ -60,12 +75,14 @@ Write `.claude/skills/verify-<app>/SKILL.md` with YAML frontmatter (`name: verif
 - **Doctor:** the `cli.js doctor` command. An agent runs it before the first drive, after any failed drive, and whenever anything looks off.
 - **Drive:** the harness recipe with real selectors and commands from this repo, not examples. Prefer stable handles (ARIA labels, data attributes, prompt strings, route paths) over coordinates and tab order. Point to the feature map for what to drive: `fmap find` names the action for a feature, and `fmap action run` runs it. Name the `observe/` folder and how to run one of its scripts.
 - **Evidence:** proof lives in fmap run folders. Set `FMAP_WORK=.scratch/verify-<app>/` so they sit in the repo's ignored scratch area. State the proof standards: exercise the real user path, not internal setters or test-only endpoints; capture the action and the resulting state, not just the final screen; verify side effects (files written, rows inserted, messages sent) alongside what's visible; mocks only where a production seam already isolates the external system. When the safe path is a dry-run or test mode, verify what it actually skips by observing (files, network, git refs) rather than trusting its name: some dry-runs still touch the network or open a browser.
-- **Cleanup:** the `cli.js stop` command. Kill what you started, by PID, never by process name. Cleanup removes instances and scratch state, the data dir included, and keeps the run folders, because fmap deletes old ones itself.
+- **Cleanup:** the `cli.js stop` command. Kill what you started, by PID, never by process name. In a leased environment, release the lease instead. Cleanup removes instances and scratch state, the data dir included, and keeps the run folders, because fmap deletes old ones itself.
 - **Gotchas:** traps that waste or invalidate a run, such as a key that types into a focused field, a debounce, or a precondition the seed data lacks. For a feature that depends on a component outside this repo, such as another team's service, the harness fakes that component at its seam. Name the fake, what it cannot prove, and where the real component lives.
 
 Then add one line to the repo's `CLAUDE.md`, or to `AGENTS.md` when the repo keeps its agent rules there: "Run the product with the `verify-<app>` skill." The `feature-map` skill reads that line to find how to run the product. When the linter forbids `require`, add `.claude/skills/**` and `.feature-map/**` to the linter's ignore list, such as `globalIgnores` in an ESLint flat config.
 
 ## 3. Seed the feature map
+
+In a hub, each code repo has its own map in the folder that `docs/agents/workspace.md` names. Run this step once per map, from the map's folder. Skip the `fmap ignore` runs, because the hub's files are in no map's source.
 
 Call the Skill tool with `feature-map`. Its start-of-session steps run `fmap init` when the repo has no map. Before the first sync, run `fmap ignore` on `.claude/`, on whichever of `AGENTS.md` or `CLAUDE.md` you edited, and on the linter config you edited. Sync then never lists the verify skill's files as product changes. Then run Explore with `fmap explore start --runtime "verify-<app> skill"`. Scope the run to the top 3-5 user-facing features you found in routes, commands, menus, or docs, with a budget of 5 tasks. In a migration, queue one task for each old `features/` file instead, and set the budget to the number of files.
 

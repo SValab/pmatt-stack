@@ -34,6 +34,7 @@ How to reach another skill:
 | Before commit | **no-comments**, then one subtraction pass over the diff per the `laziness-protocol` principle. |
 | Shipping a UI, an app, or a CLI | The project's `verify-<app>` skill drives the real surface. For a bug fix, reproduce on that surface first. If the project has no such skill, say so, offer **create-verification-skill**, and report the change as unverified. Never claim a pass without a run on the real surface. |
 | Code committed in a repo with a `.feature-map/` | Even when no PR opens, sync the feature map before the final reply, as step 3 of `playbooks/opening-a-pr.md` says. |
+| Code committed that a `formal-*` skill's coverage record names | Before the final reply, call that skill with the Skill tool and run its check. When the change alters what the check describes, update the verification in its own commit. When the check finds a bug, fix the code. |
 | Running a benchmark, or reporting a speedup or regression you measured | **benchmark-checklist** before you report or act on the number. |
 | A PR-status request ("babysit this", "get it green", "address the review comments", "check on PR X", "anything outstanding on X") | The Babysit playbook. Declare its mode before polling. Opening a PR never triggers it. |
 | Asked to land or ship a green stack | The Shipping playbook. Green is not safe. Nothing gets armed before an independent per-PR verdict, and only the contiguous verified run from the root lands. |
@@ -67,7 +68,7 @@ The citation contract: in your reply, name each principle that shaped a decision
 - Pass a `model` and an `effort` from [references/models.md](references/models.md), by role.
 - Give file paths, not pasted context.
 - A read-only helper uses `subagent_type: "Explore"`, and its brief says "do not edit files". Check `git status` after it returns.
-- A worker that needs its own checkout uses `isolation: "worktree"`. The worktree branches from the default branch, so the brief names the branch or commit the worker checks out first.
+- A worker that needs its own checkout uses `isolation: "worktree"`. The worktree branches from the default branch, so the brief names the branch or commit the worker checks out first. A hub is a repo with `docs/agents/workspace.md`, and its code lives in other repos. In a hub, make the worktree as `docs/agents/workspace.md` says. The brief then names the worktree's path in place of the branch or commit.
 - Subagents run in the background and notify you when they finish. Don't poll them.
 
 **Waiting on an event.** To wake on CI, a merge, or a ref advancing, start the watcher as a background Bash run. The run wakes the session when it exits. When you need a condition polled, use the Monitor tool. Never add a sleep loop of your own.
