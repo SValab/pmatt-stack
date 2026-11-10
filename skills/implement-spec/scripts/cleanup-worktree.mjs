@@ -31,7 +31,13 @@ if (existsSync(worktree)) {
   git("worktree", "unlock", worktree);
   // Not `git worktree remove`: on Windows it follows node_modules junctions and deletes their targets.
   // rmSync unlinks a junction without following it.
-  rmSync(worktree, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 });
+  try {
+    rmSync(worktree, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 });
+  } catch (err) {
+    if (err.code !== "EBUSY") throw err;
+    console.error(`${worktree} is in use. When a Claude session owns it, archive that session, then rerun.`);
+    process.exit(1);
+  }
 }
 git("worktree", "prune");
 
