@@ -44,6 +44,8 @@ const logFile = (text = LOG) => {
 };
 
 const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+const runInZone = (zone, ...args) =>
+  spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, TZ: zone } });
 
 test("set-state on an unknown agent id exits non-zero and leaves the file unchanged", () => {
   const file = logFile();
@@ -85,9 +87,12 @@ test("a missing Agents table exits non-zero and leaves the file unchanged", () =
 
 test("add-agent appends a running row with the next Seq and today's date", () => {
   const file = logFile();
-  const result = run(file, "add-agent", "ccc333", "implementer", "03", "desk-retro-03", ".worktrees\\x", "60 min");
+  // A zone 12 or 14 hours from UTC puts the local date a day away from the UTC date, whatever the hour.
+  const hours = new Date().getUTCHours() < 12 ? -12 : 14;
+  const zone = hours < 0 ? "Etc/GMT+12" : "Etc/GMT-14";
+  const result = runInZone(zone, file, "add-agent", "ccc333", "implementer", "03", "desk-retro-03", ".worktrees\\x", "60 min");
   assert.equal(result.status, 0, result.stderr);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + hours * 3600_000).toISOString().slice(0, 10);
   assert.equal(
     readFileSync(file, "utf8"),
     LOG.replace(
@@ -145,4 +150,53 @@ test("a wrong argument count exits 2 and leaves the file unchanged", () => {
   assert.equal(run(file, "set-state", "aaa111").status, 2);
   assert.equal(run(file, "no-such-command").status, 2);
   assert.deepEqual(readFileSync(file), before);
+});
+
+test("set-state on a row with trailing whitespace changes only the State cell", () => {
+  const text = LOG.replace("| 25 min |", "| 25 min |   ");
+  const file = logFile(text);
+  assert.equal(run(file, "set-state", "aaa111", "done").status, 0);
+  assert.equal(
+    readFileSync(file, "utf8"),
+    LOG.replace(
+      "| aaa111 | explorer | all | - | - | running | 2026-11-10 | 25 min |",
+      "| aaa111 | explorer | all | - | - | done | 2026-11-10 | 25 min |",
+    ),
+  );
+});
+
+test("a missing log file exits 1 with a one-line error", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "run-log-")), "absent.md");
+  const result = run(file, "set-state", "aaa111", "done");
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim().split("\n").length, 1, result.stderr);
+  assert.match(result.stderr, /absent\.md/);
+});
+
+test("the commands find columns by header name, not position", () => {
+  const text = LOG.replace(
+    "| Seq | Agent id | Role | Ticket | Branch | Worktree | State | Started | Stuck after |",
+    "| Agent id | Seq | Role | Ticket | Branch | Worktree | Started | State | Stuck after |",
+  ).replace(
+    "| 01 | aaa111 | explorer | all | - | - | running | 2026-11-10 |",
+    "| aaa111 | 01 | explorer | all | - | - | 2026-11-10 | running |",
+  );
+  const file = logFile(text);
+  assert.equal(run(file, "set-state", "aaa111", "done").status, 0);
+  assert.equal(run(file, "add-agent", "ccc333", "implementer", "03", "b", "w", "60 min").status, 0);
+  const lines = readFileSync(file, "utf8").split("\n");
+  assert.ok(lines.includes("| aaa111 | 01 | explorer | all | - | - | 2026-11-10 | done | 25 min |"), lines.join("\n"));
+  assert.ok(
+    lines.some((line) => /^\| ccc333 \| 02 \| implementer \| 03 \| b \| w \| \d{4}-\d\d-\d\d \| running \| 60 min \|$/.test(line)),
+    lines.join("\n"),
+  );
+});
+
+test("a table without a column the command needs exits 1 and leaves the file unchanged", () => {
+  const text = LOG.replace("| Seq | Agent id |", "| Seq | Id |");
+  const file = logFile(text);
+  const result = run(file, "set-state", "aaa111", "done");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Agent id/);
+  assert.equal(readFileSync(file, "utf8"), text);
 });
