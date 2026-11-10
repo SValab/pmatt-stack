@@ -11,9 +11,9 @@ This skill owns no document. Its output goes into the grilling conversation or o
 
 ### 1. Frame
 
-Call the Skill tool twice, for `grilling` and `domain-modeling`. Keep this grill narrow: who the idea is for, what success looks like, the real constraints, what has been tried, and why now. Look up prior art in the repo and the issue tracker yourself.
+Call the Skill tool twice, for `defining-problems` and `domain-modeling`. Record the user's original idea under Candidate solutions in the problem statement. Look up prior art in the repo and the issue tracker yourself.
 
-Then restate the idea as one "How might we…" sentence that names the person and their problem.
+Then restate the confirmed problem statement as one "How might we…" sentence that names the person and their problem.
 
 Done when the user has confirmed that sentence, and the person and the success measure are each stated in it or beside it.
 

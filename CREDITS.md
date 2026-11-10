@@ -1,13 +1,14 @@
 # Credits
 
-This plugin ports two MIT-licensed skill sets, borrows from a third, and adds skills and rules of its own. All four copyright lines are in [LICENSE](LICENSE).
+This plugin ports two MIT-licensed skill sets, borrows from two more, and adds skills and rules of its own. All five copyright lines are in [LICENSE](LICENSE).
 
 - **Matt Pocock**, [mattpocock/skills](https://github.com/mattpocock/skills), commit `4ae2317` (2026-10-31). Marked **M** below.
 - **Lauren Tan**, [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) folder `pstack/`, commit `6b03002` (2026-11-06). Marked **P** below.
 - **Shahil**, personal skills and `CLAUDE.md` rules. Marked **S** below.
 - **ADHD contributors**, [UditAkhourii/adhd](https://github.com/UditAkhourii/adhd), commit `47beee2` (2026-11-07). Marked **A** below.
+- **Matthew Boston**, [bostonaholic/skills](https://github.com/bostonaholic/skills), commit `0d9d286` (2026-11-09). Marked **B** below.
 
-Each **M** and **P** path is relative to its repo's `skills/` folder. An **S** entry names a skill or a section of `CLAUDE.md`. Unchanged copies of the **M** and **P** sources are in [upstream/](upstream/).
+Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An **S** entry names a skill or a section of `CLAUDE.md`. Unchanged copies of the **M** and **P** sources are in [upstream/](upstream/).
 
 | Skill | Sources |
 |---|---|
@@ -21,6 +22,7 @@ Each **M** and **P** path is relative to its repo's `skills/` folder. An **S** e
 | `correct` | P `correct` |
 | `create-formal-verification-skill` | P `create-formal-verification-skill` |
 | `create-verification-skill` | P `create-verification-skill` |
+| `defining-problems` | B `productivity/defining-problems` |
 | `diagnosing-bugs` | M `engineering/diagnosing-bugs`, P `poteto-mode/playbooks/bug-fix.md`, P `principle-fix-root-causes`, P `principle-attack-the-premise` |
 | `domain-modeling` | M `engineering/domain-modeling` |
 | `explain` | P `teach` |

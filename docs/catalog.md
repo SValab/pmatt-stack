@@ -8,6 +8,7 @@ The tables use these keys:
 - `P:` path under `upstream/pstack/skills/`
 - `U:` the user's own skill under `~/.claude/skills/`
 - `A:` path in [UditAkhourii/adhd](https://github.com/UditAkhourii/adhd) at commit `47beee2`, with no copy in `upstream/`
+- `B:` path in [bostonaholic/skills](https://github.com/bostonaholic/skills) at commit `0d9d286`, with no copy in `upstream/`
 - **user** means `disable-model-invocation: true`: only a person types it. **model** means the agent and other skills can reach it with the Skill tool.
 
 Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
@@ -23,7 +24,7 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 - The user's global `end-with-report` hook shapes every final reply. The router's reply rules defer to it.
 - ponytail is uninstalled. The laziness voice is the `laziness-protocol` principle.
 
-## Skills (54)
+## Skills (55)
 
 ### Entry points
 
@@ -43,7 +44,8 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `implement-spec` | user | M:engineering/implement-spec, the "Implementing a spec" section of `~/.claude/CLAUDE.md`, P:poteto-mode/playbooks/autopilot-full.md | Bake in every CLAUDE.md rule: explore first, at most three implementers, the implementer brief, a `code-review` per ticket with a fresh fixer, the merge policy, one full test run per merge. The ticket-ticking subagent runs on `sonnet`, not Haiku. Add a stop rule after the fix pass. Define the merger subagent inline. Add "assume the session dies": push early, record each subagent's id, state, and stuck-after time. Implementers skip each criterion that only the running app can show and list it for the parent. Create the `verify-<app>` skill after the first merge that makes the app start. Add a final step where a `sonnet` verifier extends the feature map, drives every feature and every such criterion, and saves evidence. A failure keeps the PR a draft. The verifier leaves Needs lines alone, and the final report lists them as not checked here. The verifier writes and accepts an action for each new feature, runs every action, and reports verdicts from the imported runs. With a `.feature-map/`, the verifier first runs the `feature-map` skill's Synchronize mode, even when the work has no surface a user drives. Add an "In a hub" section with one integration branch and one integration worktree per code repo, ticket worktrees that the parent makes in place of `isolation: "worktree"`, and one PR per code repo. In a hub, the verifier serves every code repo's tip through the hub's `verify-<app>` skill. Implementers run the check of each `formal-*` skill their ticket touches and update its verification. |
 | `implement-tickets-sequentially` | user | U:implement-tickets-sequentially | Copy with `ticket.md`. Rename references. `ticket.md` drives each criterion that only the running app can show through the `verify-<app>` skill. An unverified criterion blocks the ticket. `ticket.md` reports Needs lines under `Needs attention` as not checked here. `ticket.md` runs the action for each such criterion's outcome, and writes an action when none exists. With a `.feature-map/`, `ticket.md` runs the `feature-map` skill's Synchronize mode after it verifies those criteria. In a hub, `ticket.md` works in a worktree of the ticket's code repo. It runs the check of each `formal-*` skill the ticket touches and updates its verification. |
 | `triage` | user | M:engineering/triage | Rename references. |
-| `idea-refine` | model | U:idea-refine, A:skills/adhd | Copy with its three reference files. Diverge runs one isolated `sonnet` branch per lens and an `opus` critic that scores novelty, viability, and fit and flags traps. Add adhd's 15 frames to `LENSES.md`. |
+| `idea-refine` | model | U:idea-refine, A:skills/adhd | Copy with its three reference files. Diverge runs one isolated `sonnet` branch per lens and an `opus` critic that scores novelty, viability, and fit and flags traps. Add adhd's 15 frames to `LENSES.md`. The Frame step calls `defining-problems`. |
+| `defining-problems` | model | B:skills/productivity/defining-problems | Build on `grilling`: its rounds, question format, and classifier replace the source's copies. A measurement that settles the current state is a fact. The agent runs it rather than routing it to `prototype`. When another skill calls this one, hand back the confirmed statement. Otherwise, name `idea-refine`, `wayfinder`, and `to-spec` as next steps in place of `writing-technical-design-docs`. Drop `agents/openai.yaml`. |
 
 ### Deciding and designing
 
