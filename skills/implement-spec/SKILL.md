@@ -24,6 +24,22 @@ A long run can outlive its session. Keep the run in a state that a fresh session
 
 - Push the integration branch as soon as it exists, and again after every merge. When the run log's facts block says there is no remote, skip every push in this skill.
 - Keep a **run log** at `.scratch/<spec-slug>/run-log.md` in the main checkout. Open it with a **facts block**: environment facts that override this skill's defaults, such as the `git remote -v` result and ports already taken. Re-read the facts block after every context compaction, before you act on a default. For each subagent you spawn, record its agent id, role, ticket, branch, worktree path, state, start time, and **stuck-after** time: how long a working subagent in that role takes, judged from past runs. Update its state when the subagent reports. Record each change any agent makes to a live system, such as a production project, account, or scheduled task.
+
+  Keep the agents and the merges in these two tables:
+
+  ```
+  ## Agents
+
+  | Seq | Agent id | Role | Ticket | Branch | Worktree | State | Started | Stuck after |
+  |---|---|---|---|---|---|---|---|---|
+
+  ## Merges
+
+  | Ticket | Branch | Kind | Sha | Suite |
+  |---|---|---|---|---|
+  ```
+
+  Change the rows only with `node <this skill's directory>/scripts/run-log.mjs <run-log.md> add-agent|set-state|add-merge <args>`. To print each command's arguments, run the script with no arguments. When a hand edit misses its row, the row stays as it was and nothing reports the miss. The script exits non-zero and leaves the file as it was when the table is missing, when `set-state` names an agent id that is not in the table, or when `add-agent` names one that is already there.
 - When a subagent shows nothing new past its stuck-after time, check its worktree with `git log` and `git status`. If neither shows new work, stop the subagent, record the stop in the run log, and start a fresh subagent on the same ticket.
 - Before you spawn a subagent, save its brief to `.scratch/<spec-slug>/briefs/<seq>-<role>.md`, where `<seq>` counts the subagents spawned in this run, so a restarted subagent gets files of its own. When its report arrives, save the report to `.scratch/<spec-slug>/reports/<seq>-<role>.md`.
 - In a fresh session, resume from the run log, the briefs, the reports, and the integration branch, rather than from memory or the old transcript.
