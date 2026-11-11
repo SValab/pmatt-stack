@@ -24,13 +24,14 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 - The user's global `end-with-report` hook shapes every final reply. The router's reply rules defer to it.
 - ponytail is uninstalled. The laziness voice is the `laziness-protocol` principle.
 
-## Skills (55)
+## Skills (56)
 
 ### Entry points
 
 | Skill | Mode | Sources | Changes |
 |---|---|---|---|
-| `pmatt-mode` | user | P:poteto-mode | The router. See [Router](#router). |
+| `pmatt-mode` | user | P:poteto-mode | The router. See [Router](#router). Its first step loads `pmatt-rules`. |
+| `pmatt-rules` | model | P:poteto-mode | The rules every run shares, moved out of the router: how to reach another skill, the Non-negotiables, the triggers that apply outside a playbook, the citation contract, Autonomy, and the comments rule. Autonomy adds the headless rule: in a `pmatt-worker` run, or when the prompt says headless, each question, approval, or pause goes back to the caller in the form its prompt names, and the run stops. The `writing-files` row follows the user's global list and gives working files no pass. `check-skills` fails a listed skill whose first step does not load it, and a skill outside it that holds one of its rule sentences. |
 | `pmatt-help` | user | M:engineering/ask-matt, P:poteto-help | One help skill that names the next skill and never starts work. Matt's flow map plus pstack's close-calls table. It opens the SKILL.md of any skill it recommends before it describes it. It says that user-invoked skills are installed even though the agent cannot call them. It names `feature-map` for questions about what the product does. |
 | `setup-pmatt-stack` | user | M:engineering/setup-matt-pocock-skills, P:setup-pstack | Keep the tracker, labels, and domain docs from Matt's setup. Drop pstack's model-rule writer (the router's `references/models.md` holds the roles). Keep the offer to run `create-verification-skill`. Replace every heredoc in the tracker templates with "write the body to a file, then `--body-file`". If the repo has no app that starts yet, skip the offer and say that `implement-spec` creates the `verify-<app>` skill once the app first starts. Exploration checks for the `feature-map` skill. The offer to run `create-verification-skill` needs that skill. Section D asks whether the repo is a hub. In a hub, it writes `docs/agents/workspace.md` from the skill's seed template and adds `.worktrees/` to the hub's `.gitignore`. It writes nothing into a code repo. |
 ### Planning and building (Matt's chain)
@@ -138,7 +139,7 @@ The principle files also change in these ways:
 - `laziness-protocol` adds the shortcut marker: a deliberate shortcut gets a one-line comment that names its ceiling and the upgrade path.
 - `never-block-on-the-human` holds the fact, experiment, or decision classifier.
 - `seam-discipline` holds the locality caveat: extract a pure function only when the pure core keeps locality.
-- Keep the citation contract: name each principle that shaped a decision and the choice it changed, and cite only a principle whose file you read this session.
+- Keep the citation contract: name each principle that shaped a decision and the choice it changed, and cite only a principle whose file you read this session. `pmatt-rules` holds it.
 
 ## Router
 
@@ -149,8 +150,8 @@ The principle files also change in these ways:
 - A new route for planned, multi-session work: the router names `wayfinder`, `to-spec`, `to-tickets`, `implement`, or `implement-spec` and tells the user to run it. Those are user-invoked, so the router never calls them.
 - `bugbot-triage.md` becomes `review-bot-triage.md`, for any review bot.
 - `prototype.md` and `opening-a-pr.md` become thin playbooks that call the `prototype` and `pr` skills.
-- With a `.feature-map/`, `opening-a-pr.md` runs the `feature-map` skill's Synchronize mode after the final rebase, without asking. The router's `SKILL.md` runs that step after any commit, even when no PR opens.
-- After any commit that touches a file in a `formal-*` skill's coverage record, the router's `SKILL.md` runs that skill's check and updates the verification in its own commit.
+- With a `.feature-map/`, `opening-a-pr.md` runs the `feature-map` skill's Synchronize mode after the final rebase, without asking. `pmatt-rules` runs that step after any commit, even when no PR opens.
+- After any commit that touches a file in a `formal-*` skill's coverage record, `pmatt-rules` runs that skill's check and updates the verification in its own commit.
 - In a hub, the router's `SKILL.md` makes a worker's worktree as `docs/agents/workspace.md` says, in place of `isolation: "worktree"`.
 - `authoring-a-skill.md` calls `writing-for-agents`, `skill-descriptions`, and `writing-files`, then runs `node scripts/check-skills.mjs` when the skill lives in this repo.
 - `references/models.md` maps each role to `opus` or `sonnet` plus an effort. Panels vary constraint and tier, and say that they are one model family.
@@ -195,4 +196,4 @@ Frontmatter: `name` equals the folder name. Drop pstack's `icon` and `color`. Wr
 - Matt `in-progress/`: `chief-of-staff`, `claude-handoff`, `loop-me`, `setup-ts-deep-modules`, `software-factory`, `writing-beats`, `writing-fragments`, `writing-shape`. All are beta.
 - Matt `misc/`: frozen.
 - Matt `wizard`: switched off in the user's settings.
-- pstack: `make-bot-ui`, `ketchup-video`, `bro`, `in-your-own-words` (now a router rule), `technical-writing` and `unslop` (replaced by `writing-files`), Benny automations, the three dropped playbooks.
+- pstack: `make-bot-ui`, `ketchup-video`, `bro`, `in-your-own-words` (now a `pmatt-rules` rule), `technical-writing` and `unslop` (replaced by `writing-files`), Benny automations, the three dropped playbooks.

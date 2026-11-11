@@ -5,7 +5,8 @@
 1. Edit the files under `skills/<name>/`.
 2. Run `node scripts/check-skills.mjs skills/<name>` and fix each finding.
 3. If the change alters a skill's source, mode, or purpose, update its row in [docs/catalog.md](docs/catalog.md). If the source changed, also update its row in [CREDITS.md](CREDITS.md).
-4. Run `/reload-plugins` in an open session, or start a new one.
+4. If the change alters what a skill or agent does, raise `version` in [.claude-plugin/plugin.json](.claude-plugin/plugin.json).
+5. Run `/reload-plugins` in an open session, or start a new one.
 
 To add a skill, also add a catalog row and a CREDITS row. Name the folder in kebab-case. The folder name is the skill name.
 

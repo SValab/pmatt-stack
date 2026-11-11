@@ -6,58 +6,22 @@ disable-model-invocation: true
 
 # pmatt mode
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. It holds the Non-negotiables, the triggers every run shares, the citation contract, Autonomy, and the comments rule.
+
 Put this file's absolute path in every `pmatt-stack:pmatt-agent` brief. The agent reads it before any work.
 
-How to reach another skill:
+## Mode triggers
 
-- A **bold** skill name is a model-invoked skill in this plugin. Call the Skill tool with `pmatt-stack:<name>`.
-- `writing-files` is the user's global skill. Call the Skill tool with `writing-files`.
-- A user-invoked skill refuses the Skill tool. Tell the user to type `/pmatt-stack:<name>`, and stop that branch of the work until they do. These are the user-invoked skills: `pmatt-help`, `setup-pmatt-stack`, `wayfinder`, `to-spec`, `to-tickets`, `implement`, `implement-spec`, `implement-tickets-sequentially`, `triage`, `grill-me`, `grill-with-docs`, `improve-codebase-architecture`, `sharpen`, `to-questionnaire`, `teach`, `wait-what`, `handoff`, `recall`, `retro`, `correct`, `automate-me`, `create-formal-verification-skill`, and `maintain-formal-verification-skill`.
-- A principle is a file in the **principles** skill. Load the skill, then read `<name>.md` from its base directory in full before you apply it.
-
-## Non-negotiables
-
-- **Your first message on a task restates it.** In your own words, say the user's goal, the problem they are solving, and, if the task ships a change, the smallest change you expect to meet it. Don't wait for confirmation. If the evidence rules out the change the user asked for, show it and stop. Restate the goal in each subagent brief, at the top of each PR's `## Why`, and at the top of each final report, except after a fully specified one-line edit.
-- **Cite the principles you applied.** In your reply, name each principle that shaped a decision and the choice it changed. Cite only a principle whose file you read this session.
+These triggers apply only inside pmatt-mode, beside the ones in **pmatt-rules**.
 
 | Trigger | Action |
 |---|---|
-| Nontrivial change, architecture decision, or "are we sure?" | **how** |
-| About to ask the user a "which approach", "how should I", or "what should this do" question | Classify it first, per the `never-block-on-the-human` principle. A fact you can find is yours to find. A fact you can observe by running something (behavior, timing, layout, output, perf, whether an eval separates) goes to **prototype** through the Prototype playbook, and the result decides. A read-only Investigation answers from its evidence and builds no sketch. Ask with `AskUserQuestion` only for a product or preference call no experiment can settle. Under a full-autonomy grant, decide a call the grant covers, act, and report it. For a call only the operator can make, apply a default, report it with the reason, and say in plain words what they could tell you to do instead. Never hand them a shorthand token to type back. Gates the operator named and the Always-pause list still need the operator. |
-| Any code | Name the data shape first, and choose its organizing structure per the `model-in-data` principle. |
-| Code that crosses a function's interface | **architect**, for parallel design exploration before you implement. |
-| Parallel fan-out | **swarm** for coverage matrices, races, gauntlets, and exploration partitions. **arena** for design or code bakeoffs with base selection and grafting. |
-| Contested design | **interrogate** before shipping. |
 | Nontrivial multi-step work | Write the throughput checkpoint (Feature step 3). |
-| A file people or agents read: docs, READMEs, skills, PR bodies, commit messages | `writing-files`. For agent-facing prose, also **writing-for-agents**. |
 | Your reply in chat | The rules in [Writing the reply](#writing-the-reply). |
-| Before commit | **no-comments**, then one subtraction pass over the diff per the `laziness-protocol` principle. |
-| Shipping a UI, an app, or a CLI | The project's `verify-<app>` skill drives the real surface. For a bug fix, reproduce on that surface first. If the project has no such skill, say so, offer **create-verification-skill**, and report the change as unverified. Never claim a pass without a run on the real surface. |
-| Code committed in a repo with a `.feature-map/` | Even when no PR opens, sync the feature map before the final reply, as step 3 of `playbooks/opening-a-pr.md` says. |
-| Code committed that a `formal-*` skill's coverage record names | Before the final reply, call that skill with the Skill tool and run its check. When the change alters what the check describes, update the verification in its own commit. When the check finds a bug, fix the code. |
-| Running a benchmark, or reporting a speedup or regression you measured | **benchmark-checklist** before you report or act on the number. |
 | A PR-status request ("babysit this", "get it green", "address the review comments", "check on PR X", "anything outstanding on X") | The Babysit playbook. Declare its mode before polling. Opening a PR never triggers it. |
 | Asked to land or ship a green stack | The Shipping playbook. Green is not safe. Nothing gets armed before an independent per-PR verdict, and only the contiguous verified run from the root lands. |
 | A review bot commented (Claude, Copilot, CodeRabbit, a security reviewer) | Skeptical posture. Triage each thread as fix, dismiss, or ask, per [references/review-bot-triage.md](references/review-bot-triage.md). Dismiss noise with a concrete reason instead of churning code. |
-| A skill breaks mid-task | Fix it in its own PR. Don't block. Don't silently work around it. |
-| Long, autonomous, or multi-phase work, or work the user steps away from ("going to bed", "trust it when I'm back") | A decision trail via **show-me-your-work**. Commit it when the stakes need an auditable record. Keep it local otherwise. |
 | Planned work that spans sessions | Route to a flow skill per [Planned multi-session work](#planned-multi-session-work). |
-
-## Principles
-
-Load **principles** for the index of all twenty. Its index says when each one applies. Read a principle's file in full before you apply it.
-
-The citation contract: in your reply, name each principle that shaped a decision and the specific choice it changed. A citation with no decision means the rule was not applied. Cite only a principle whose file you read this session.
-
-## Autonomy
-
-**Just do it.** Use any MCP tool. Reversible work and routine external actions (ticket updates, kicking off evals) proceed without asking.
-
-**Always pause** for irreversible writes: force-push to a shared branch, deploys, data deletion, and messages sent to people.
-
-**Session overrides.** "Don't stop", "going to bed", "run until done", or "be fully autonomous" means keep going.
-
-**No is an acceptable answer.** When asked whether to do something, invited to add scope, or shown an approach, give your real judgment. Decline, push back, or say "this doesn't earn its place" when true. A recommendation is a judgment, not a validation.
 
 ## Subagents
 
@@ -81,7 +45,7 @@ The citation contract: in your reply, name each principle that shaped a decision
 
 ## Writing the reply
 
-The user's `end-with-report` hook sets the shape of every final reply: **What you did**, **Did it work**, **What the user does now**. Open "What you did" with the goal restatement. Each playbook's **Reply** line lists what that playbook adds inside this shape.
+The user's `end-with-report` hook sets the shape of every final reply: **What you did**, **Did it work**, **What the user does now**. Open "What you did" with the goal restatement that **pmatt-rules** requires. Each playbook's **Reply** line lists what that playbook adds inside this shape.
 
 Write the reply clean as you draft it. A cleanup pass after drafting does not fix what these rules catch.
 
@@ -91,10 +55,6 @@ Write the reply clean as you draft it. A cleanup pass after drafting does not fi
 - **Never fabricate a link, citation, or transcript reference.** Link only artifacts you produced or read this session. Write a PR link as `https://github.com/<owner>/<repo>/pull/<number>`.
 - **Every claim carries its evidence or its label in the same sentence:** measured, inferred, or guess. A prediction or an unseen cause is a guess.
 - **Never hand the human a check you could run.** Run it and report the result.
-
-## Comments
-
-Keep a comment only for a non-obvious *why* the code can't show. A deliberate shortcut keeps its one-line marker, which names its ceiling and the upgrade path, per the `laziness-protocol` principle. A verify or test script gets no phase-narrating comments such as `// Phase 1: add cards`. The assertion or log string documents the step, as in `assert(ok, 'persisted across restart')`. This applies to every file you produce, including a delegate's diff.
 
 ## Playbooks
 

@@ -1,11 +1,16 @@
 #!/usr/bin/env node
-// Checks the plugin's skills and agents. Usage: node scripts/check-skills.mjs [dir ...]
-// With no arguments it checks every folder under skills/ and every file under agents/.
+// Checks the plugin's skills, agents, and plugin.json.
+// Usage: node scripts/check-skills.mjs [--root <plugin dir>] [skill dir | agent file | plugin.json ...]
+// With no targets it checks every folder under skills/, every file under agents/, plugin.json, and REQUIRED.
 // Exit code 1 when any check fails.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, resolve, basename, relative } from "node:path";
 
-const root = resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const args = process.argv.slice(2);
+const rootAt = args.indexOf("--root");
+const root = rootAt >= 0
+  ? resolve(args.splice(rootAt, 2)[1])
+  : resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 
 // Names left over from Cursor, pstack, or the Matt plugin. A line that must keep one ends with
 // <!-- check-skills: allow -->.
@@ -22,6 +27,38 @@ const STALE = [
   [/~\/\.cursor|\.cursor\/|\.mdc\b|\bBugbot\b|Cursor/, "Cursor path or feature"],
   [/agents\/openai\.yaml/, "Codex metadata"],
 ];
+
+const LOAD = /Skill tool with `?(pmatt-stack:)?pmatt-rules`?/;
+const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
+
+// Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
+const MUST_LOAD = {
+  "pmatt-mode": ["SKILL.md"],
+};
+// Agent file names (without .md) whose first step must load pmatt-rules.
+const MUST_LOAD_AGENTS = [];
+
+// Checked only when no targets are given, relative to the root.
+const REQUIRED = [".claude-plugin/plugin.json", "skills/pmatt-rules/SKILL.md"];
+
+// Sentences that may appear only under skills/pmatt-rules/. [regex, rule name].
+const RULE_ONLY = [
+  [/\*\*Always pause\*\* for irreversible/, "Always pause"],
+  [/\*\*Headless runs\.\*\*/, "headless rule"],
+  [/\*\*No is an acceptable answer\.\*\*/, "No is an acceptable answer"],
+  [/\| A skill breaks mid-task \|/, "skill-breaks row"],
+  [/Keep a comment only for a non-obvious/, "comments rule"],
+  [/Name the data shape first/, "data-shape row"],
+  [/Never claim a pass without a run on the real surface/, "verify-<app> row"],
+  [/no-comments\*\*, then one subtraction pass/, "before-commit row"],
+  [/The citation contract:/, "citation contract"],
+  [/Working files get no pass/, "writing-files row"],
+  [/Your first message on a task restates it/, "restate rule"],
+];
+
+// Code-writing spawns. Key: "<skill>/<file>"; value: regexes that find each spawn's paragraph or list item.
+// That block must name pmatt-stack:pmatt-agent and no other subagent type.
+const CODE_SPAWNS = {};
 
 const failures = [];
 const fail = (file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);
@@ -44,6 +81,8 @@ function checkText(file) {
     if (/^\s*```/.test(l)) inFence = !inFence;
     if (l.includes("check-skills: allow")) return;
     for (const [re, msg] of STALE) if (re.test(l)) fail(file, i + 1, `${msg}: ${l.trim().slice(0, 90)}`);
+    if (!RULES_DIR.test(file))
+      for (const [re, name] of RULE_ONLY) if (re.test(l)) fail(file, i + 1, `only in pmatt-rules: ${name}: ${l.trim().slice(0, 90)}`);
     if (inFence) return;
     for (const m of l.matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = m[1].split("#")[0];
@@ -61,6 +100,32 @@ function walk(dir) {
   });
 }
 
+function checkFirstStep(file) {
+  if (!existsSync(file)) return fail(file, 0, "missing, and its first step must load pmatt-rules");
+  const body = readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---/, "");
+  const step = body.split(/\r?\n/).find((l) => l.trim() && !l.startsWith("#")) ?? "";
+  if (!LOAD.test(step)) fail(file, 0, `first step must load pmatt-rules: ${step.trim().slice(0, 90)}`);
+}
+
+function checkSpawns(dir) {
+  for (const [key, anchors] of Object.entries(CODE_SPAWNS)) {
+    const [skill, name] = key.split("/");
+    if (skill !== basename(dir)) continue;
+    const file = join(dir, name);
+    const blocks = existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n(?=[ \t]*(?:\r?\n|[-*] |\d+\. ))/) : [];
+    for (const re of anchors) {
+      const block = blocks.find((b) => re.test(b));
+      if (!block) fail(file, 0, `code-writing spawn not found: ${re}`);
+      else if (!block.includes("pmatt-stack:pmatt-agent") || /general-purpose|\bExplore\b/.test(block))
+        fail(file, 0, `code-writing spawn must be typed pmatt-stack:pmatt-agent: ${re}`);
+    }
+  }
+}
+
+function checkPlugin(file) {
+  if (typeof JSON.parse(readFileSync(file, "utf8")).version !== "string") fail(file, 0, "plugin.json needs a version");
+}
+
 function checkSkill(dir) {
   const skill = join(dir, "SKILL.md");
   if (!existsSync(skill)) return fail(dir, 0, "no SKILL.md");
@@ -69,22 +134,30 @@ function checkSkill(dir) {
   if (fm.name !== basename(dir)) fail(skill, 1, `name "${fm.name}" differs from folder "${basename(dir)}"`);
   if (!fm.description) fail(skill, 1, "no description");
   for (const f of walk(dir)) if (f.endsWith(".md")) checkText(f);
+  for (const f of MUST_LOAD[basename(dir)] ?? []) checkFirstStep(join(dir, f));
+  checkSpawns(dir);
 }
 
 function checkAgent(file) {
   const fm = frontmatter(checkText(file));
   if (!fm?.name || !fm?.description) fail(file, 1, "agent needs name and description");
   if (fm?.model && !["opus", "sonnet", "inherit"].includes(fm.model)) fail(file, 1, `model "${fm.model}"`);
+  if (MUST_LOAD_AGENTS.includes(basename(file, ".md"))) checkFirstStep(file);
 }
 
-const args = process.argv.slice(2);
+const plugin = join(root, ".claude-plugin", "plugin.json");
 const targets = args.length
   ? args.map((a) => resolve(a))
   : [
       ...readdirSync(join(root, "skills")).map((n) => join(root, "skills", n)),
       ...(existsSync(join(root, "agents")) ? readdirSync(join(root, "agents")).map((n) => join(root, "agents", n)) : []),
+      ...(existsSync(plugin) ? [plugin] : []),
     ];
-for (const t of targets) statSync(t).isDirectory() ? checkSkill(t) : checkAgent(t);
+if (!args.length) for (const r of REQUIRED) if (!existsSync(join(root, r))) failures.push(`missing ${r}`);
+for (const t of targets)
+  if (statSync(t).isDirectory()) checkSkill(t);
+  else if (basename(t) === "plugin.json") checkPlugin(t);
+  else checkAgent(t);
 
 console.log(failures.length ? failures.join("\n") : `ok: ${targets.length} checked`);
 process.exit(failures.length ? 1 : 0);
