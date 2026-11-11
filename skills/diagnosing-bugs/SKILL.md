@@ -9,13 +9,15 @@ Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
 A discipline for hard bugs. Skip phases only when explicitly justified.
 
+Every step below that asks, waits for, or confirms with the user follows the headless rule in **pmatt-rules**: in a headless run, return the question to the caller and stop.
+
 When exploring the codebase, read `GLOSSARY.md` (if it exists) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching.
 
 ## Redact
 
 This skill has you show commands, outputs and captured artifacts. **Redact every secret first**: write `<REDACTED>` in its place. Build loops against env vars, so the credential stays in the environment rather than in what you show. Captured artifacts carry auth headers: quote only the lines that carry the signal.
 
-If the redacted output is not enough to diagnose the bug, say so and ask the user. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
+If the redacted output is not enough to diagnose the bug, say so and ask the user.
 
 ## Phase 1: Build a feedback loop
 
@@ -25,7 +27,7 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 
 ### Reproduce on the real surface first
 
-When the project has a `verify-<app>` skill, call it and reproduce the bug through it, on the surface where the user saw it, before you build a narrower loop. The narrower loop must show the same symptom. When the project has no such skill, say that the bug is unverified on the real surface, and keep saying so in the report.
+Follow the `verify-<app>` row in **pmatt-rules** before you build a narrower loop. The loops below then narrow that reproduction, and each must show the symptom it showed.
 
 ### Ways to construct one, in roughly this order
 
@@ -58,7 +60,7 @@ The goal is not a clean repro but a **higher reproduction rate**. Loop the trigg
 
 ### When you genuinely cannot build a loop
 
-Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a redacted captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. In a headless run, return it to the caller per the headless rule in **pmatt-rules**. Do **not** proceed to hypothesise without a loop.
+Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a redacted captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. Do **not** proceed to hypothesise without a loop.
 
 ### Completion criterion: a tight loop that goes red
 
@@ -103,7 +105,7 @@ If you cannot state the prediction, the hypothesis is a vibe: discard or sharpen
 
 When the bug shows up only after a restart, rank persisted state high: config files, caches, lock files, serialized state.
 
-**Show the ranked list to the user before testing.** They often have domain knowledge that re-ranks instantly ("we just deployed a change to #3"), or know hypotheses they've already ruled out. Cheap checkpoint, big time saver. Don't block on it; proceed with your ranking if the user is AFK.
+**Show the ranked list to the user before testing.** They often have domain knowledge that re-ranks instantly ("we just deployed a change to #3"), or know hypotheses they've already ruled out. Cheap checkpoint, big time saver. Don't block on it; proceed with your ranking if the user is AFK. In a headless run, proceed with your ranking and put the list in your report.
 
 ## Phase 4: Instrument
 
@@ -117,26 +119,22 @@ Tool preference:
 
 **Tag every debug log** with a unique prefix, e.g. `[DEBUG-a4f2]`. Cleanup at the end becomes a single grep. Untagged logs survive; tagged logs die.
 
-**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second. For a measured slowdown that needs more than one fix, or a metric to improve over many attempts, the `perf-issue` and `hillclimb` playbooks in `pmatt-mode` hold the full method. In that case, tell the user to run `/pmatt-stack:pmatt-mode` with the task. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
+**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second. For a measured slowdown that needs more than one fix, or a metric to improve over many attempts, the `perf-issue` and `hillclimb` playbooks in `pmatt-mode` hold the full method. In that case, tell the user to run `/pmatt-stack:pmatt-mode` with the task. In a headless run, return that instruction to the caller and stop.
 
 ## Phase 5: Regression test + fix
 
 ### Read the two principles
 
-Call the Skill tool with `pmatt-stack:principles`. From its base directory, read `fix-root-causes.md` and `attack-the-premise.md` in full. They govern the fix below and what to do when fixes keep failing.
+Read the `fix-root-causes` and `attack-the-premise` principles in full. They govern the fix below and what to do when fixes keep failing.
 
 ### The regression test
 
-Call the Skill tool with `pmatt-stack:tdd`, and write the regression test through it **before the fix**, but only if there is a **correct seam** for it.
-
-A correct seam is one where the test exercises the **real bug pattern** as it occurs at the call site. If the only available seam is too shallow (single-caller test when the bug needs multiple callers, unit test that can't replicate the chain that triggered the bug), a regression test there gives false confidence.
-
-**If no correct seam exists, that itself is the finding.** Note it. The codebase architecture is preventing the bug from being locked down. Flag this for the next phase.
-
-If a correct seam exists:
+Write the regression test through **tdd** **before the fix**, at a **correct seam**: one where the test exercises the **real bug pattern** as it occurs at the call site.
 
 1. Turn the minimised repro into a failing test at that seam.
 2. Watch it fail. If you forced the red by mutating code or a fixture, `diff` against a pristine copy to prove the mutation landed before you trust it.
+
+A seam that is too shallow (single-caller test when the bug needs multiple callers, unit test that can't replicate the chain that triggered the bug) gives false confidence. When no correct seam exists, write no test there. **The missing seam is itself a finding**: the codebase architecture is preventing the bug from being locked down. Fix the bug with the Phase 1 loop as its check, and state the missing seam and why in the report.
 
 ### Fix the root cause
 

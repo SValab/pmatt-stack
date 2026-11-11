@@ -5,6 +5,8 @@ description: "Two-axis review of the changes since a fixed point: Standards (the
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
+Every step below that asks, waits for, or confirms with the user follows the headless rule in **pmatt-rules**: in a headless run, return the question to the caller and stop.
+
 Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
@@ -12,13 +14,13 @@ Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
 
 Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window. A review sub-agent never spawns another review sub-agent: each brief below says so.
 
-The issue tracker should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
+The issue tracker should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`. In a headless run, return that instruction to the caller and stop.
 
 ## Process
 
 ### 1. Pin the fixed point
 
-Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
+Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
 Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
 
@@ -33,7 +35,7 @@ Look for the originating spec, in this order:
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
 2. A path the user passed as an argument.
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available". In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
 
 ### 3. Identify the standards sources
 
