@@ -27,7 +27,7 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 
 ### Reproduce on the real surface first
 
-Follow the `verify-<app>` row in **pmatt-rules** before you build a narrower loop. The loops below then narrow that reproduction, and each must show the symptom it showed.
+Follow the `verify-<app>` row in **pmatt-rules** before you build a narrower loop. The loops below then narrow that reproduction, and each loop must show the symptom that the reproduction showed.
 
 ### Ways to construct one, in roughly this order
 
@@ -125,16 +125,16 @@ Tool preference:
 
 ### Read the two principles
 
-Read the `fix-root-causes` and `attack-the-premise` principles in full. They govern the fix below and what to do when fixes keep failing.
+Read the `fix-root-causes` and `attack-the-premise` principles in the `principles` skill in full. They govern the fix below and what to do when fixes keep failing.
 
 ### The regression test
 
-Write the regression test through **tdd** **before the fix**, at a **correct seam**: one where the test exercises the **real bug pattern** as it occurs at the call site.
+Before the fix, write the regression test with the **tdd** skill at a correct seam: one where the test exercises the real bug pattern as it occurs at the call site.
 
 1. Turn the minimised repro into a failing test at that seam.
 2. Watch it fail. If you forced the red by mutating code or a fixture, `diff` against a pristine copy to prove the mutation landed before you trust it.
 
-A seam that is too shallow (single-caller test when the bug needs multiple callers, unit test that can't replicate the chain that triggered the bug) gives false confidence. When no correct seam exists, write no test there. **The missing seam is itself a finding**: the codebase architecture is preventing the bug from being locked down. Fix the bug with the Phase 1 loop as its check, and state the missing seam and why in the report.
+A seam that is too shallow gives false confidence: for example, a single-caller test when the bug needs several callers, or a unit test that cannot replicate the chain that triggered the bug. When no correct seam exists, write no test there. **The missing seam is itself a finding**: the codebase architecture is preventing the bug from being locked down. Fix the bug with the Phase 1 loop as its check, and state the missing seam and why in the report.
 
 ### Fix the root cause
 

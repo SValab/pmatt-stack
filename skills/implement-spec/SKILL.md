@@ -4,7 +4,7 @@ description: Build a whole spec on one integration branch, with up to three impl
 disable-model-invocation: true
 ---
 
-Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks, waits on, or tells the user follows the headless rule in `pmatt-rules`: in a headless run, it goes back to the caller.
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks, waits on, or tells the user follows the headless rule in `pmatt-rules`: in a headless run, the question or message goes back to the caller.
 
 You have been provided a spec. This spec should have tickets associated with it, describing how to implement the spec.
 
@@ -120,7 +120,7 @@ When the repo has `docs/agents/workspace.md`, the repo is a hub, and its code li
 
 9. **Verify the whole build in the running app.** When the work has no surface a user drives and the repo has no `.feature-map/`, skip this step. When the work has no surface a user drives and the repo has a `.feature-map/`, brief the verifier with only the Synchronize bullet below, and skip the rest of this step. Once every ticket is merged or blocked, spawn one **verifier subagent** with `model: "sonnet"` and no worktree isolation, working in the main checkout on the integration branch tip. The verifier did not write the code, so it checks the build without the author's assumptions. Brief it to:
    - read the `verify-<app>` skill and the spec;
-   - call the Skill tool with `pmatt-stack:pmatt-rules`, then refresh or remove any line in the skill that dates the build. The skill is a file people read, so call the Skill tool with `writing-files` on it before it commits;
+   - call the Skill tool with `pmatt-stack:pmatt-rules`, then refresh or remove any line in the skill that dates the build. People read the skill, so call the Skill tool with `writing-files` on the skill before committing;
    - set `FMAP_WORK=.scratch/<spec-slug>/verify/`, so every run folder lands there;
    - when the repo has a `.feature-map/`, check out the integration branch tip and synchronize the map as the feature-map row in `pmatt-rules` says, before any other map work;
    - call the Skill tool with `feature-map` if the previous bullet did not, and run its Explore mode scoped to the features the spec added, with `--runtime "verify-<app> skill"`. For each user-facing feature the spec added, write an action on the `verify-<app>` harness, accept it with `fmap action accept`, and import the good input run. Turn each record that the spec left as `proposed` into `active` once its evidence holds;

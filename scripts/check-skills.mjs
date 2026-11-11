@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Checks the plugin's skills, agents, and plugin.json.
 // Usage: node scripts/check-skills.mjs [--root <plugin dir>] [--tables <module>] [skill dir | agent file | plugin.json ...]
-// --tables names a module whose exports MUST_LOAD, MUST_LOAD_AGENTS, or CODE_SPAWNS replace the tables below.
-// With no targets it checks every folder under skills/, every file under agents/, plugin.json, and REQUIRED.
+// --tables names a module. Each MUST_LOAD, MUST_LOAD_AGENTS, or CODE_SPAWNS export it has replaces the table of that name below.
+// With no targets it checks every folder under skills/, every file under agents/, plugin.json, and that each file in REQUIRED exists.
 // Exit code 1 when any check fails.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, resolve, basename, relative } from "node:path";

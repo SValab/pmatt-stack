@@ -55,4 +55,4 @@ The citation contract: in your reply, name each principle that shaped a decision
 
 ## Comments
 
-Keep a comment only for a non-obvious *why* the code can't show. A deliberate shortcut keeps its one-line marker, which names its ceiling and the upgrade path, per the `laziness-protocol` principle. A verify or test script gets no phase-narrating comments such as `// Phase 1: add cards`. The assertion or log string documents the step, as in `assert(ok, 'persisted across restart')`. This applies to every file you produce, including a delegate's diff.
+Keep a comment only for a non-obvious *why* the code can't show. A deliberate shortcut keeps its one-line marker, which names its ceiling and the upgrade path, per the `laziness-protocol` principle. A verify or test script gets no phase-narrating comments such as `// Phase 1: add cards`. The assertion or log string documents the step, as in `assert(ok, 'persisted across restart')`. These comment rules apply to every file you produce, including a delegate's diff.

@@ -24,13 +24,13 @@ The eval is a script and not a `claude plugin eval` suite, because a suite canno
 
 Each run passes `--setting-sources project,local`, so your user `settings.json` stays out, along with its hooks and the plugins it enables. It also disables `pmatt-stack@pmatt-stack` with `--settings`, so an installed copy cannot shadow the one under test. Your login still works. Managed settings and their hooks still load, and so can your user `CLAUDE.md`, your skills and agents under `~/.claude/`, and your MCP servers. Any of them can change how the Worker behaves, so read a failure with them in mind.
 
-Run it before you merge a change to `pmatt-rules`, to an agent under `agents/`, or to the first step of a flow skill. Each case costs a real Claude run, so the eval runs only when `PMATT_EVAL=1` is set:
+Before you merge a change to `pmatt-rules`, to an agent under `agents/`, or to the first step of a flow skill, run the eval. Each case costs a real Claude run, so the eval runs only when `PMATT_EVAL=1` is set:
 
 ```bash
 PMATT_EVAL=1 node scripts/eval-headless.mjs
 ```
 
-To run some cases, name them after the script. To recheck a saved transcript, run `node scripts/eval-headless.mjs check <case> <transcript.jsonl>`. Without `PMATT_EVAL=1`, the script exits without starting `claude`, so the default checks never start a run.
+To run some cases, name them after the script. To recheck a saved transcript, run `node scripts/eval-headless.mjs check <case> <transcript.jsonl>`. Without `PMATT_EVAL=1`, the script exits 0 without starting `claude`.
 
 ## Pull in upstream changes
 

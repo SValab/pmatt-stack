@@ -43,6 +43,6 @@ For work that spans sessions, run Matt's chain: `wayfinder`, then `to-spec`, the
 | `.claude-plugin/` | `plugin.json` and `marketplace.json` |
 | `upstream/` | unmodified snapshots of both sources, for diffing later versions |
 | `docs/` | the catalog, the analysis, and per-skill research notes |
-| `scripts/check-skills.mjs` | checks frontmatter, links, leftover Cursor names, `plugin.json`'s version, that the listed skills and agents load `pmatt-rules` and hold no copy of its rules, that `agents/pmatt-worker.md` exists, and that no agent names the plugin cache |
+| `scripts/check-skills.mjs` | checks frontmatter, links, leftover Cursor names, `plugin.json`'s version, that the skills and agents in its `MUST_LOAD` lists load `pmatt-rules` and hold no copy of its rules, that `agents/pmatt-worker.md` exists, and that no agent names the plugin cache |
 
 [MAINTAINING.md](MAINTAINING.md) covers changes and upstream syncs. [CREDITS.md](CREDITS.md) names the source of each skill.
