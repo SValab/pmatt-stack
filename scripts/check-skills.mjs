@@ -69,7 +69,7 @@ const RULE_ONLY = [
   [/\*\*Session overrides\.\*\*/, "Session overrides"],
   [/\| Nontrivial change, architecture decision, or "are we sure\?" \|/, "how row"],
   [/Classify it first, per the `never-block-on-the-human` principle/, "classify row"],
-  [/Finding facts is your job, never the user's/, "classify row"],
+  [/A fact you can observe by running something/, "classify row, experiment clause"],
   [/\*\*architect\*\*, for parallel design exploration/, "architect row"],
   [/\*\*swarm\*\* for coverage matrices/, "fan-out row"],
   [/\| Contested design \|/, "interrogate row"],

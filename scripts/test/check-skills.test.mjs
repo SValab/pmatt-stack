@@ -17,7 +17,7 @@ const CASES = [
   { case: "to-tickets whose first step does not load pmatt-rules", args: [fixture("no-load/to-tickets")], expect: /first step must load pmatt-rules/ },
   { case: "wayfinder whose first step does not load pmatt-rules", args: [fixture("no-load/wayfinder")], expect: /first step must load pmatt-rules/ },
   { case: "why whose first step does not load pmatt-rules", args: [fixture("no-load/why")], expect: /first step must load pmatt-rules/ },
-  { case: "grilling holding its old copy of the classify row", args: [fixture("rule-copy/grilling")], expect: /only in pmatt-rules: classify row/ },
+  { case: "grilling holding a copy of the classify row's experiment clause", args: [fixture("rule-copy/grilling")], expect: /only in pmatt-rules: classify row, experiment clause/ },
   { case: "a skill holding a rule sentence that belongs only in pmatt-rules", args: [fixture("rule-copy/implement")], expect: /only in pmatt-rules: Always pause/ },
   { case: "plugin.json with no version", args: [fixture("no-version/plugin.json")], expect: /plugin\.json needs a version/ },
   { case: "a plugin root with no pmatt-rules skill", args: ["--root", fixture("missing-rules")], expect: /missing skills\/pmatt-rules\/SKILL\.md/ },

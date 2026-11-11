@@ -5,7 +5,7 @@ description: Investigate a question against high-trust primary sources and captu
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
-Spin up a **background agent** to do the research, so you keep working while it reads. Spawn it with the Agent tool's default type and a fresh context window. The background agent does the reading itself and never spawns another research agent. Say so in its brief. Its brief also says to call the Skill tool with `pmatt-stack:pmatt-rules` first, because people read the file it writes.
+Spin up a **background agent** to do the research, so you keep working while it reads. Spawn it with the Agent tool's default type and a fresh context window. The background agent does the reading itself and never spawns another research agent. Say so in its brief. Its brief also says to call the Skill tool with `pmatt-stack:pmatt-rules` first, so the agent applies the rules.
 
 Its job:
 

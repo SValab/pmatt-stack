@@ -14,9 +14,10 @@ This loop needs a person. In a headless run, return the first round to the calle
 Classify each question as the classify row in **pmatt-rules** says. Grilling adds:
 
 - **Fact**: dispatch a subagent with a fresh context window to find it. Spawn it with the Agent tool's default type.
+- **Experiment**: running something would settle it, including how a state model feels. Call the Skill tool with `pmatt-stack:prototype` and let the result decide.
 - **Decision**: sort it into one of two groups:
   - **Decide**: you would bet on your recommended answer. Take the recommendation and list it under "Decisions I made".
-  - **Ask**: only the user holds the answer. Such answers are facts about the user's environment, accounts, and credentials. They are also the user's plans and trade-offs with no clear winner. Put the question to the user in this round.
+  - **Ask**: only the user holds the answer. Such answers are facts about the user's environment, accounts, and credentials. They are also the user's plans and trade-offs with no clear winner. Put the question to the user in this round, as plain text in the reply, in place of `AskUserQuestion`.
 
 A running fact-finding subagent or prototype is an unsettled prerequisite. Only the questions that depend on its report wait for it. Ask the rest of the frontier now.
 

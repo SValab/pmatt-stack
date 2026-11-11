@@ -6,9 +6,11 @@ disable-model-invocation: true
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
+Every step below that asks, waits, or confirms follows the headless rule in **pmatt-rules**: return the question to the caller and stop.
+
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
+The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`. In a headless run, return that instruction to the caller and stop.
 
 ## Process
 
@@ -16,11 +18,11 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 2. Sketch out the seams at which you're going to test the feature. Existing seams should be preferred to new ones. Use the highest seam possible. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better - the ideal number is one.
 
-   Check with the user that these seams match their expectations. In a headless run, return them to the caller per the headless rule in **pmatt-rules**.
+   Check with the user that these seams match their expectations.
 
 3. Write the spec using the template below, then publish it to the project issue tracker. Leave the spec without a triage label. `ready-for-agent` marks one ticket an agent can build alone, and an agent that polls for it would try to build the whole spec. `to-tickets` puts the label on each ticket.
 
-4. When the repo has a `.feature-map/`, record the spec's intent in the map, so a stakeholder can compare what is planned with what is built. Call the Skill tool with `feature-map`. List each feature, rule, and outcome the spec adds or changes, in business words. Show the list to the user. In a headless run, return it to the caller per the headless rule in **pmatt-rules**. Once the user confirms the list, write it to the map:
+4. When the repo has a `.feature-map/`, record the spec's intent in the map, so a stakeholder can compare what is planned with what is built. Call the Skill tool with `feature-map`. List each feature, rule, and outcome the spec adds or changes, in business words. Show the list to the user. A headless run returns the list to the caller and stops here, so it writes nothing to the map and records no `stakeholder_confirmation`. Once the user confirms the list, write it to the map:
    - Find each record with `fmap find`. Create each record the map lacks, and set its `lifecycle.status` to `proposed`.
    - On each rule, set `intended.status` to `approved` and `intended.statement` to what the spec says.
    - Back the list with one `stakeholder_confirmation` evidence record. Give each claim the aspect `intended`. Name the published spec in `method`. The user's confirmation counts as the stakeholder's.
