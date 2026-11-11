@@ -25,6 +25,13 @@ const CASES = [
   { case: "a listed agent whose first step does not load pmatt-rules", args: [...tables, fixture("agent-no-load/worker.md")], expect: /first step must load pmatt-rules/ },
   { case: "a listed file with no frontmatter whose first step loads pmatt-rules", args: [...tables, fixture("playbook-loads/flow")], expect: null },
   { case: "a listed file with no frontmatter whose first step does not load pmatt-rules", args: [...tables, fixture("playbook-no-load/flow")], expect: /playbook\.md.*first step must load pmatt-rules/ },
+  { case: "an agent that searches the plugin cache", args: [fixture("plugin-cache/searcher.md")], expect: /plugin-cache search/ },
+  ...["glob", "look-in", "userprofile", "path-first", "period"].map((form) => (
+    { case: `an agent that names the plugin cache (${form})`, args: [fixture(`plugin-cache-forms/${form}.md`)], expect: /plugin-cache search/ }
+  )),
+  { case: "a skill that names the plugin cache", args: [fixture("plugin-cache-skill/retro")], expect: null },
+  { case: "a plugin root with no pmatt-worker agent", args: ["--root", fixture("missing-worker")], expect: /missing agents\/pmatt-worker\.md/ },
+  { case: "a pmatt-worker whose first step does not load pmatt-rules", args: [fixture("worker-no-load/pmatt-worker.md")], expect: /first step must load pmatt-rules/ },
 ];
 
 for (const c of CASES) {

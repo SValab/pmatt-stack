@@ -188,7 +188,8 @@ Frontmatter: `name` equals the folder name. Drop pstack's `icon` and `color`. Wr
 
 | Agent | Source | Changes |
 |---|---|---|
-| `agents/pmatt-agent.md` | P:../agents/poteto-agent.md | Rename. `model: inherit`. |
+| `agents/pmatt-agent.md` | P:../agents/poteto-agent.md | Rename. `model: inherit`. A delegate that `pmatt-mode` or any pmatt-stack skill may spawn. Its first step loads `pmatt-rules`. Drop the search of `~/.claude/plugins/` for pmatt-mode and its version tie-break. |
+| `agents/pmatt-worker.md` | new | A top-level headless runner for callers such as a factory, not a delegate. Its first step loads `pmatt-rules`. It owns its run and every spawn, runs the slash command in its prompt, and follows the headless rule. |
 | `agents/comment-sicko.md` | P:../agents/comment-sicko.md | Port. Keep shortcut-marker comments. |
 
 ## Left out
