@@ -4,7 +4,7 @@
 // Without PMATT_EVAL=1 the run exits 0 and starts no claude. Exits 1 when a check fails, 2 on a usage or setup error.
 // PMATT_EVAL_CLAUDE names a Node script that stands in for claude. PMATT_EVAL_TIMEOUT_MS caps each run (default 20 minutes).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -167,7 +167,7 @@ const git = (cwd, ...args) => {
 };
 
 const fixtureRepo = (name) => {
-  const dir = mkdtempSync(join(tmpdir(), `pmatt-eval-${name}-`));
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), `pmatt-eval-${name}-`));
   for (const [path, content] of Object.entries(CASES[name].files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);

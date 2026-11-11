@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -237,6 +237,7 @@ test("the eval starts claude once per case, in a fixture repo, isolated from ins
   assert.equal(starts.length, 3, result.stdout + result.stderr);
   for (const { cwd, args, stdin } of starts) {
     assert.ok(existsSync(join(cwd, ".git")), `${cwd} is a git repo`);
+    assert.equal(cwd, realpathSync.native(cwd), "a Windows 8.3 short name in the path makes Claude Code refuse edits there");
     assert.equal(valueAfter(args, "--agent"), "pmatt-stack:pmatt-worker");
     assert.ok(!valueAfter(args, "--setting-sources").split(",").includes("user"), "user settings, which enable installed plugins, stay out");
     assert.equal(JSON.parse(valueAfter(args, "--settings")).enabledPlugins["pmatt-stack@pmatt-stack"], false);
