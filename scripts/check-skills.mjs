@@ -42,10 +42,12 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
 const MUST_LOAD = tables.MUST_LOAD ?? {
+  arena: ["SKILL.md"],
   "code-review": ["SKILL.md"],
   "diagnosing-bugs": ["SKILL.md"],
   "pmatt-mode": ["SKILL.md"],
   "pr": ["SKILL.md"],
+  swarm: ["SKILL.md"],
   "triage": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
@@ -89,7 +91,10 @@ const RULE_ONLY = [
 
 // Code-writing spawns: { skill folder: { file: [regexes that find each spawn's paragraph or list item] } }.
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
-const CODE_SPAWNS = tables.CODE_SPAWNS ?? {};
+const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
+  arena: { "SKILL.md": [/Spawn all N runners/] },
+  swarm: { "SKILL.md": [/Spawn all N workers/] },
+};
 
 const failures = [];
 const fail = (file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);
@@ -145,7 +150,11 @@ function checkSpawns(dir) {
     for (const re of anchors) {
       const block = blocks.find((b) => re.test(b));
       if (!block) fail(file, 0, `code-writing spawn not found: ${re}`);
-      else if (!block.includes("pmatt-stack:pmatt-agent") || /general-purpose|\bExplore\b/.test(block))
+      else if (
+        !block.includes("pmatt-stack:pmatt-agent") ||
+        /general-purpose|\bExplore\b/.test(block) ||
+        [...block.matchAll(/subagent_type:\s*"?([\w:.-]+)/g)].some((m) => m[1] !== "pmatt-stack:pmatt-agent")
+      )
         fail(file, 0, `code-writing spawn must be typed pmatt-stack:pmatt-agent: ${re}`);
     }
   }

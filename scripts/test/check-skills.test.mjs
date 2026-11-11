@@ -20,6 +20,7 @@ const CASES = [
   { case: "a code-writing spawn typed pmatt-stack:pmatt-agent", args: [...tables, fixture("spawn-typed/spawner")], expect: null },
   { case: "a code-writing spawn typed general-purpose", args: [...tables, fixture("spawn-general/spawner")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
   { case: "a code-writing spawn with no type", args: [...tables, fixture("spawn-untyped/spawner")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "a code-writing spawn that also names another type", args: [...tables, fixture("spawn-other/spawner")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
   { case: "a listed code-writing spawn that is not in its file", args: [...tables, fixture("spawn-missing/spawner")], expect: /code-writing spawn not found/ },
   { case: "a listed agent whose first step loads pmatt-rules", args: [...tables, fixture("agent-loads/worker.md")], expect: null },
   { case: "a listed agent whose first step does not load pmatt-rules", args: [...tables, fixture("agent-no-load/worker.md")], expect: /first step must load pmatt-rules/ },
@@ -32,6 +33,13 @@ const CASES = [
   { case: "a skill that names the plugin cache", args: [fixture("plugin-cache-skill/retro")], expect: null },
   { case: "a plugin root with no pmatt-worker agent", args: ["--root", fixture("missing-worker")], expect: /missing agents\/pmatt-worker\.md/ },
   { case: "a pmatt-worker whose first step does not load pmatt-rules", args: [fixture("worker-no-load/pmatt-worker.md")], expect: /first step must load pmatt-rules/ },
+  { case: "swarm whose first step does not load pmatt-rules", args: [fixture("no-load/swarm")], expect: /first step must load pmatt-rules/ },
+  { case: "arena whose first step does not load pmatt-rules", args: [fixture("no-load/arena")], expect: /first step must load pmatt-rules/ },
+  { case: "swarm whose code-writing worker is general-purpose", args: [fixture("spawn-general/swarm")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "swarm whose code-writing worker has no type", args: [fixture("spawn-untyped/swarm")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "swarm whose lead spawn sentence is general-purpose", args: [fixture("spawn-lead/swarm")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "arena whose runners are general-purpose", args: [fixture("spawn-general/arena")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "arena whose runners have no type", args: [fixture("spawn-untyped/arena")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
 ];
 
 for (const c of CASES) {
