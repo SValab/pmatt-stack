@@ -5,6 +5,8 @@ description: Diagnosis loop for hard bugs and performance regressions. Use when 
 
 # Diagnosing Bugs
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 A discipline for hard bugs. Skip phases only when explicitly justified.
 
 When exploring the codebase, read `GLOSSARY.md` (if it exists) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching.
@@ -13,13 +15,17 @@ When exploring the codebase, read `GLOSSARY.md` (if it exists) to get a clear me
 
 This skill has you show commands, outputs and captured artifacts. **Redact every secret first**: write `<REDACTED>` in its place. Build loops against env vars, so the credential stays in the environment rather than in what you show. Captured artifacts carry auth headers: quote only the lines that carry the signal.
 
-If the redacted output is not enough to diagnose the bug, say so and ask the user.
+If the redacted output is not enough to diagnose the bug, say so and ask the user. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
 
 ## Phase 1: Build a feedback loop
 
 **This is the skill.** Everything else is mechanical. If you have a **tight** pass/fail signal for the bug (one that goes red on _this_ bug), you will find the cause; bisection, hypothesis-testing, and instrumentation all just consume it. If you don't have one, no amount of staring at code will save you.
 
 Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give up.**
+
+### Reproduce on the real surface first
+
+When the project has a `verify-<app>` skill, call it and reproduce the bug through it, on the surface where the user saw it, before you build a narrower loop. The narrower loop must show the same symptom. When the project has no such skill, say that the bug is unverified on the real surface, and keep saying so in the report.
 
 ### Ways to construct one, in roughly this order
 
@@ -52,7 +58,7 @@ The goal is not a clean repro but a **higher reproduction rate**. Loop the trigg
 
 ### When you genuinely cannot build a loop
 
-Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a redacted captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. Do **not** proceed to hypothesise without a loop.
+Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a redacted captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. In a headless run, return it to the caller per the headless rule in **pmatt-rules**. Do **not** proceed to hypothesise without a loop.
 
 ### Completion criterion: a tight loop that goes red
 
@@ -111,30 +117,17 @@ Tool preference:
 
 **Tag every debug log** with a unique prefix, e.g. `[DEBUG-a4f2]`. Cleanup at the end becomes a single grep. Untagged logs survive; tagged logs die.
 
-**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second. For a measured slowdown that needs more than one fix, or a metric to improve over many attempts, the `perf-issue` and `hillclimb` playbooks in `pmatt-mode` hold the full method. In that case, tell the user to run `/pmatt-stack:pmatt-mode` with the task.
+**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second. For a measured slowdown that needs more than one fix, or a metric to improve over many attempts, the `perf-issue` and `hillclimb` playbooks in `pmatt-mode` hold the full method. In that case, tell the user to run `/pmatt-stack:pmatt-mode` with the task. In a headless run, return it to the caller per the headless rule in **pmatt-rules**.
 
-## Phase 5: Fix + regression test
+## Phase 5: Regression test + fix
 
-### Fix the root cause
+### Read the two principles
 
-Fix the fault, not the place where it surfaced. The symptom is where a wrong state became visible. The root cause is the first place the system did something it should not do, or failed to handle a state it should handle. Ask "why" at each step until the answer is a wrong decision in the code, not a consequence of an earlier one.
-
-Before you add a guard, ask whether the state that triggered the symptom is legitimate: may the system be in that state?
-
-- **Yes, the state is legitimate.** The code that broke on it is the root cause, and handling the state there is the fix.
-- **No, the state should never exist.** A guard where the code broke hides the bug. Find what produced the state and fix that. Guards, retries, swallowed errors, clamped values, and discarded state are the usual ways to hide a bug.
-
-Fix the **pattern, not the instance**: search for every place with the same fault and fix them all. Ship only what the evidence justifies. An extra change that "might help" is a hypothesis, not a fix. When evidence refutes a hypothesis, revert the changes it motivated. If a workaround needs a paragraph-long comment to justify it, the code is wrong.
-
-The full rule is in the `principles` skill, `fix-root-causes`.
-
-### When fixes keep failing
-
-After **two fixes that share one premise** have failed the same check, stop fixing and attack the premise. Write down the one sentence every failed fix assumed. Then find an observation that would come out differently if that premise were false, and make that observation with a check you can rerun. Look at how the failures are distributed, not only at how large they are. If the evidence contradicts the premise, the cause is elsewhere: go back to Phase 3 with what the failures have in common. If the evidence confirms the premise, ask the next "why": the earlier fixes may have treated a consequence. Start the next fix only after you have written down the premise and tested it. The full rule is in the `principles` skill, `attack-the-premise`.
+Call the Skill tool with `pmatt-stack:principles`. From its base directory, read `fix-root-causes.md` and `attack-the-premise.md` in full. They govern the fix below and what to do when fixes keep failing.
 
 ### The regression test
 
-Write the regression test **before the fix**, but only if there is a **correct seam** for it. The `tdd` skill holds the rules for the test itself.
+Call the Skill tool with `pmatt-stack:tdd`, and write the regression test through it **before the fix**, but only if there is a **correct seam** for it.
 
 A correct seam is one where the test exercises the **real bug pattern** as it occurs at the call site. If the only available seam is too shallow (single-caller test when the bug needs multiple callers, unit test that can't replicate the chain that triggered the bug), a regression test there gives false confidence.
 
@@ -144,9 +137,18 @@ If a correct seam exists:
 
 1. Turn the minimised repro into a failing test at that seam.
 2. Watch it fail. If you forced the red by mutating code or a fixture, `diff` against a pristine copy to prove the mutation landed before you trust it.
-3. Apply the fix.
-4. Watch it pass.
-5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
+
+### Fix the root cause
+
+Fix the root cause per `fix-root-causes`. Ship only what the evidence justifies. An extra change that "might help" is a hypothesis, not a fix. When evidence refutes a hypothesis, revert the changes it motivated.
+
+1. Apply the fix.
+2. Watch the regression test pass.
+3. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
+
+### When fixes keep failing
+
+After **two fixes that share one premise** have failed the same check, stop fixing and apply `attack-the-premise`. If the evidence contradicts the premise, go back to Phase 3 with what the failures have in common.
 
 ## Phase 6: Cleanup
 
@@ -156,7 +158,7 @@ Required before declaring done:
 - [ ] Regression test passes (or absence of seam is documented)
 - [ ] All `[DEBUG-...]` instrumentation removed (`grep` the prefix)
 - [ ] Throwaway prototypes deleted (or moved to a clearly-marked debug location)
-- [ ] The original repro was re-run in the same environment the user saw the bug in. An inconclusive run, or a run in a different environment, is not a pass: say so
+- [ ] The original repro was re-run in the same environment the user saw the bug in, through `verify-<app>` when the project has one. An inconclusive run, or a run in a different environment, is not a pass: say so
 - [ ] Commits are ordered so the failing regression test lands before the fix in git history
 - [ ] The hypothesis that turned out correct is stated in the commit / PR message, so the next debugger learns
 - [ ] If finding the deciding fact took a long investigation, the report proposes a cheap, always-on signal that would have shown that fact at first look

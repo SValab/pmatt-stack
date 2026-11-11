@@ -11,6 +11,8 @@ metadata:
 
 # PR
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 A PR body is a one-minute briefing for a reviewer who has the diff. It says why the change exists, shows its shape, proves it works, and says how dangerous it is to merge.
 
 ## Steps
@@ -18,10 +20,9 @@ A PR body is a one-minute briefing for a reviewer who has the diff. It says why 
 1. **Commits.** Commit liberally while you work. Before you open the PR, rebase into small, ordered commits. Each commit is a future PR: landable on its own, and ordered to tell the story. When a fix belongs in the commit you just made, amend that commit. When the fix is separable, make a new commit. Do not restate the subject in the commit body. Write each commit message to a file with the Write tool, then run `git commit -F <file>`.
 2. **Title.** Use Conventional Commits, `type(scope): subject`, with no trailing period. Type is `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, or `perf`. Scope is the area. Subject is short and imperative, and names a real symbol when one carries the change, as in `fix(router): retarget the babysit trigger`.
 3. **Body.** Fill the template below. Use the domain language from `GLOSSARY.md`. When the repo has `.github/pull_request_template.md`, fill its sections and put this template's content under the closest headings.
-4. **Prose pass.** Run the `writing-files` skill on the body, and on any commit message whose body runs five lines or more.
-5. **Open it ready.** Write the body to `.scratch/pr/<branch>.md` with the Write tool, then run `gh pr create --title "<title>" --body-file .scratch/pr/<branch>.md`. On GitLab, use `glab mr create --title "<title>" --description "$(cat <file>)"`. Never pass `--draft`. If a PR still opens as a draft, run `gh pr ready <number>`. Before you report the PR's status, run `gh pr view <number>`. To edit the body later, change the file and run `gh pr edit <number> --body-file <file>`.
+4. **Open it ready.** Write the body to `.scratch/pr/<branch>.md` with the Write tool, then run `gh pr create --title "<title>" --body-file .scratch/pr/<branch>.md`. On GitLab, use `glab mr create --title "<title>" --description "$(cat <file>)"`. Never pass `--draft`. If a PR still opens as a draft, run `gh pr ready <number>`. Before you report the PR's status, run `gh pr view <number>`. To edit the body later, change the file and run `gh pr edit <number> --body-file <file>`.
    When the session's repo has `docs/agents/workspace.md`, that repo is a hub. Run the commit steps in the worktree of the code repo that the change touches. Keep the body file in the hub's `.scratch/pr/`. Open the PR with the command that the workspace doc names for that code repo. When one change opens PRs in several code repos, link the other PRs under **Why** in each body.
-6. **Report** the PR link in full, as `https://github.com/<owner>/<repo>/pull/<number>`.
+5. **Report** the PR link in full, as `https://github.com/<owner>/<repo>/pull/<number>`.
 
 ## Template
 
@@ -67,7 +68,7 @@ Skip all preambles and keep prose brief. Write short, simple sentences with few 
 
 ### Why
 
-State the problem and the approach. When `pmatt-mode` runs, open with its restatement of the user's goal. Leave out SHAs, rebase history, and any "based on main" preamble.
+State the problem and the approach. Open with the goal restatement that **pmatt-rules** requires. Leave out SHAs, rebase history, and any "based on main" preamble.
 
 ### Summary
 

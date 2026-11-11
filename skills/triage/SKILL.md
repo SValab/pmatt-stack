@@ -6,7 +6,11 @@ disable-model-invocation: true
 
 # Triage
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 Move issues on the project issue tracker through a small state machine of triage roles.
+
+Every step below that asks, waits for, or confirms with the maintainer or the user follows the headless rule in **pmatt-rules**: in a headless run, return the question to the caller and stop.
 
 If this repo treats external pull requests as a request surface (see the issue-tracker config), triage covers them too: **a PR is an issue with attached code**, using the same roles, same states, and same machine, with a few deltas marked "for a PR" below. Resolve a bare `#42` to an issue or PR per the tracker config.
 

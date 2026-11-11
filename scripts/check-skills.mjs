@@ -37,7 +37,11 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
 const MUST_LOAD = tables.MUST_LOAD ?? {
+  "code-review": ["SKILL.md"],
+  "diagnosing-bugs": ["SKILL.md"],
   "pmatt-mode": ["SKILL.md"],
+  "pr": ["SKILL.md"],
+  "triage": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
 const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [];
