@@ -189,15 +189,15 @@ const runCase = (name) => {
     "-p", "--plugin-dir", pluginRoot, "--agent", "pmatt-stack:pmatt-worker", ...ISOLATION,
     "--output-format", "stream-json", "--verbose", "--no-session-persistence",
     "--allowedTools", "Skill Read Write Edit Bash Glob Grep Agent",
-    CASES[name].prompt,
   ];
   const [command, ...commandArgs] = process.env.PMATT_EVAL_CLAUDE ? [process.execPath, process.env.PMATT_EVAL_CLAUDE] : ["claude"];
-  const run = spawnSync(command, [...commandArgs, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, timeout: timeoutMs });
+  const run = spawnSync(command, [...commandArgs, ...args], { cwd: dir, input: CASES[name].prompt, encoding: "utf8", maxBuffer: 1 << 28, timeout: timeoutMs });
   const saved = `${dir}.jsonl`;
   writeFileSync(saved, run.stdout ?? "");
   console.log(`${name}: transcript ${saved}, fixture ${dir}`);
   if (run.error?.code === "ETIMEDOUT") return report(name, [["timeout", `no end within ${timeoutMs} ms`]]);
   if (run.error) throw new EvalError(`Could not start ${command}: ${run.error.message}`);
+  if (run.status !== 0 && !run.stdout) throw new EvalError(`${command} exited ${run.status} with no transcript: ${(run.stderr ?? "").trim()}`);
   return check(name, run.stdout ?? "");
 };
 

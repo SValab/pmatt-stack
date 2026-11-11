@@ -235,13 +235,20 @@ test("the eval exits 0 without starting claude when PMATT_EVAL is unset", () => 
 test("the eval starts claude once per case, in a fixture repo, isolated from installed plugins, when PMATT_EVAL=1", () => {
   const { result, starts } = runEval({ PMATT_EVAL: "1" });
   assert.equal(starts.length, 3, result.stdout + result.stderr);
-  for (const { cwd, args } of starts) {
+  for (const { cwd, args, stdin } of starts) {
     assert.ok(existsSync(join(cwd, ".git")), `${cwd} is a git repo`);
     assert.equal(valueAfter(args, "--agent"), "pmatt-stack:pmatt-worker");
     assert.ok(!valueAfter(args, "--setting-sources").split(",").includes("user"), "user settings, which enable installed plugins, stay out");
     assert.equal(JSON.parse(valueAfter(args, "--settings")).enabledPlugins["pmatt-stack@pmatt-stack"], false);
+    assert.match(stdin, /headless/, "the prompt arrives on stdin, where no variadic flag can swallow it");
   }
   assert.equal(result.status, 1, "empty transcripts fail their checks");
+});
+
+test("a claude that exits non-zero is a setup error, not a failed check", () => {
+  const { result } = runEval({ PMATT_EVAL: "1", FAKE_CLAUDE_FAIL: "Input must be provided" }, ["implement-vague"]);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /Input must be provided/);
 });
 
 test("a case whose run outlives the timeout fails with the timeout key", () => {
