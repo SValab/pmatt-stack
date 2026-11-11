@@ -5,9 +5,9 @@ description: "Fans out parallel workers, drains them, and returns one report. Us
 
 # Swarm
 
-Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
-
 ## Start
+
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
 Add one task per phase to the session's task list before launching anything.
 
@@ -25,10 +25,9 @@ Add one task per phase to the session's task list before launching anything.
 
 ## Phase B: Fan out
 
-Spawn all N workers in one message with the Agent tool, `isolation: "worktree"`, and the step 3 model. Each worker's type follows its slice:
+Spawn all N workers in one message with the Agent tool, `isolation: "worktree"`, and the step 3 model. A worker that edits any file, code or not, gets `subagent_type: "pmatt-stack:pmatt-agent"`.
 
-- A worker that writes code gets `subagent_type: "pmatt-stack:pmatt-agent"`.
-- A read-only worker gets `subagent_type: "general-purpose"`.
+A worker that only reads and returns its report in chat gets `subagent_type: "general-purpose"`.
 
 Leave out `isolation` only when the worker needs the user's own working tree. The workers run in the background and notify you when they finish.
 

@@ -7,6 +7,4 @@ description: Fixture.
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
-- A worker that writes code gets `subagent_type: "general-purpose"`.
-
-- A read-only worker gets `subagent_type: "general-purpose"`.
+Spawn all N workers in one message with the Agent tool. A worker that edits files gets `subagent_type: "general-purpose"`.

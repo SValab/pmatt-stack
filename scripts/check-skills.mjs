@@ -77,7 +77,7 @@ const RULE_ONLY = [
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
 const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
   arena: { "SKILL.md": [/Spawn all N runners/] },
-  swarm: { "SKILL.md": [/worker that writes code/] },
+  swarm: { "SKILL.md": [/Spawn all N workers/] },
 };
 
 const failures = [];
@@ -134,7 +134,11 @@ function checkSpawns(dir) {
     for (const re of anchors) {
       const block = blocks.find((b) => re.test(b));
       if (!block) fail(file, 0, `code-writing spawn not found: ${re}`);
-      else if (!block.includes("pmatt-stack:pmatt-agent") || /general-purpose|\bExplore\b/.test(block))
+      else if (
+        !block.includes("pmatt-stack:pmatt-agent") ||
+        /general-purpose|\bExplore\b/.test(block) ||
+        [...block.matchAll(/subagent_type:\s*"?([\w:.-]+)/g)].some((m) => m[1] !== "pmatt-stack:pmatt-agent")
+      )
         fail(file, 0, `code-writing spawn must be typed pmatt-stack:pmatt-agent: ${re}`);
     }
   }
