@@ -45,6 +45,9 @@ const MUST_LOAD = tables.MUST_LOAD ?? {
   arena: ["SKILL.md"],
   "code-review": ["SKILL.md"],
   "diagnosing-bugs": ["SKILL.md"],
+  "implement": ["SKILL.md"],
+  "implement-spec": ["SKILL.md"],
+  "implement-tickets-sequentially": ["SKILL.md", "ticket.md"],
   "pmatt-mode": ["SKILL.md"],
   "pr": ["SKILL.md"],
   swarm: ["SKILL.md"],
@@ -71,6 +74,7 @@ const RULE_ONLY = [
   [/\| A skill breaks mid-task \|/, "skill-breaks row"],
   [/Keep a comment only for a non-obvious/, "comments rule"],
   [/Name the data shape first/, "data-shape row"],
+  [/choose its organizing structure per the `model-in-data` principle/i, "data-shape copy"],
   [/Never claim a pass without a run on the real surface/, "verify-<app> row"],
   [/no-comments\*\*, then one subtraction pass/, "before-commit row"],
   [/The citation contract:/, "citation contract"],
@@ -93,6 +97,8 @@ const RULE_ONLY = [
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
 const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
   arena: { "SKILL.md": [/Spawn all N runners/] },
+  "implement-spec": { "SKILL.md": [/\*\*implementer subagent\*\*/, /\*\*fixer subagent\*\*/, /\*\*merger subagent\*\*/, /Create the verification skill when the app first starts/] },
+  "implement-tickets-sequentially": { "SKILL.md": [/Spawn one subagent/] },
   swarm: { "SKILL.md": [/Spawn all N workers/] },
 };
 
