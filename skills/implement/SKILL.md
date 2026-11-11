@@ -31,7 +31,7 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 When the work is a refactor, call the Skill tool with "principles" and read `minimize-reader-load.md` for the reader-load test. If the refactor does not lower reader load somewhere, revert it.
 
-Commit your work to the current branch.
+Before you commit, call the Skill tool with `no-comments` and follow the rest of the Before commit row in `pmatt-rules`. Then commit your work to the current branch.
 
 Then call the Skill tool with "code-review" and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Fix each finding, rerun the test files the fixes touch, and commit the fixes.
 

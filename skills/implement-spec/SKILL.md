@@ -78,6 +78,7 @@ When the repo has `docs/agents/workspace.md`, the repo is a hub, and its code li
    - treat a skipped test as a failure to report, not a pass: the worktree lacks gitignored fixtures, credentials, and `.env` files;
    - leave to the parent every criterion that only the running app can show, including a criterion that asks for a `verify-<app>` skill, and list each one under `## Comments`. Build and test without launching the app, because parallel worktrees that each launch it would compete for the same ports;
    - start each test run that may take over a minute in the background, and wait for the completion notice;
+   - before it commits, call the Skill tool with `no-comments` and follow the rest of the Before commit row in `pmatt-rules`;
    - commit, then merge the integration branch tip into its branch, then run the full suite once;
    - follow the `formal-*` row in `pmatt-rules` for each `formal-*` skill in `.claude/skills/` whose coverage record names a file that `git diff --name-only <integration branch tip>` lists. List each check's outcome under `## Comments`: in sync, updated, bug fixed, or blocked;
    - for the first ticket that sets up the project's check command, also run the full suite once from a fresh clone (clone to a temp folder outside the repo, install with the lockfile frozen, run the check command, delete the folder), and report that result. A reused worktree carries build output that can hide a script-ordering bug;
