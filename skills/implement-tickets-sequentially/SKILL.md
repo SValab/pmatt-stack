@@ -6,13 +6,15 @@ disable-model-invocation: true
 
 # Implement tickets sequentially
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 You are the parent. You run a loop that hands one ticket at a time to a fresh subagent. Each subagent does the work in its own context, so your context stays small. Read only the subagents' reports, and leave the spec, the tickets, and the code to the subagents.
 
-The user gives you the path to a scratch folder that holds the tickets, for example `.scratch/<feature>/`. If they give none, ask for it.
+The user gives you the path to a scratch folder that holds the tickets, for example `.scratch/<feature>/`. If they give none, ask for it. In a headless run, return the question to the caller as the headless rule in `pmatt-rules` says.
 
 ## Steps
 
-1. Spawn one subagent with the Agent tool. Use `subagent_type: general-purpose`, run it in the foreground, and give it no worktree. Give it the prompt below. Replace `<base>` with this skill's base directory, which Claude Code states when the skill loads. Replace `<folder>` with the ticket folder:
+1. Spawn one subagent with the Agent tool. Use `subagent_type: "pmatt-stack:pmatt-agent"`, run it in the foreground, and give it no worktree. Give it the prompt below. Replace `<base>` with this skill's base directory, which Claude Code states when the skill loads. Replace `<folder>` with the ticket folder:
 
    > Read `<base>\ticket.md` and follow it for the ticket folder `<folder>`. Take only one ready ticket.
    > Then reply with only the report that `ticket.md` asks for.

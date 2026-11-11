@@ -37,6 +37,9 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
 const MUST_LOAD = tables.MUST_LOAD ?? {
+  "implement": ["SKILL.md"],
+  "implement-spec": ["SKILL.md"],
+  "implement-tickets-sequentially": ["SKILL.md", "ticket.md"],
   "pmatt-mode": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
@@ -53,6 +56,7 @@ const RULE_ONLY = [
   [/\| A skill breaks mid-task \|/, "skill-breaks row"],
   [/Keep a comment only for a non-obvious/, "comments rule"],
   [/Name the data shape first/, "data-shape row"],
+  [/the first conditional/, "data-shape copy"],
   [/Never claim a pass without a run on the real surface/, "verify-<app> row"],
   [/no-comments\*\*, then one subtraction pass/, "before-commit row"],
   [/The citation contract:/, "citation contract"],
@@ -73,7 +77,10 @@ const RULE_ONLY = [
 
 // Code-writing spawns: { skill folder: { file: [regexes that find each spawn's paragraph or list item] } }.
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
-const CODE_SPAWNS = tables.CODE_SPAWNS ?? {};
+const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
+  "implement-spec": { "SKILL.md": [/\*\*implementer subagent\*\*/, /\*\*fixer subagent\*\*/, /\*\*merger subagent\*\*/, /Create the verification skill when the app first starts/] },
+  "implement-tickets-sequentially": { "SKILL.md": [/Spawn one subagent/] },
+};
 
 const failures = [];
 const fail = (file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);

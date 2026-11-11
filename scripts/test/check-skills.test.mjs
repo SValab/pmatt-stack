@@ -21,6 +21,13 @@ const CASES = [
   { case: "a listed agent whose first step does not load pmatt-rules", args: [...tables, fixture("agent-no-load/worker.md")], expect: /first step must load pmatt-rules/ },
   { case: "a listed file with no frontmatter whose first step loads pmatt-rules", args: [...tables, fixture("playbook-loads/flow")], expect: null },
   { case: "a listed file with no frontmatter whose first step does not load pmatt-rules", args: [...tables, fixture("playbook-no-load/flow")], expect: /playbook\.md.*first step must load pmatt-rules/ },
+  { case: "implement whose first step does not load pmatt-rules", args: [fixture("no-load/implement")], expect: /first step must load pmatt-rules/ },
+  { case: "implement-spec whose first step does not load pmatt-rules", args: [fixture("no-load/implement-spec")], expect: /first step must load pmatt-rules/ },
+  { case: "implement-tickets-sequentially whose ticket.md does not load pmatt-rules", args: [fixture("no-load/implement-tickets-sequentially")], expect: /ticket\.md.*first step must load pmatt-rules/ },
+  { case: "ticket.md that keeps the data-shape copy", args: [fixture("rule-copy/implement-tickets-sequentially")], expect: /only in pmatt-rules: data-shape copy/ },
+  { case: "implement-spec whose implementer spawn has no type", args: [fixture("spawn-untyped/implement-spec")], expect: /must be typed pmatt-stack:pmatt-agent: .*implementer/ },
+  { case: "implement-spec whose implementer spawn is general-purpose", args: [fixture("spawn-general/implement-spec")], expect: /must be typed pmatt-stack:pmatt-agent: .*implementer/ },
+  { case: "implement-tickets-sequentially whose ticket spawn is general-purpose", args: [fixture("spawn-general/implement-tickets-sequentially")], expect: /must be typed pmatt-stack:pmatt-agent/ },
 ];
 
 for (const c of CASES) {
