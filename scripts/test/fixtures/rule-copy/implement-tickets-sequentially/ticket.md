@@ -2,4 +2,4 @@
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
-4. Implement the ticket. Before you write the first conditional, choose the data shape.
+4. Implement the ticket. Choose its organizing structure per the `model-in-data` principle.

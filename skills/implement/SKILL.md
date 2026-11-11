@@ -4,11 +4,11 @@ description: Build one ticket or a planned piece of work test-first, commit it, 
 disable-model-invocation: true
 ---
 
-Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
 
 Implement the work described by the user in the spec or tickets.
 
-If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask. In a headless run, return the question to the caller as the headless rule in `pmatt-rules` says.
+If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
 
 When the repo has `docs/agents/workspace.md`, this repo is a hub and the code lives elsewhere. Read the workspace doc. Make a worktree of the code repo on the ticket's `Repo:` line, with a branch named the way the workspace doc says. Do all the work below in that worktree, and run every git command there with `git -C <worktree>`. Push and open PRs the way the workspace doc says.
 
@@ -35,7 +35,7 @@ Commit your work to the current branch.
 
 Then call the Skill tool with "code-review" and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Fix each finding, rerun the test files the fixes touch, and commit the fixes.
 
-Then keep the formal checks in step with the code. For each `formal-*` skill in `.claude/skills/` whose coverage record names a file that `git diff --name-only <pre-ticket commit>` lists, call the Skill tool with that skill and run its check. When the work alters what the check describes, update the verification and its sync commit as the skill says, and commit the update on its own. When the check finds a bug in the new code, fix the code and run the check again. Report each check as in sync, updated, bug fixed, or blocked.
+Then follow the `formal-*` row in `pmatt-rules` for each `formal-*` skill in `.claude/skills/` whose coverage record names a file that `git diff --name-only <pre-ticket commit>` lists. Report each check as in sync, updated, bug fixed, or blocked.
 
 Then check each criterion that only the running app can show. When the repo has a `verify-<app>` skill in `.claude/skills/`, call the Skill tool with `feature-map`. For each such criterion, use `fmap action run` to run the action whose `outcome` the criterion names, and import the run with `fmap import`. When no action covers the criterion, drive the criterion through the `verify-<app>` skill. Then write an action for the criterion on the `verify-<app>` harness and accept the action, as the `feature-map` skill's actions reference says. When the ticket asks for a `verify-<app>` skill and none exists, call the Skill tool with "create-verification-skill" once the app starts, then verify each such criterion the same way. When neither case holds, report each such criterion as unverified. An unverified criterion is unmet.
 

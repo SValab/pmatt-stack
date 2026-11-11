@@ -27,7 +27,7 @@ const CASES = [
   { case: "ticket.md that keeps the data-shape copy", args: [fixture("rule-copy/implement-tickets-sequentially")], expect: /only in pmatt-rules: data-shape copy/ },
   { case: "implement-spec whose implementer spawn has no type", args: [fixture("spawn-untyped/implement-spec")], expect: /must be typed pmatt-stack:pmatt-agent: .*implementer/ },
   { case: "implement-spec whose implementer spawn is general-purpose", args: [fixture("spawn-general/implement-spec")], expect: /must be typed pmatt-stack:pmatt-agent: .*implementer/ },
-  { case: "implement-tickets-sequentially whose ticket spawn is general-purpose", args: [fixture("spawn-general/implement-tickets-sequentially")], expect: /must be typed pmatt-stack:pmatt-agent/ },
+  { case: "implement-tickets-sequentially whose ticket spawn is general-purpose", args: [fixture("spawn-general/implement-tickets-sequentially")], expect: /must be typed pmatt-stack:pmatt-agent: \/Spawn one subagent\// },
 ];
 
 for (const c of CASES) {

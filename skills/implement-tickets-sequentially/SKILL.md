@@ -6,11 +6,11 @@ disable-model-invocation: true
 
 # Implement tickets sequentially
 
-Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
 
 You are the parent. You run a loop that hands one ticket at a time to a fresh subagent. Each subagent does the work in its own context, so your context stays small. Read only the subagents' reports, and leave the spec, the tickets, and the code to the subagents.
 
-The user gives you the path to a scratch folder that holds the tickets, for example `.scratch/<feature>/`. If they give none, ask for it. In a headless run, return the question to the caller as the headless rule in `pmatt-rules` says.
+The user gives you the path to a scratch folder that holds the tickets, for example `.scratch/<feature>/`. If they give none, ask for it.
 
 ## Steps
 

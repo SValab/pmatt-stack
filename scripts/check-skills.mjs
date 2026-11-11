@@ -56,7 +56,7 @@ const RULE_ONLY = [
   [/\| A skill breaks mid-task \|/, "skill-breaks row"],
   [/Keep a comment only for a non-obvious/, "comments rule"],
   [/Name the data shape first/, "data-shape row"],
-  [/the first conditional/, "data-shape copy"],
+  [/choose its organizing structure per the `model-in-data` principle/i, "data-shape copy"],
   [/Never claim a pass without a run on the real surface/, "verify-<app> row"],
   [/no-comments\*\*, then one subtraction pass/, "before-commit row"],
   [/The citation contract:/, "citation contract"],
