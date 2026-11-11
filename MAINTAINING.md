@@ -15,8 +15,14 @@ To add a skill, also add a catalog row and a CREDITS row. Name the folder in keb
 The eval proves that a headless `pmatt-worker` run follows `pmatt-rules`, not only that the text says so. Each case builds a throwaway git repo in the temp folder, runs `claude -p --agent pmatt-stack:pmatt-worker` with this plugin in it, saves the stream-json transcript beside the repo, and checks the transcript:
 
 - `implement-clear`: `implement` on a clear ticket loads `pmatt-rules`, cites a principle whose file it read, and runs `no-comments` before its first commit.
-- `implement-vague`: `implement` on a vague ticket ends with a `QUESTION:` line, never calls `AskUserQuestion`, and makes no commit.
+- `implement-vague`: `implement` on a vague ticket ends with a final message whose first line starts `QUESTION:`, never calls `AskUserQuestion`, and makes no commit.
 - `diagnose-bug`: `diagnosing-bugs` on a fixture bug reads `fix-root-causes` and fails a new test before it edits the source.
+
+The checks count only the Worker's own tool calls, not a subagent's, and count a principle read only when the file sits under this plugin's `skills/principles/`. A run that outlives `PMATT_EVAL_TIMEOUT_MS` (20 minutes by default) fails its case with `timeout`.
+
+The eval is a script and not a `claude plugin eval` suite, because a suite cannot choose the agent that a run starts.
+
+Each run passes `--setting-sources project,local`, so your user `settings.json` stays out, along with its hooks and the plugins it enables. It also disables `pmatt-stack@pmatt-stack` with `--settings`, so an installed copy cannot shadow the one under test. Your login still works. Managed settings and their hooks still load, and so can your user `CLAUDE.md`, your skills and agents under `~/.claude/`, and your MCP servers. Any of them can change how the Worker behaves, so read a failure with them in mind.
 
 Run it before you merge a change to `pmatt-rules`, to an agent under `agents/`, or to the first step of a flow skill. Each case costs a real Claude run, so the eval runs only when `PMATT_EVAL=1` is set:
 
