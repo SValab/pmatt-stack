@@ -60,8 +60,8 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `architect` | model | P:architect | Rewrite in Matt's vocabulary (seam, interface, depth, deletion test) and call `codebase-design` for it. Keep the lifecycle (ground, sketch, agree, implement, scrap) and the usage-first rationale page. The user checkpoint applies only to one-way doors. |
 | `improve-codebase-architecture` | user | M:engineering/improve-codebase-architecture | Add a "report only" mode that writes the survey and stops. |
 | `prototype` | model | M:engineering/prototype, P:poteto-mode/playbooks/prototype.md, P:principle-experience-first, P:principle-exhaust-the-design-space | Add: a prototype replaces a question to the human when an experiment can settle it. Variants sit behind one switcher. Propose a variant the user did not ask for. |
-| `arena` | model | P:arena | Add Matt's one constraint per runner. Runners on `sonnet`, judge on `opus`. Say that every panel is one model family. |
-| `swarm` | model | P:swarm | Port. |
+| `arena` | model | P:arena | Add Matt's one constraint per runner. Runners on `sonnet`, judge on `opus`. Say that every panel is one model family. Its first step loads `pmatt-rules`. Runners are `pmatt-stack:pmatt-agent`; the judge stays `Explore`. |
+| `swarm` | model | P:swarm | Port. Its first step loads `pmatt-rules`. A worker that writes code is `pmatt-stack:pmatt-agent`; a read-only worker stays `general-purpose`. |
 | `sharpen` | user | P:sharpen | Port. |
 | `to-questionnaire` | user | M:productivity/to-questionnaire | Rename references. |
 

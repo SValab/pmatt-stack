@@ -37,7 +37,9 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
 const MUST_LOAD = tables.MUST_LOAD ?? {
+  arena: ["SKILL.md"],
   "pmatt-mode": ["SKILL.md"],
+  swarm: ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
 const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [];
@@ -73,7 +75,10 @@ const RULE_ONLY = [
 
 // Code-writing spawns: { skill folder: { file: [regexes that find each spawn's paragraph or list item] } }.
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
-const CODE_SPAWNS = tables.CODE_SPAWNS ?? {};
+const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
+  arena: { "SKILL.md": [/Spawn all N runners/] },
+  swarm: { "SKILL.md": [/worker that writes code/] },
+};
 
 const failures = [];
 const fail = (file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);

@@ -5,6 +5,8 @@ description: "Runs parallel candidates at one task, each under a different const
 
 # Arena
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 Add one task per phase (Frame, Fan out, Cross-judge, Pick, Graft, Verify) to the session's task list before launching anything.
 
 ## Phase A: Frame
@@ -21,7 +23,7 @@ Every candidate gets the same task, so the task is the contract. Only the constr
 
 ## Phase B: Fan out
 
-Spawn all N runners in one message with the Agent tool. Give each runner the task, its constraint, the path to the shared grounding, and its own output path. Tell each runner to produce the artifact and a short rationale that names the alternatives it considered and the ones it rejected. The runners work in the background and notify you when they finish.
+Spawn all N runners in one message with the Agent tool and `subagent_type: "pmatt-stack:pmatt-agent"`. Give each runner the task, its constraint, the path to the shared grounding, and its own output path. Tell each runner to produce the artifact and a short rationale that names the alternatives it considered and the ones it rejected. The runners work in the background and notify you when they finish.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 

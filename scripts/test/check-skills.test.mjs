@@ -21,6 +21,12 @@ const CASES = [
   { case: "a listed agent whose first step does not load pmatt-rules", args: [...tables, fixture("agent-no-load/worker.md")], expect: /first step must load pmatt-rules/ },
   { case: "a listed file with no frontmatter whose first step loads pmatt-rules", args: [...tables, fixture("playbook-loads/flow")], expect: null },
   { case: "a listed file with no frontmatter whose first step does not load pmatt-rules", args: [...tables, fixture("playbook-no-load/flow")], expect: /playbook\.md.*first step must load pmatt-rules/ },
+  { case: "swarm whose first step does not load pmatt-rules", args: [fixture("no-load/swarm")], expect: /first step must load pmatt-rules/ },
+  { case: "arena whose first step does not load pmatt-rules", args: [fixture("no-load/arena")], expect: /first step must load pmatt-rules/ },
+  { case: "swarm whose code-writing worker is general-purpose", args: [fixture("spawn-general/swarm")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "swarm whose code-writing worker has no type", args: [fixture("spawn-untyped/swarm")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "arena whose runners are general-purpose", args: [fixture("spawn-general/arena")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "arena whose runners have no type", args: [fixture("spawn-untyped/arena")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
 ];
 
 for (const c of CASES) {
