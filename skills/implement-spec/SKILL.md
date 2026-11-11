@@ -70,6 +70,7 @@ When the repo has `docs/agents/workspace.md`, the repo is a hub, and its code li
    - check out a new branch `<ticket-branch>` from the integration branch tip before any work;
    - treat the main checkout's tracker and `.scratch/` files as read-only, and put ticket text in the report's `## Comments` instead. When a tool call is denied, stop and report the denial, and never redo the action through another tool;
    - read its ticket, the exploration notes, and only the spec sections the ticket names, not the whole spec;
+   - before it writes logic, call the Skill tool with `principles` and read `model-in-data.md` and `laziness-protocol.md` in full. Choose the data shape before it writes the first conditional, and make the smallest change that meets the ticket. In the commit message, for each of the two principles that changed a choice, name the principle and the choice;
    - call the Skill tool with `tdd` to build the ticket, at the seams the ticket or spec agrees on;
    - run only its ticket's test files while it builds;
    - treat a skipped test as a failure to report, not a pass: the worktree lacks gitignored fixtures, credentials, and `.env` files;

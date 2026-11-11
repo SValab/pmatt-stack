@@ -21,6 +21,8 @@ Write the **throughput checkpoint** as four items in the session's task list:
 
 When an item does not apply, for example because the work touches one file or has no fan-out, write it as `n/a: <reason>`.
 
+Before you write logic, call the Skill tool with "principles" and read `model-in-data.md` and `laziness-protocol.md` in full. Choose the data shape before you write the first conditional. Make the smallest change that does the work. For each of these two principles that changed a choice, name the principle and the choice in the commit message.
+
 Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end. A git worktree has no gitignored files, such as fixtures, credentials, and `.env` files, so tests that need those files skip. A skipped test is not a pass. Name each skipped test, and either copy the missing files into the worktree or run that test from the main checkout.
