@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../check-skills.mjs", import.meta.url));
 const fixture = (path) => fileURLToPath(new URL(`fixtures/${path}`, import.meta.url));
+const tables = ["--tables", fixture("tables.mjs")];
 
 const CASES = [
   { case: "pmatt-mode whose first step does not load pmatt-rules", args: [fixture("no-load/pmatt-mode")], expect: /first step must load pmatt-rules/ },
@@ -12,6 +13,14 @@ const CASES = [
   { case: "a skill holding a rule sentence that belongs only in pmatt-rules", args: [fixture("rule-copy/implement")], expect: /only in pmatt-rules: Always pause/ },
   { case: "plugin.json with no version", args: [fixture("no-version/plugin.json")], expect: /plugin\.json needs a version/ },
   { case: "a plugin root with no pmatt-rules skill", args: ["--root", fixture("missing-rules")], expect: /missing skills\/pmatt-rules\/SKILL\.md/ },
+  { case: "a code-writing spawn typed pmatt-stack:pmatt-agent", args: [...tables, fixture("spawn-typed/spawner")], expect: null },
+  { case: "a code-writing spawn typed general-purpose", args: [...tables, fixture("spawn-general/spawner")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "a code-writing spawn with no type", args: [...tables, fixture("spawn-untyped/spawner")], expect: /code-writing spawn must be typed pmatt-stack:pmatt-agent/ },
+  { case: "a listed code-writing spawn that is not in its file", args: [...tables, fixture("spawn-missing/spawner")], expect: /code-writing spawn not found/ },
+  { case: "a listed agent whose first step loads pmatt-rules", args: [...tables, fixture("agent-loads/worker.md")], expect: null },
+  { case: "a listed agent whose first step does not load pmatt-rules", args: [...tables, fixture("agent-no-load/worker.md")], expect: /first step must load pmatt-rules/ },
+  { case: "a listed file with no frontmatter whose first step loads pmatt-rules", args: [...tables, fixture("playbook-loads/flow")], expect: null },
+  { case: "a listed file with no frontmatter whose first step does not load pmatt-rules", args: [...tables, fixture("playbook-no-load/flow")], expect: /playbook\.md.*first step must load pmatt-rules/ },
 ];
 
 for (const c of CASES) {

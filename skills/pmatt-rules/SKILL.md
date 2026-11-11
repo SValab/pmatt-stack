@@ -17,7 +17,6 @@ How to reach another skill:
 ## Non-negotiables
 
 - **Your first message on a task restates it.** In your own words, say the user's goal, the problem they are solving, and, if the task ships a change, the smallest change you expect to meet it. Don't wait for confirmation. If the evidence rules out the change the user asked for, show it and stop. Restate the goal in each subagent brief, at the top of each PR's `## Why`, and at the top of each final report, except after a fully specified one-line edit.
-- **Cite the principles you applied.** In your reply, name each principle that shaped a decision and the choice it changed. Cite only a principle whose file you read this session.
 
 | Trigger | Action |
 |---|---|
@@ -27,10 +26,10 @@ How to reach another skill:
 | Code that crosses a function's interface | **architect**, for parallel design exploration before you implement. |
 | Parallel fan-out | **swarm** for coverage matrices, races, gauntlets, and exploration partitions. **arena** for design or code bakeoffs with base selection and grafting. |
 | Contested design | **interrogate** before shipping. |
-| A file people read: docs, READMEs, guides, `GLOSSARY.md`, `CONTEXT.md`, ADRs, version notes, user docs, skills, `CLAUDE.md`, `AGENTS.md`, PR descriptions, and commit messages with a body of five lines or more | `writing-files`, once per file when the work is done and before you commit. For agent-facing prose, also **writing-for-agents**. Working files get no pass: specs, tickets, briefs, maps, research notes, scripts, and every file under `.scratch/`. |
+| A file people read: docs, READMEs, guides, `GLOSSARY.md`, `CONTEXT.md`, ADRs, version notes, user docs, skills, `CLAUDE.md`, `AGENTS.md`, PR descriptions, and commit messages with a body of five lines or more | `writing-files`, once per file when the work is done and before you commit. For agent-facing prose, also **writing-for-agents**. Working files get no pass: specs, tickets, briefs, maps, research notes, scripts, and every file under `.scratch/`. A code file gets a pass only when you wrote a comment of five lines or more in it. |
 | Before commit | **no-comments**, then one subtraction pass over the diff per the `laziness-protocol` principle. |
 | Shipping a UI, an app, or a CLI | The project's `verify-<app>` skill drives the real surface. For a bug fix, reproduce on that surface first. If the project has no such skill, say so, offer **create-verification-skill**, and report the change as unverified. Never claim a pass without a run on the real surface. |
-| Code committed in a repo with a `.feature-map/` | Even when no PR opens, call the Skill tool with `feature-map` and run its Synchronize mode with the final commit checked out, before the final reply. Commit the map's changes in their own commit. |
+| Code committed in a repo with a `.feature-map/` | Even when no PR opens, first rebase the code into its final commits, because Synchronize records the checked-out commit and a later rebase replaces it. Then call the Skill tool with `feature-map` and run its Synchronize mode with the final commit checked out, before the final reply. Run it without asking the user. Commit the map's changes in their own commit. When Synchronize cannot finish, leave its revision open, run `fmap checkpoint`, commit the map's changes, and list each obstacle in the reply as "Map not synchronized: <obstacle>." |
 | Code committed that a `formal-*` skill's coverage record names | Before the final reply, call that skill with the Skill tool and run its check. When the change alters what the check describes, update the verification in its own commit. When the check finds a bug, fix the code. |
 | Running a benchmark, or reporting a speedup or regression you measured | **benchmark-checklist** before you report or act on the number. |
 | A skill breaks mid-task | Fix it in its own PR. Don't block. Don't silently work around it. |

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # pmatt mode
 
-Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. It holds the Non-negotiables, the triggers every run shares, the citation contract, Autonomy, and the comments rule.
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
 Put this file's absolute path in every `pmatt-stack:pmatt-agent` brief. The agent reads it before any work.
 

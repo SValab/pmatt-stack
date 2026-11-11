@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 // Checks the plugin's skills, agents, and plugin.json.
-// Usage: node scripts/check-skills.mjs [--root <plugin dir>] [skill dir | agent file | plugin.json ...]
+// Usage: node scripts/check-skills.mjs [--root <plugin dir>] [--tables <module>] [skill dir | agent file | plugin.json ...]
+// --tables names a module whose exports MUST_LOAD, MUST_LOAD_AGENTS, or CODE_SPAWNS replace the tables below.
 // With no targets it checks every folder under skills/, every file under agents/, plugin.json, and REQUIRED.
 // Exit code 1 when any check fails.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, resolve, basename, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const rootAt = args.indexOf("--root");
 const root = rootAt >= 0
   ? resolve(args.splice(rootAt, 2)[1])
   : resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const tablesAt = args.indexOf("--tables");
+const tables = tablesAt >= 0 ? await import(pathToFileURL(resolve(args.splice(tablesAt, 2)[1]))) : {};
 
 // Names left over from Cursor, pstack, or the Matt plugin. A line that must keep one ends with
 // <!-- check-skills: allow -->.
@@ -32,11 +36,11 @@ const LOAD = /Skill tool with `?(pmatt-stack:)?pmatt-rules`?/;
 const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
-const MUST_LOAD = {
+const MUST_LOAD = tables.MUST_LOAD ?? {
   "pmatt-mode": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
-const MUST_LOAD_AGENTS = [];
+const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [];
 
 // Checked only when no targets are given, relative to the root.
 const REQUIRED = [".claude-plugin/plugin.json", "skills/pmatt-rules/SKILL.md"];
@@ -54,11 +58,22 @@ const RULE_ONLY = [
   [/The citation contract:/, "citation contract"],
   [/Working files get no pass/, "writing-files row"],
   [/Your first message on a task restates it/, "restate rule"],
+  [/\*\*Just do it\.\*\*/, "Just do it"],
+  [/\*\*Session overrides\.\*\*/, "Session overrides"],
+  [/\| Nontrivial change, architecture decision, or "are we sure\?" \|/, "how row"],
+  [/Classify it first, per the `never-block-on-the-human` principle/, "classify row"],
+  [/\*\*architect\*\*, for parallel design exploration/, "architect row"],
+  [/\*\*swarm\*\* for coverage matrices/, "fan-out row"],
+  [/\| Contested design \|/, "interrogate row"],
+  [/Even when no PR opens, first rebase/, "feature-map row"],
+  [/Code committed that a `formal-\*` skill's coverage record names/, "formal-* row"],
+  [/\*\*benchmark-checklist\*\* before you report or act on the number/, "benchmark row"],
+  [/A decision trail via \*\*show-me-your-work\*\*/, "show-me-your-work row"],
 ];
 
-// Code-writing spawns. Key: "<skill>/<file>"; value: regexes that find each spawn's paragraph or list item.
+// Code-writing spawns: { skill folder: { file: [regexes that find each spawn's paragraph or list item] } }.
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
-const CODE_SPAWNS = {};
+const CODE_SPAWNS = tables.CODE_SPAWNS ?? {};
 
 const failures = [];
 const fail = (file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);
@@ -108,9 +123,7 @@ function checkFirstStep(file) {
 }
 
 function checkSpawns(dir) {
-  for (const [key, anchors] of Object.entries(CODE_SPAWNS)) {
-    const [skill, name] = key.split("/");
-    if (skill !== basename(dir)) continue;
+  for (const [name, anchors] of Object.entries(CODE_SPAWNS[basename(dir)] ?? {})) {
     const file = join(dir, name);
     const blocks = existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n(?=[ \t]*(?:\r?\n|[-*] |\d+\. ))/) : [];
     for (const re of anchors) {
