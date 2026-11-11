@@ -30,7 +30,11 @@ const STALE = [
   [/\bgrok\b|\bhaiku\b/i, "model name: use opus or sonnet"],
   [/~\/\.cursor|\.cursor\/|\.mdc\b|\bBugbot\b|Cursor/, "Cursor path or feature"],
   [/agents\/openai\.yaml/, "Codex metadata"],
-  [/\bsearch\b[^.]*~\/\.claude\/plugins/i, "plugin-cache search: load pmatt-rules with the Skill tool"],
+];
+
+// STALE rows checked only in agent files.
+const AGENT_STALE = [
+  [/\.claude[\\/]plugins/i, "plugin-cache search: load pmatt-rules with the Skill tool"],
 ];
 
 const LOAD = /Skill tool with `?(pmatt-stack:)?pmatt-rules`?/;
@@ -97,13 +101,13 @@ function frontmatter(text) {
   return fm;
 }
 
-function checkText(file) {
+function checkText(file, stale = STALE) {
   const text = readFileSync(file, "utf8");
   let inFence = false;
   text.split(/\r?\n/).forEach((l, i) => {
     if (/^\s*```/.test(l)) inFence = !inFence;
     if (l.includes("check-skills: allow")) return;
-    for (const [re, msg] of STALE) if (re.test(l)) fail(file, i + 1, `${msg}: ${l.trim().slice(0, 90)}`);
+    for (const [re, msg] of stale) if (re.test(l)) fail(file, i + 1, `${msg}: ${l.trim().slice(0, 90)}`);
     if (!RULES_DIR.test(file))
       for (const [re, name] of RULE_ONLY) if (re.test(l)) fail(file, i + 1, `only in pmatt-rules: ${name}: ${l.trim().slice(0, 90)}`);
     if (inFence) return;
@@ -160,7 +164,7 @@ function checkSkill(dir) {
 }
 
 function checkAgent(file) {
-  const fm = frontmatter(checkText(file));
+  const fm = frontmatter(checkText(file, [...STALE, ...AGENT_STALE]));
   if (!fm?.name || !fm?.description) fail(file, 1, "agent needs name and description");
   if (fm?.model && !["opus", "sonnet", "inherit"].includes(fm.model)) fail(file, 1, `model "${fm.model}"`);
   if (MUST_LOAD_AGENTS.includes(basename(file, ".md"))) checkFirstStep(file);

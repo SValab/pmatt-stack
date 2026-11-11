@@ -8,7 +8,7 @@ This plugin ports two MIT-licensed skill sets, borrows from two more, and adds s
 - **ADHD contributors**, [UditAkhourii/adhd](https://github.com/UditAkhourii/adhd), commit `47beee2` (2026-11-07). Marked **A** below.
 - **Matthew Boston**, [bostonaholic/skills](https://github.com/bostonaholic/skills), commit `0d9d286` (2026-11-09). Marked **B** below.
 
-Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An **S** entry names a skill or a section of `CLAUDE.md`. Unchanged copies of the **M** and **P** sources are in [upstream/](upstream/).
+Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An **S** entry names a skill or a section of `CLAUDE.md`. A **new** entry was written for this plugin. Unchanged copies of the **M** and **P** sources are in [upstream/](upstream/).
 
 | Skill | Sources |
 |---|---|
@@ -72,5 +72,5 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | Agent | Source |
 |---|---|
 | `pmatt-agent` | P `../agents/poteto-agent.md` |
-| `pmatt-worker` | S, new |
+| `pmatt-worker` | new |
 | `comment-sicko` | P `../agents/comment-sicko.md` |
