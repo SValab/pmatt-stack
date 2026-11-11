@@ -6,9 +6,13 @@ disable-model-invocation: true
 
 # To Tickets
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
+Every step below that asks, waits, or confirms follows the headless rule in **pmatt-rules**: return the question to the caller and stop.
+
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`.
+The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`. In a headless run, return that instruction to the caller and stop.
 
 ## Process
 
@@ -66,7 +70,7 @@ Ask the user:
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
 
-Iterate until the user approves the breakdown.
+Iterate until the user approves the breakdown. This loop needs a person. In a headless run, return the breakdown and these questions to the caller and stop.
 
 ### 5. Publish the tickets to the configured tracker
 
