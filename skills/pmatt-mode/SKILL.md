@@ -8,8 +8,6 @@ disable-model-invocation: true
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
-Put this file's absolute path in every `pmatt-stack:pmatt-agent` brief. The agent reads it before any work.
-
 ## Mode triggers
 
 These triggers apply only inside pmatt-mode, beside the ones in **pmatt-rules**.

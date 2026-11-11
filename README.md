@@ -1,6 +1,6 @@
 # pmatt-stack
 
-pmatt-stack is one Claude Code plugin that merges [Matt Pocock's skills](https://github.com/mattpocock/skills) and [Lauren Tan's pstack](https://github.com/cursor/plugins/tree/main/pstack). Matt's set covers the work before the code: grilling, domain language, specs, and tickets. pstack covers the work during and after the code: verification, adversarial review, performance work, and landing PRs. This repo holds 56 skills and 2 agents, ported to Claude Code on Windows.
+pmatt-stack is one Claude Code plugin that merges [Matt Pocock's skills](https://github.com/mattpocock/skills) and [Lauren Tan's pstack](https://github.com/cursor/plugins/tree/main/pstack). Matt's set covers the work before the code: grilling, domain language, specs, and tickets. pstack covers the work during and after the code: verification, adversarial review, performance work, and landing PRs. This repo holds 56 skills and 3 agents, ported to Claude Code on Windows.
 
 [docs/catalog.md](docs/catalog.md) lists every skill, its source, and what changed. [docs/analysis.md](docs/analysis.md) explains the choices.
 
@@ -39,7 +39,7 @@ For work that spans sessions, run Matt's chain: `wayfinder`, then `to-spec`, the
 | Path | Holds |
 |---|---|
 | `skills/` | the plugin's skills, one folder each |
-| `agents/` | `pmatt-agent` and `comment-sicko` |
+| `agents/` | `pmatt-agent`, `pmatt-worker`, and `comment-sicko` |
 | `.claude-plugin/` | `plugin.json` and `marketplace.json` |
 | `upstream/` | unmodified snapshots of both sources, for diffing later versions |
 | `docs/` | the catalog, the analysis, and per-skill research notes |

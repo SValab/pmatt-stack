@@ -30,6 +30,7 @@ const STALE = [
   [/\bgrok\b|\bhaiku\b/i, "model name: use opus or sonnet"],
   [/~\/\.cursor|\.cursor\/|\.mdc\b|\bBugbot\b|Cursor/, "Cursor path or feature"],
   [/agents\/openai\.yaml/, "Codex metadata"],
+  [/\bsearch\b[^.]*~\/\.claude\/plugins/i, "plugin-cache search: load pmatt-rules with the Skill tool"],
 ];
 
 const LOAD = /Skill tool with `?(pmatt-stack:)?pmatt-rules`?/;
@@ -40,10 +41,17 @@ const MUST_LOAD = tables.MUST_LOAD ?? {
   "pmatt-mode": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
-const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [];
+const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [
+  "pmatt-agent",
+  "pmatt-worker",
+];
 
 // Checked only when no targets are given, relative to the root.
-const REQUIRED = [".claude-plugin/plugin.json", "skills/pmatt-rules/SKILL.md"];
+const REQUIRED = [
+  ".claude-plugin/plugin.json",
+  "agents/pmatt-worker.md",
+  "skills/pmatt-rules/SKILL.md",
+];
 
 // Sentences that may appear only under skills/pmatt-rules/. [regex, rule name].
 const RULE_ONLY = [

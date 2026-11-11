@@ -72,4 +72,5 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | Agent | Source |
 |---|---|
 | `pmatt-agent` | P `../agents/poteto-agent.md` |
+| `pmatt-worker` | S, new |
 | `comment-sicko` | P `../agents/comment-sicko.md` |
