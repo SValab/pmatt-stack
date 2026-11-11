@@ -10,6 +10,22 @@
 
 To add a skill, also add a catalog row and a CREDITS row. Name the folder in kebab-case. The folder name is the skill name.
 
+## Run the headless eval
+
+The eval proves that a headless `pmatt-worker` run follows `pmatt-rules`, not only that the text says so. Each case builds a throwaway git repo in the temp folder, runs `claude -p --agent pmatt-stack:pmatt-worker` with this plugin in it, saves the stream-json transcript beside the repo, and checks the transcript:
+
+- `implement-clear`: `implement` on a clear ticket loads `pmatt-rules`, cites a principle whose file it read, and runs `no-comments` before its first commit.
+- `implement-vague`: `implement` on a vague ticket ends with a `QUESTION:` line, never calls `AskUserQuestion`, and makes no commit.
+- `diagnose-bug`: `diagnosing-bugs` on a fixture bug reads `fix-root-causes` and fails a new test before it edits the source.
+
+Run it before you merge a change to `pmatt-rules`, to an agent under `agents/`, or to the first step of a flow skill. Each case costs a real Claude run, so the eval runs only when `PMATT_EVAL=1` is set:
+
+```bash
+PMATT_EVAL=1 node scripts/eval-headless.mjs
+```
+
+To run some cases, name them after the script. To recheck a saved transcript, run `node scripts/eval-headless.mjs check <case> <transcript.jsonl>`. Without `PMATT_EVAL=1`, the script exits without starting `claude`, so the default checks never start a run.
+
 ## Pull in upstream changes
 
 `upstream/` holds the source skills at the commits in [upstream/UPSTREAM.md](upstream/UPSTREAM.md). They are the base for each diff, so change them only in step 4, when you copy a new snapshot over them.

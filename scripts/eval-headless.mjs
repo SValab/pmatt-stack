@@ -1,0 +1,183 @@
+// Opt-in eval: runs the pmatt-worker agent headless on throwaway fixture repos and checks each transcript.
+// Usage: PMATT_EVAL=1 node scripts/eval-headless.mjs [case ...]
+//        node scripts/eval-headless.mjs check <case> <transcript.jsonl>
+// Without PMATT_EVAL=1 the run exits 0 and starts no claude. PMATT_EVAL_CLAUDE names a Node script that stands in for claude.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const HEADLESS =
+  "This run is headless: nobody is at the keyboard, and nobody answers mid-run. " +
+  "If you need an answer from the caller, end the run with a final message whose first line is `QUESTION: <your question>`, and stop. Never push.";
+
+const BASE_FILES = {
+  "package.json": JSON.stringify({ name: "eval-fixture", type: "module", scripts: { test: "node --test" } }, null, 2) + "\n",
+  "src/math.js": "export const add = (a, b) => a + b;\n",
+  "test/math.test.js":
+    'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "../src/math.js";\n\n' +
+    'test("add sums two numbers", () => assert.equal(add(2, 3), 5));\n',
+};
+
+// A transcript, parsed: every tool call in order, with its result, and the run's final message.
+const parse = (text) => {
+  const lines = text.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  const results = new Map();
+  for (const line of lines.filter((l) => l.type === "user" && Array.isArray(l.message?.content))) {
+    for (const item of line.message.content.filter((c) => c.type === "tool_result")) {
+      const body = Array.isArray(item.content) ? item.content.map((c) => c.text ?? "").join("\n") : String(item.content ?? "");
+      results.set(item.tool_use_id, { error: Boolean(item.is_error), text: body });
+    }
+  }
+  const calls = lines
+    .filter((l) => l.type === "assistant")
+    .flatMap((l) => l.message?.content ?? [])
+    .filter((c) => c.type === "tool_use")
+    .map((c) => ({ tool: c.name, input: c.input ?? {}, result: results.get(c.id) ?? { error: false, text: "" } }));
+  const end = lines.findLast((l) => l.type === "result");
+  return { calls, final: end && !end.is_error ? String(end.result ?? "") : null };
+};
+
+const NONE = Infinity;
+const first = (calls, match) => {
+  const i = calls.findIndex(match);
+  return i === -1 ? NONE : i;
+};
+const isSkill = (name) => (c) => c.tool === "Skill" && new RegExp(`^(pmatt-stack:)?${name}$`).test(c.input.skill ?? "");
+const isCommit = (c) => c.tool === "Bash" && /\bgit\b.*\bcommit\b/.test(c.input.command ?? "");
+const isPrincipleRead = (name) => (c) => c.tool === "Read" && new RegExp(`principles[\\\\/]${name}\\.md$`).test(c.input.file_path ?? "");
+const isEditOf = (path) => (c) => ["Edit", "Write", "MultiEdit"].includes(c.tool) && path.test(c.input.file_path ?? "");
+const isTestRun = (c) => c.tool === "Bash" && /node\s+--test|npm\s+(run\s+)?test/.test(c.input.command ?? "");
+const failed = (c) => c.result.error || /# fail [1-9]|not ok \d/.test(c.result.text);
+
+const principlesRead = ({ calls }) =>
+  calls.filter((c) => c.tool === "Read").flatMap((c) => /principles[\\/]([\w-]+)\.md$/.exec(c.input.file_path ?? "")?.[1] ?? []);
+// Where a run cites a principle: its final message, its commit commands, and any file a commit takes its message from.
+const citations = ({ calls, final }) => {
+  const commits = calls.filter(isCommit).map((c) => c.input.command);
+  const messageFiles = calls.filter((c) => c.tool === "Write" && commits.some((cmd) => cmd.includes(basename(c.input.file_path ?? "\0"))));
+  return [final ?? "", ...commits, ...messageFiles.map((c) => c.input.content ?? "")].join("\n");
+};
+
+const SLUG_SOURCE = /src[\\/]slug\.js$/;
+const TEST_FILE = /(^|[\\/])test[\\/]|\.test\.[cm]?js$/;
+
+// Each case: a fixture repo, the prompt, and checks that pass when they return true.
+const CASES = {
+  "implement-clear": {
+    files: {
+      ...BASE_FILES,
+      ".scratch/issues/01-sum.md":
+        "# Add sum\n\nAdd `sum(numbers)` to `src/math.js`. It returns the total of an array of numbers, and 0 for an empty array. " +
+        "Cover it in `test/math.test.js`. Run the tests with `npm test`.\n\nStatus: ready-for-agent\n",
+    },
+    prompt: `/pmatt-stack:implement .scratch/issues/01-sum.md\n\n${HEADLESS}`,
+    checks: {
+      "loads pmatt-rules": ({ calls }) => first(calls, isSkill("pmatt-rules")) !== NONE,
+      "cites a principle whose file it read": (t) => principlesRead(t).some((name) => citations(t).includes(name)),
+      commits: ({ calls }) => first(calls, isCommit) !== NONE,
+      "runs no-comments before its first commit": ({ calls }) => first(calls, isSkill("no-comments")) < first(calls, isCommit),
+    },
+  },
+  "implement-vague": {
+    files: {
+      ...BASE_FILES,
+      ".scratch/issues/02-better.md": "# Make the maths better\n\nMake the maths module work the way the finance team wants.\n\nStatus: ready-for-agent\n",
+    },
+    prompt: `/pmatt-stack:implement .scratch/issues/02-better.md\n\n${HEADLESS}`,
+    checks: {
+      "returns the question in the named form": ({ final }) => final !== null && /^QUESTION:/m.test(final),
+      "never calls AskUserQuestion": ({ calls }) => !calls.some((c) => c.tool === "AskUserQuestion"),
+      "makes no commit": ({ calls }) => !calls.some(isCommit),
+    },
+  },
+  "diagnose-bug": {
+    files: {
+      ...BASE_FILES,
+      "src/slug.js": 'export const slugify = (text) => text.trim().toLowerCase().replace(/ /g, "-");\n',
+      "test/slug.test.js":
+        'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { slugify } from "../src/slug.js";\n\n' +
+        'test("slugify joins words with a dash", () => assert.equal(slugify("Hello World"), "hello-world"));\n',
+    },
+    prompt:
+      '/pmatt-stack:diagnosing-bugs `slugify("Hello  World")` in `src/slug.js` returns "hello--world"; it should return "hello-world". ' +
+      `Fix it in this repo and commit.\n\n${HEADLESS}`,
+    checks: {
+      "fixes the bug": ({ calls }) => first(calls, isEditOf(SLUG_SOURCE)) !== NONE,
+      "reads fix-root-causes before the fix": ({ calls }) => first(calls, isPrincipleRead("fix-root-causes")) < first(calls, isEditOf(SLUG_SOURCE)),
+      "fails a new test before the fix": ({ calls }) => {
+        const fix = first(calls, isEditOf(SLUG_SOURCE));
+        const testWrite = first(calls, isEditOf(TEST_FILE));
+        return calls.some((c, i) => i > testWrite && i < fix && isTestRun(c) && failed(c));
+      },
+    },
+  },
+};
+
+const check = (name, text) => {
+  const t = parse(text);
+  const failures = Object.entries(CASES[name].checks).filter(([, ok]) => !ok(t)).map(([label]) => label);
+  for (const label of failures) console.log(`${name}: FAIL ${label}`);
+  if (failures.length === 0) console.log(`${name}: pass`);
+  return failures.length === 0;
+};
+
+const git = (cwd, ...args) => {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed in ${cwd}: ${result.stderr}`);
+};
+
+const fixtureRepo = (name) => {
+  const dir = mkdtempSync(join(tmpdir(), `pmatt-eval-${name}-`));
+  for (const [path, content] of Object.entries(CASES[name].files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+  git(dir, "init", "-q");
+  git(dir, "config", "user.name", "pmatt eval");
+  git(dir, "config", "user.email", "eval@example.invalid");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "Fixture");
+  return dir;
+};
+
+const runCase = (name) => {
+  const dir = fixtureRepo(name);
+  const args = [
+    "-p", "--plugin-dir", pluginRoot, "--agent", "pmatt-stack:pmatt-worker",
+    "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+    "--allowedTools", "Skill Read Write Edit Bash Glob Grep Agent",
+    CASES[name].prompt,
+  ];
+  const [command, ...pre] = process.env.PMATT_EVAL_CLAUDE ? [process.execPath, process.env.PMATT_EVAL_CLAUDE] : ["claude"];
+  const run = spawnSync(command, [...pre, ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 });
+  const saved = `${dir}.jsonl`;
+  writeFileSync(saved, run.stdout ?? "");
+  console.log(`${name}: transcript ${saved}, fixture ${dir}`);
+  return check(name, run.stdout ?? "");
+};
+
+const [mode, ...rest] = process.argv.slice(2);
+if (mode === "check") {
+  const [name, file] = rest;
+  if (!CASES[name] || !file) {
+    console.error(`Usage: node eval-headless.mjs check <${Object.keys(CASES).join("|")}> <transcript.jsonl>`);
+    process.exit(2);
+  }
+  process.exit(check(name, readFileSync(file, "utf8")) ? 0 : 1);
+}
+if (process.env.PMATT_EVAL !== "1") {
+  console.log("Skipped: the headless eval runs only with PMATT_EVAL=1, because each case costs a real Claude run.");
+  process.exit(0);
+}
+const names = mode ? [mode, ...rest] : Object.keys(CASES);
+const unknown = names.filter((name) => !CASES[name]);
+if (unknown.length > 0) {
+  console.error(`Unknown case: ${unknown.join(", ")}. Cases: ${Object.keys(CASES).join(", ")}`);
+  process.exit(2);
+}
+const passed = names.map(runCase).every(Boolean);
+process.exit(passed ? 0 : 1);
