@@ -3,15 +3,18 @@ name: grilling
 description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
 ---
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
+
+This loop needs a person. In a headless run, return the first round to the caller and stop, per the headless rule in **pmatt-rules**.
 
 ## Classify before you ask
 
-Before a question reaches the user, classify it:
+Classify each question as the classify row in **pmatt-rules** says. Grilling adds:
 
-- **Fact**: the answer sits in the environment (filesystem, code, tools, docs). Finding facts is your job, never the user's. Dispatch a subagent with a fresh context window to find it.
-- **Experiment**: running something would settle it (behaviour, timing, layout, output, how a state model feels). It is not the user's to answer. Call the Skill tool with `prototype` and let the result decide.
-- **Decision**: no lookup or experiment can settle it. Sort it into one of two groups:
+- **Fact**: dispatch a subagent with a fresh context window to find it. Spawn it with the Agent tool's default type.
+- **Decision**: sort it into one of two groups:
   - **Decide**: you would bet on your recommended answer. Take the recommendation and list it under "Decisions I made".
   - **Ask**: only the user holds the answer. Such answers are facts about the user's environment, accounts, and credentials. They are also the user's plans and trade-offs with no clear winner. Put the question to the user in this round.
 

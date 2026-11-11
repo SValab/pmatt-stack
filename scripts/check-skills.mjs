@@ -37,7 +37,14 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
 const MUST_LOAD = tables.MUST_LOAD ?? {
+  "grilling": ["SKILL.md"],
+  "how": ["SKILL.md"],
   "pmatt-mode": ["SKILL.md"],
+  "research": ["SKILL.md"],
+  "to-spec": ["SKILL.md"],
+  "to-tickets": ["SKILL.md"],
+  "wayfinder": ["SKILL.md"],
+  "why": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
 const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [];
@@ -62,6 +69,7 @@ const RULE_ONLY = [
   [/\*\*Session overrides\.\*\*/, "Session overrides"],
   [/\| Nontrivial change, architecture decision, or "are we sure\?" \|/, "how row"],
   [/Classify it first, per the `never-block-on-the-human` principle/, "classify row"],
+  [/Finding facts is your job, never the user's/, "classify row"],
   [/\*\*architect\*\*, for parallel design exploration/, "architect row"],
   [/\*\*swarm\*\* for coverage matrices/, "fan-out row"],
   [/\| Contested design \|/, "interrogate row"],

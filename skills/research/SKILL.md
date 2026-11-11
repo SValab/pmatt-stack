@@ -3,7 +3,9 @@ name: research
 description: Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.
 ---
 
-Spin up a **background agent** to do the research, so you keep working while it reads. Start it with a fresh context window. The background agent does the reading itself and never spawns another research agent. Say so in its brief.
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
+Spin up a **background agent** to do the research, so you keep working while it reads. Spawn it with the Agent tool's default type and a fresh context window. The background agent does the reading itself and never spawns another research agent. Say so in its brief. Its brief also says to call the Skill tool with `pmatt-stack:pmatt-rules` first, because people read the file it writes.
 
 Its job:
 
