@@ -5,6 +5,8 @@ description: "Investigates why code is shaped the way it is, with one subagent p
 
 # Why
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
+
 Investigate the motivation and intent behind code. The companion `how` skill answers what the code does and how it works. `why` answers what forces led to its shape.
 
 Each spawn below names its model and effort. For a subtle or contested question, raise the effort one step. For a narrow question, lower it one step.

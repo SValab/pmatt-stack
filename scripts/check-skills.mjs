@@ -45,13 +45,20 @@ const MUST_LOAD = tables.MUST_LOAD ?? {
   arena: ["SKILL.md"],
   "code-review": ["SKILL.md"],
   "diagnosing-bugs": ["SKILL.md"],
+  "grilling": ["SKILL.md"],
+  "how": ["SKILL.md"],
   "implement": ["SKILL.md"],
   "implement-spec": ["SKILL.md"],
   "implement-tickets-sequentially": ["SKILL.md", "ticket.md"],
   "pmatt-mode": ["SKILL.md"],
   "pr": ["SKILL.md"],
+  "research": ["SKILL.md"],
   swarm: ["SKILL.md"],
+  "to-spec": ["SKILL.md"],
+  "to-tickets": ["SKILL.md"],
   "triage": ["SKILL.md"],
+  "wayfinder": ["SKILL.md"],
+  "why": ["SKILL.md"],
 };
 // Agent file names (without .md) whose first step must load pmatt-rules.
 const MUST_LOAD_AGENTS = tables.MUST_LOAD_AGENTS ?? [
@@ -84,6 +91,7 @@ const RULE_ONLY = [
   [/\*\*Session overrides\.\*\*/, "Session overrides"],
   [/\| Nontrivial change, architecture decision, or "are we sure\?" \|/, "how row"],
   [/Classify it first, per the `never-block-on-the-human` principle/, "classify row"],
+  [/A fact you can observe by running something/, "classify row, experiment clause"],
   [/\*\*architect\*\*, for parallel design exploration/, "architect row"],
   [/\*\*swarm\*\* for coverage matrices/, "fan-out row"],
   [/\| Contested design \|/, "interrogate row"],
