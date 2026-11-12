@@ -40,6 +40,7 @@ const CASES = [
   )),
   { case: "a skill that names the plugin cache", args: [fixture("plugin-cache-skill/retro")], expect: null },
   { case: "a plugin root with no pmatt-worker agent", args: ["--root", fixture("missing-worker")], expect: /missing agents\/pmatt-worker\.md/ },
+  { case: "a plugin root with no writing-files skill", args: ["--root", fixture("missing-writing-files")], expect: /missing skills\/writing-files\/SKILL\.md/ },
   { case: "a pmatt-worker whose first step does not load pmatt-rules", args: [fixture("worker-no-load/pmatt-worker.md")], expect: /first step must load pmatt-rules/ },
   { case: "swarm whose first step does not load pmatt-rules", args: [fixture("no-load/swarm")], expect: /first step must load pmatt-rules/ },
   { case: "arena whose first step does not load pmatt-rules", args: [fixture("no-load/arena")], expect: /first step must load pmatt-rules/ },

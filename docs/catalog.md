@@ -18,13 +18,13 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 - Claude Code on Windows only. Scripts run in Git Bash. Drop every Cursor and Codex branch, and every `agents/openai.yaml`.
 - Stable skills only. Matt's `in-progress/` and `misc/` buckets are out. pstack's `orchestrate` playbook is out.
 - Models: `opus` or `sonnet`, with an effort. Never `haiku`.
-- `writing-files` stays a global skill in `~/.claude/skills/`. Skills here call it by name and never copy it.
+- `writing-files` is the user's own skill, moved here from `~/.claude/skills/` so a headless run can load it. Keep no second copy there.
 - `feature-map` lives in its own repo and is installed in each product repo at `.claude/skills/feature-map/`. Skills here call it by name and never copy it. `feature-map` owns the feature map: features, rules, outcomes, evidence, and actions. `verify-<app>` owns running the app.
 - No skill here names another project, its tools, or its harness.
 - The user's global `end-with-report` hook shapes every final reply. The router's reply rules defer to it.
 - ponytail is uninstalled. The laziness voice is the `laziness-protocol` principle.
 
-## Skills (56)
+## Skills (57)
 
 ### Entry points
 
@@ -112,6 +112,7 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 |---|---|---|---|
 | `retro` | user | M:engineering/retro, P:reflect | Matt's categories become the reviewer lenses. Add reflect's three reviewers, the synthesizer filter, and the approval gate. Load `pmatt-rules` first. |
 | `writing-for-agents` | model | M:productivity/writing-for-agents | Rename references. |
+| `writing-files` | model | U:writing-files | Copy with `patterns.md`, unchanged. It is the house standard for any file people read. `pmatt-rules` and the router call it. |
 | `skill-descriptions` | model | U:skill-descriptions | Copy. Step 4 names this repo as the source copy. |
 | `automate-me` | user | P:automate-me | The generated `<name>-mode` skill goes in `.claude/skills/` or in this plugin. Load `pmatt-rules` first. Model the generated skill on `pmatt-rules` and the router together. |
 | `principles` | model | P:principle-* (24 files) | See [Principles](#principles). |

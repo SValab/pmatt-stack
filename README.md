@@ -22,7 +22,7 @@ Switch off the skills this plugin replaces, so that Claude Code does not load tw
 claude plugin disable mattpocock-skills@mattpocock
 ```
 
-Then set `idea-refine`, `implement-tickets-sequentially`, and `skill-descriptions` to `"off"` under `skillOverrides` in `~/.claude/settings.json`. The plugin holds copies of all three. `writing-files` stays global, and the plugin calls it by name.
+Then set `idea-refine`, `implement-tickets-sequentially`, and `skill-descriptions` to `"off"` under `skillOverrides` in `~/.claude/settings.json`. The plugin holds copies of all three. The plugin also ships `writing-files`, so delete any copy at `~/.claude/skills/writing-files`.
 
 To switch the plugin off, run `claude plugin disable pmatt-stack@pmatt-stack`.
 

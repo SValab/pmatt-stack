@@ -79,6 +79,7 @@ const REQUIRED = [
   ".claude-plugin/plugin.json",
   "agents/pmatt-worker.md",
   "skills/pmatt-rules/SKILL.md",
+  "skills/writing-files/SKILL.md",
 ];
 
 // Sentences that may appear only under skills/pmatt-rules/. [regex, rule name].

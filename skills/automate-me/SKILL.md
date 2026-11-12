@@ -10,7 +10,7 @@ Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every s
 
 A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay-mode`, `priya-mode`).
 
-This skill runs its own mining pass in step 1, then calls three skills: `writing-for-agents` and `skill-descriptions` to author the mode skill, and the user's `writing-files` skill to check its prose. This skill sets the order, and each skill's rules stay in that skill.
+This skill runs its own mining pass in step 1, then calls three skills: `writing-for-agents` and `skill-descriptions` to author the mode skill, and the `writing-files` skill to check its prose. This skill sets the order, and each skill's rules stay in that skill.
 
 ## Flow
 
@@ -76,7 +76,7 @@ Call the `writing-for-agents` skill with the Skill tool, then write the skill fr
 
 ### 5. Iterate on prose
 
-Call the user's `writing-files` skill and the `writing-for-agents` skill with the Skill tool, and apply both to every line of the draft.
+Call the Skill tool twice, for `pmatt-stack:writing-files` and `pmatt-stack:writing-for-agents`. Apply both skills to every line of the draft.
 
 Show the draft to the user, take their feedback, and revise. Expect several rounds. Cut every line that is not a rule specific to the user, so the mode skill stays short.
 

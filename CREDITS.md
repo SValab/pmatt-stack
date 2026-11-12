@@ -67,6 +67,7 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | `wait-what` | M `productivity/wait-what` |
 | `wayfinder` | M `engineering/wayfinder` |
 | `why` | P `why` |
+| `writing-files` | S `writing-files` |
 | `writing-for-agents` | M `productivity/writing-for-agents` |
 
 | Agent | Source |

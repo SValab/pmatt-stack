@@ -92,7 +92,7 @@ Some tasks have no playbook file. Route them straight to the skills that own the
 | Task | Route |
 |---|---|
 | Reviewing someone else's PR or branch | **code-review**. Add **interrogate** for a contested design and **blast-radius** for what the change could break outside its diff. Post to the PR only when the user asks. |
-| Writing or editing docs (README, guide, user docs) | `writing-files`. Add **writing-for-agents** for agent instructions, such as `CLAUDE.md` or `AGENTS.md`. A glossary or an ADR goes to **domain-modeling**. A skill goes to the Authoring or modifying a skill playbook. Run the Opening a PR playbook when the docs ship. |
+| Writing or editing docs (README, guide, user docs) | **writing-files**. Add **writing-for-agents** for agent instructions, such as `CLAUDE.md` or `AGENTS.md`. A glossary or an ADR goes to **domain-modeling**. A skill goes to the Authoring or modifying a skill playbook. Run the Opening a PR playbook when the docs ship. |
 | A question whose answer lives outside this repo (docs, APIs, specs, papers) | **research**. A question about how this repo's code works goes to the Investigation playbook. |
 
 ## Planned multi-session work
