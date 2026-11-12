@@ -70,6 +70,8 @@ Before handing back, spawn a fresh reviewer subagent that had no part in the wor
 - Choices that look risky in hindsight (premature, scope-creeping, papering over a symptom).
 - Gaps the user would otherwise miss on a casual skim.
 
+Answer each flag with one row in the trail. The row marks the flag as fixed, refuted by a named check, or left open with each claim the flag touches narrowed. When a flag says an area went unchecked, check that area before you answer the flag.
+
 Every reply for a run that produced a trail ends with an "Attention" section. Lead with the reviewer's model and effort on its own line (`reviewed by opus high`), then list each flag pointing to specific rows or moments. "No flags" is a valid value. The model name is not.
 
 ## Reviewing the trail

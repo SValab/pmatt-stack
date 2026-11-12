@@ -142,7 +142,7 @@ A fake is a shallow seam too. When a fake stands in for a collaborator whose ret
 
 Fix the root cause per `fix-root-causes`. Ship only what the evidence justifies. An extra change that "might help" is a hypothesis, not a fix. When evidence refutes a hypothesis, revert the changes it motivated.
 
-Keep the fix to the reported fault. A second fault you find on the way stays in scope only when the fix already changes it or cannot work without it. Report every other fault as a new item with its evidence, and leave it unfixed, even when it looks similar and the fix is small.
+Keep the fix to the reported fault. A second fault you find while fixing stays in scope in two cases: the same user could still cause the reported harm through it after the fix, or the fix changes it or cannot work without it. Before you report a suspected fault, run one cheap check that confirms or refutes it, and drop the fault if the check refutes it. Report every other confirmed fault as a new item with its evidence, and leave it unfixed, even when the fix is small.
 
 1. Apply the fix.
 2. Watch the regression test pass.
