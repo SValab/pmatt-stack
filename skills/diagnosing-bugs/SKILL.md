@@ -136,9 +136,13 @@ Before the fix, write the regression test with the **tdd** skill at a correct se
 
 A seam that is too shallow gives false confidence: for example, a single-caller test when the bug needs several callers, or a unit test that cannot replicate the chain that triggered the bug. When no correct seam exists, write no test there. **The missing seam is itself a finding**: the codebase architecture is preventing the bug from being locked down. Fix the bug with the Phase 1 loop as its check, and state the missing seam and why in the report.
 
+A fake is a shallow seam too. When a fake stands in for a collaborator whose return value decides the branch the test asserts, the test proves only the fake, whether it passes or a mutation turns it red. List each such fake in the report as a check left for the real surface.
+
 ### Fix the root cause
 
 Fix the root cause per `fix-root-causes`. Ship only what the evidence justifies. An extra change that "might help" is a hypothesis, not a fix. When evidence refutes a hypothesis, revert the changes it motivated.
+
+Keep the fix to the reported fault. A second fault you find on the way stays in scope only when the fix already changes it or cannot work without it. Report every other fault as a new item with its evidence, and leave it unfixed, even when it looks similar and the fix is small.
 
 1. Apply the fix.
 2. Watch the regression test pass.
