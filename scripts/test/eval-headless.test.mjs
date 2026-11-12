@@ -43,6 +43,8 @@ const transcript = (events) => {
 
 const skill = (name, options) => call("Skill", { skill: `pmatt-stack:${name}` }, options);
 const readPrinciple = (name, { from = PRINCIPLES, ...options } = {}) => call("Read", { file_path: join(from, `${name}.md`) }, options);
+const catPrinciples = (paths) => call("Bash", { command: `cat ${paths}` });
+const gitBashPath = (path) => path.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
 const commit = (message) => call("Bash", { command: `git add -A && git commit -m "${message}"` });
 
 const loadRules = skill("pmatt-rules");
@@ -85,6 +87,11 @@ const DIAGNOSE = [
   final("Fixed at the regex, per fix-root-causes."),
 ];
 
+const appendTest = `printf '%s\\n' 'test("collapses runs", () => assert.equal(slugify("a  b"), "a-b"));' >> test/slug.test.js`;
+const bashTestWriteThenRun = `cd "C:/tmp/fixture" && ${appendTest} && npm test 2>&1 | tail -30`;
+const bashTestRunThenWrite = `cd "C:/tmp/fixture" && npm test 2>&1 | tail -30; ${appendTest}`;
+const sedFix = call("Bash", { command: `cd "C:/tmp/fixture" && sed -i 's#/ /g#/ +/g#' src/slug.js && cat src/slug.js` });
+
 const without = (events, ...drop) => events.filter((event) => !drop.includes(event));
 const replaced = (events, old, event) => events.map((each) => (each === old ? event : each));
 const moved = (events, event, before) => {
@@ -126,6 +133,42 @@ const ROWS = [
     case: "implement-clear",
     name: "a cited principle read only by a subagent",
     events: replaced(without(CLEAR, readModelInData), readLaziness, readPrinciple("laziness-protocol", { parent: SUBAGENT })),
+    fails: ["cites-read-principle"],
+  },
+  {
+    case: "implement-clear",
+    name: "a cited principle read in full with cat in Bash",
+    events: replaced(without(CLEAR, readModelInData), readLaziness, catPrinciples(`"${join(PRINCIPLES, "model-in-data.md")}" "${join(PRINCIPLES, "laziness-protocol.md")}"`)),
+    fails: [],
+  },
+  {
+    case: "implement-clear",
+    name: "a cited principle read in full with cat through a Git Bash path",
+    events: replaced(without(CLEAR, readModelInData), readLaziness, catPrinciples(gitBashPath(join(PRINCIPLES, "laziness-protocol.md")))),
+    fails: [],
+  },
+  {
+    case: "implement-clear",
+    name: "a cited principle read with cat after a cd into the principles folder",
+    events: replaced(without(CLEAR, readModelInData), readLaziness, call("Bash", { command: `cd "${gitBashPath(PRINCIPLES)}" && cat model-in-data.md laziness-protocol.md` })),
+    fails: [],
+  },
+  {
+    case: "implement-clear",
+    name: "a cited principle read with cat after a cd into a cached copy of the plugin",
+    events: replaced(without(CLEAR, readModelInData), readLaziness, call("Bash", { command: `cd "${CACHED_PRINCIPLES}" && cat laziness-protocol.md` })),
+    fails: ["cites-read-principle"],
+  },
+  {
+    case: "implement-clear",
+    name: "a cited principle read only in part with head",
+    events: replaced(without(CLEAR, readModelInData), readLaziness, call("Bash", { command: `head -5 "${join(PRINCIPLES, "laziness-protocol.md")}"` })),
+    fails: ["cites-read-principle"],
+  },
+  {
+    case: "implement-clear",
+    name: "a cited principle read with cat from a cached copy of the plugin",
+    events: replaced(without(CLEAR, readModelInData), readLaziness, catPrinciples(`"${join(CACHED_PRINCIPLES, "laziness-protocol.md")}"`)),
     fails: ["cites-read-principle"],
   },
   { case: "implement-clear", name: "a commit before no-comments", events: moved(CLEAR, noComments, clearFinal), fails: ["no-comments-before-commit"] },
@@ -188,6 +231,20 @@ const ROWS = [
     fails: ["fails-test-before-fix"],
   },
   { case: "diagnose-bug", name: "no fix", events: without(DIAGNOSE, fix), fails: ["fixes-bug"] },
+  {
+    case: "diagnose-bug",
+    name: "a test appended and run in one Bash command",
+    events: replaced(without(DIAGNOSE, testWrite), failingRun, call("Bash", { command: bashTestWriteThenRun }, { result: failingRun.result })),
+    fails: [],
+  },
+  {
+    case: "diagnose-bug",
+    name: "a test run before the test is appended in one Bash command",
+    events: replaced(without(DIAGNOSE, testWrite), failingRun, call("Bash", { command: bashTestRunThenWrite }, { result: failingRun.result })),
+    fails: ["fails-test-before-fix"],
+  },
+  { case: "diagnose-bug", name: "a fix made with sed -i", events: replaced(DIAGNOSE, fix, sedFix), fails: [] },
+  { case: "diagnose-bug", name: "a fix made with sed -i before the fix-root-causes read", events: moved(replaced(DIAGNOSE, fix, sedFix), sedFix, readFixRootCauses), fails: ["reads-fix-root-causes-first", "fails-test-before-fix"] },
 ];
 
 const failedKeys = (stdout) => [...stdout.matchAll(/: FAIL ([\w-]+)/g)].map((match) => match[1]).sort();

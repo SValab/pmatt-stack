@@ -4,11 +4,13 @@ description: Review a coding session with three parallel reviewers, filter their
 disable-model-invocation: true
 ---
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
+
 The user has asked for a **retrospective**. You are suggesting improvements to the coding agent's **environment** to improve future runs: navigation pointers, automated checks, coding standards, steering files, tooling, and skills. Skip findings about one-off problems, because they will not recur. Skip the retro when the session was trivial or off-topic, and say so.
 
 ## Steps
 
-1. Call the Skill tool with `writing-for-agents` for the writing style guide.
+1. Call the Skill tool with `pmatt-stack:writing-for-agents` for the writing style guide.
 
 2. **Locate the session.** Use the current session unless the user names another. Read transcripts only from this workspace's folder, `~/.claude/projects/<slug>/`. The `<slug>` is the workspace path with each `:`, `\`, `/`, `_`, and `.` replaced by `-`, so `C:\Development\my_app` becomes `C--Development-my-app`. Globbing across other project folders reads private chats from unrelated work.
 
@@ -28,11 +30,11 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 4. **Synthesize.** One Agent call, `subagent_type: "general-purpose"`, `model: "opus"`, `effort: "high"`. Pass [references/synthesizer.md](references/synthesizer.md) verbatim, with each reviewer's full output inlined where marked. The synthesizer returns Accepted, Rejected, and Backlog lists.
 
-5. **Check for structure.** If a lint rule, script, hook, CI job, or runtime check would enforce an Accepted item more reliably than prose, move the item to Backlog. Default to building the check over writing the rule. For the ranking, call the Skill tool with "principles" and read `encode-lessons-in-structure.md`.
+5. **Check for structure.** If a lint rule, script, hook, CI job, or runtime check would enforce an Accepted item more reliably than prose, move the item to Backlog. Default to building the check over writing the rule. For the ranking, call the Skill tool with `pmatt-stack:principles` and read `encode-lessons-in-structure.md`.
 
 6. **Present and wait.** Show the full Accepted, Rejected, and Backlog lists, most severe first, and wait for explicit approval before you apply anything. The user picks which rows to apply and may change a row's Routing. Then apply each approved row:
    - A one-line edit (a bullet, a tightened sentence, a stale fact corrected): make it directly.
-   - A larger skill edit, a new skill, or a `tune description:` row: call the Skill tool with `writing-for-agents` first, and with `skill-descriptions` for any description.
+   - A larger skill edit, a new skill, or a `tune description:` row: call the Skill tool with `pmatt-stack:writing-for-agents` first, and with `skill-descriptions` for any description.
    - An approved Backlog item: build the check, or file it on the issue tracker, as the user picks.
 
    Never edit a skill under `~/.claude/plugins/cache/`: the next plugin update overwrites it. Before approval, show where the edit lands: the plugin's source repo when the user has it checked out, otherwise a copy in `.claude/skills/<skill>/`. If the skill's repo ships a skill checker, such as `node scripts/check-skills.mjs`, run it on every skill you touched. Never open a PR or push.

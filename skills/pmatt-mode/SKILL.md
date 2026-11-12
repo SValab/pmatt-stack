@@ -80,12 +80,20 @@ Routes that win over a narrower playbook:
 | Eval | `eval.md` | Testing how a skill, structure, or prompt change affects agent behavior before promoting it. |
 | Babysit | `babysit.md` | Driving a PR or a stack to merge-ready: conflicts, review threads, CI. |
 | Shipping | `shipping.md` | The half after Babysit. Verify a green stack independently, then land the contiguous verified run bottom-up. |
-| Autonomous run | `autonomous-run.md` | One long task driven to a checkable predicate without stopping ("run until done"). |
+| Autonomous run | `autonomous-run.md` | Waiting and stopping while one long task runs unattended to a checkable predicate ("run until done"). **figure-it-out** designs the run. |
 | Autopilot-full | `autopilot-full.md` | A queue of independent PRs run to merged with full autonomy, one owner per PR ("autopilot this queue", "full autopilot"). |
 | Autopilot-stack | `autopilot-stack.md` | Autopilot-full without the merge. The operator lands ("autopilot, don't merge", "build the stack, I'll land it"). |
-| Session pickup | `session-pickup.md` | Resuming a prior agent's in-flight work from a transcript or a pushed branch. |
+| Session pickup | `session-pickup.md` | Resuming a prior agent's in-flight work from a transcript or a pushed branch. A handoff in `.scratch/handoff.md` goes to `/pmatt-stack:recall`. |
 | Pause safely | `pause-safely.md` | Suspending work cleanly on an explicit pause, going offline, a restart, or imminent compaction. The complement of Session pickup. |
 | Opening a PR | `opening-a-pr.md` | Run at the end of every playbook that ships code. |
+
+Some tasks have no playbook file. Route them straight to the skills that own them:
+
+| Task | Route |
+|---|---|
+| Reviewing someone else's PR or branch | **code-review**. Add **interrogate** for a contested design and **blast-radius** for what the change could break outside its diff. Post to the PR only when the user asks. |
+| Writing or editing docs (README, guide, user docs) | `writing-files`. Add **writing-for-agents** for agent instructions, such as `CLAUDE.md` or `AGENTS.md`. A glossary or an ADR goes to **domain-modeling**. A skill goes to the Authoring or modifying a skill playbook. Run the Opening a PR playbook when the docs ship. |
+| A question whose answer lives outside this repo (docs, APIs, specs, papers) | **research**. A question about how this repo's code works goes to the Investigation playbook. |
 
 ## Planned multi-session work
 

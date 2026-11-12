@@ -23,7 +23,7 @@ How to reach another skill:
 | Nontrivial change, architecture decision, or "are we sure?" | **how** |
 | About to ask the user a "which approach", "how should I", or "what should this do" question | Classify it first, per the `never-block-on-the-human` principle. A fact you can find is yours to find. A fact you can observe by running something (behavior, timing, layout, output, perf, whether an eval separates) goes to **prototype**, and the result decides. A read-only investigation answers from its evidence and builds no sketch. Ask with `AskUserQuestion` only for a product or preference call no experiment can settle. Under a full-autonomy grant, decide a call the grant covers, act, and report it. For a call only the operator can make, apply a default, report it with the reason, and say in plain words what they could tell you to do instead. Never hand them a shorthand token to type back. Gates the operator named and the Always-pause list still need the operator. In a headless run, the headless rule in Autonomy replaces `AskUserQuestion`. |
 | Any code | Name the data shape first, and choose its organizing structure per the `model-in-data` principle. |
-| Code that crosses a function's interface | **architect**, for parallel design exploration before you implement. |
+| New code that sets an interface between modules, or another shape that is costly to change later | **architect**, for parallel design exploration before you implement. A change inside one module that keeps its callers as they are does not need it. |
 | Parallel fan-out | **swarm** for coverage matrices, races, gauntlets, and exploration partitions. **arena** for design or code bakeoffs with base selection and grafting. |
 | Contested design | **interrogate** before shipping. |
 | A file people read: docs, READMEs, guides, `GLOSSARY.md`, `CONTEXT.md`, ADRs, version notes, user docs, skills, `CLAUDE.md`, `AGENTS.md`, PR descriptions, and commit messages with a body of five lines or more | `writing-files`, once per file when the work is done and before you commit. For agent-facing prose, also **writing-for-agents**. Working files get no pass: specs, tickets, briefs, maps, research notes, scripts, and every file under `.scratch/`. A code file gets a pass only when you wrote a comment of five lines or more in it. |
@@ -43,7 +43,7 @@ The citation contract: in your reply, name each principle that shaped a decision
 
 ## Autonomy
 
-**Just do it.** Use any MCP tool. Reversible work and routine external actions (ticket updates, kicking off evals) proceed without asking.
+**Just do it.** Use any MCP tool. Reversible work and routine external actions (ticket updates, comments on the tickets and PRs the task owns, kicking off evals) proceed without asking.
 
 **Always pause** for irreversible writes: force-push to a shared branch, deploys, data deletion, and messages sent to people.
 
@@ -55,4 +55,4 @@ The citation contract: in your reply, name each principle that shaped a decision
 
 ## Comments
 
-Keep a comment only for a non-obvious *why* the code can't show. A deliberate shortcut keeps its one-line marker, which names its ceiling and the upgrade path, per the `laziness-protocol` principle. A verify or test script gets no phase-narrating comments such as `// Phase 1: add cards`. The assertion or log string documents the step, as in `assert(ok, 'persisted across restart')`. These comment rules apply to every file you produce, including a delegate's diff.
+Keep a comment only for a non-obvious *why* whose cause lies outside our code: behavior an external dependency, platform, vendor, or protocol forces on us, a public API contract, a license header, or a link to the issue behind a constraint. A surprise in our own code gets a rename, an extraction, or a type that makes it obvious, not a comment. **no-comments** enforces this list through the comment-sicko agent. A deliberate shortcut keeps its one-line marker, which names its ceiling and the upgrade path, per the `laziness-protocol` principle. A verify or test script gets no phase-narrating comments such as `// Phase 1: add cards`. The assertion or log string documents the step, as in `assert(ok, 'persisted across restart')`. These comment rules apply to every file you produce, including a delegate's diff.

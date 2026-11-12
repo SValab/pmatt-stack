@@ -5,7 +5,9 @@ Sources, cloned into `.scratch/src/`:
 - **Matt Pocock, `mattpocock/skills`** at `4ae2317` (2026-10-31), plugin `mattpocock-skills` v1.3.2, MIT.
 - **Lauren Tan (poteto), `cursor/plugins/pstack`** at `6b03002` (2026-11-06), plugin `pstack` v0.15.36, MIT.
 
-Per-skill notes, with every workflow step, artifact, and weakness, are in `.scratch/notes/A` to `F`. This file is the synthesis.
+Notes on each source set, with every workflow step, artifact, and weakness, are in [notes/](notes/), files `A` to `F`. This file is the synthesis.
+
+> **Status.** This is the plan written before the port, kept for its reasons. The build differs from it in many places. The build has 56 skills and 3 agents, uses only `opus` and `sonnet`, and moved the shared rules into `pmatt-rules`. The build also adds `pmatt-worker` for headless runs, the `feature-map` integration, hubs, and the headless eval. The plan's open questions are settled. Where this file and the skills differ, [catalog.md](catalog.md) and the skills are current.
 
 ---
 

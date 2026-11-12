@@ -16,8 +16,8 @@ Classify each question as the classify row in **pmatt-rules** says. Grilling add
 - **Fact**: spawn a subagent with the Agent tool's default type and a fresh context window to find it.
 - **Experiment**: running something would settle it, including how a state model feels. Call the Skill tool with `pmatt-stack:prototype` and let the result decide.
 - **Decision**: sort it into one of two groups:
-  - **Decide**: you would bet on your recommended answer. Take the recommendation and list it under "Decisions I made".
-  - **Ask**: only the user holds the answer. Such answers are facts about the user's environment, accounts, and credentials. They are also the user's plans and trade-offs with no clear winner. Put the question to the user in this round, as plain text in the reply, in place of `AskUserQuestion`.
+  - **Decide**: the call is reversible, and you would bet on your recommended answer. Take the recommendation and list it under "Decisions I made".
+  - **Ask**: only the user holds the answer. Such answers are facts about the user's environment, accounts, and credentials. They are also the user's plans, trade-offs with no clear winner, and decisions that are hard to reverse. Put the question to the user in this round, as plain text in the reply, in place of `AskUserQuestion`.
 
 A running fact-finding subagent or prototype is an unsettled prerequisite. Only the questions that depend on its report wait for it. Ask the rest of the frontier now.
 

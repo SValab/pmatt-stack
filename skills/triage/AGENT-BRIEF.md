@@ -27,10 +27,12 @@ Describe **what** the system should do, not **how** to implement it. The agent w
 
 ### Complete acceptance criteria
 
-The agent needs to know when it's done. Every agent brief must have concrete, testable acceptance criteria. Each criterion should be independently verifiable.
+The agent needs to know when it's done. Every agent brief must have **falsifiable** acceptance criteria, in the form `to-tickets` uses, because `implement` reads them the same way. Each criterion names the command, test, or observation that would fail it, on a `Fails when:` clause. A criterion that is already true today, or that restates the request, fails this rule. When only the running app can show a criterion, name the user journey that fails it.
 
-- **Good:** "Running `gh issue list --label needs-triage` returns issues that have been through initial classification"
+- **Good:** "Issues that have been through initial classification carry `needs-triage`. Fails when: `gh issue list --label needs-triage` lists an issue that was never classified"
 - **Bad:** "Triage should work correctly"
+
+A claim that only the full system can prove, such as one that needs another team's service, goes on a **Needs** line that names the place that can prove it. A Needs line is not a criterion and never blocks the work. In a hub, add a **Repo** line that names the one code repo the work changes.
 
 ### Explicit scope boundaries
 
@@ -57,10 +59,13 @@ Be specific about edge cases and error conditions.
 - `functionName()` return type: what it currently returns vs what it should return
 - Config shape: any new configuration options needed
 
+**Repo:** the code repo the work changes. Omit this line outside a hub.
+
 **Acceptance criteria:**
-- [ ] Specific, testable criterion 1
-- [ ] Specific, testable criterion 2
-- [ ] Specific, testable criterion 3
+- [ ] Criterion 1. Fails when: <command, test, or observation>
+- [ ] Criterion 2. Fails when: <command, test, or observation>
+
+**Needs:** each claim that only the full system can prove, and the place that can prove it. Omit this line when there is none.
 
 **Out of scope:**
 - Thing that should NOT be changed or addressed in this issue
@@ -93,11 +98,13 @@ and append "..." to indicate truncation.
 - Any function that reads SKILL.md frontmatter and extracts the description
 
 **Acceptance criteria:**
-- [ ] Descriptions under 1024 chars are unchanged
-- [ ] Descriptions over 1024 chars are truncated at the last word boundary
-      before 1024 chars
-- [ ] Truncated descriptions end with "..."
-- [ ] The total length including "..." does not exceed 1024 chars
+- [ ] Descriptions under 1024 chars are unchanged. Fails when: a test
+      feeds a 1000-char description and gets back a different string
+- [ ] Long descriptions break at the last word boundary before 1024 chars
+      and end with "...". Fails when: a test feeds a 1100-char description
+      and the result ends mid-word or lacks "..."
+- [ ] The total length including "..." stays within 1024 chars. Fails when:
+      a test feeds a 2000-char description and the result exceeds 1024 chars
 
 **Out of scope:**
 - Changing the 1024 char limit itself
@@ -132,12 +139,14 @@ checked for matches.
   and match incoming issues against them by concept similarity
 
 **Acceptance criteria:**
-- [ ] Closing a feature as wontfix creates/updates a file in `.out-of-scope/`
-- [ ] The file includes the decision, reasoning, and link to the closed issue
-- [ ] If a matching `.out-of-scope/` file already exists, the new issue is
-      appended to its "Prior requests" list rather than creating a duplicate
-- [ ] During triage, existing `.out-of-scope/` files are checked and surfaced
-      when a new issue matches a prior rejection
+- [ ] Closing a feature as wontfix records it in `.out-of-scope/`. Fails when:
+      after a wontfix close, no file in `.out-of-scope/` holds the decision,
+      the reasoning, and a link to the closed issue
+- [ ] A repeat request joins the existing file. Fails when: a second wontfix
+      on the same concept creates a new file instead of appending to the
+      existing file's "Prior requests" list
+- [ ] Triage surfaces a prior rejection. Fails when: triaging a new issue that
+      matches an `.out-of-scope/` file does not mention that file
 
 **Out of scope:**
 - Automated matching (human confirms the match)
@@ -172,10 +181,12 @@ is untouched when the flag is absent.
 - Reuse the existing serializer the PR already added; don't introduce a second
 
 **Acceptance criteria:**
-- [ ] `triage list --json` emits valid JSON for both success and error cases
-- [ ] Exit codes match the non-JSON command
-- [ ] A test covers the `--json` success output and one error case
-- [ ] Default (non-JSON) output is byte-for-byte unchanged
+- [ ] All `--json` output is JSON. Fails when: `triage list --json` with a bad
+      token prints anything to stdout that `JSON.parse` rejects
+- [ ] Exit codes match the non-JSON command. Fails when: the same failing call
+      exits with a different code with and without `--json`
+- [ ] Default output is unchanged. Fails when: `triage list` output differs
+      byte for byte from the base branch
 
 **Out of scope:**
 - Adding `--json` to any other command

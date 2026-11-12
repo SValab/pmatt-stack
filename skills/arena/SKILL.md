@@ -16,7 +16,7 @@ Every candidate gets the same task, so the task is the contract. Only the constr
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates see only the task and their constraint.
 3. Pick the runners and their constraints.
-   - **Model.** Use the `arena runners` role in `skills/pmatt-mode/references/models.md`. When that role is missing, run two runners on `sonnet` at `high` effort. When the arena covers several design directions, spawn more runners.
+   - **Model.** Use the `arena runners` role in `../pmatt-mode/references/models.md` from this skill's base directory. When that role is missing, run two runners on `sonnet` at `high` effort. When the arena covers several design directions, spawn more runners.
    - **Constraint.** Give each runner one different constraint, so the candidates diverge by design and not by chance. One constraint per runner is the DESIGN-IT-TWICE move from the `codebase-design` skill. For an interface, use that skill's four constraints: minimize the interface, maximize flexibility, optimize the most common caller, ports and adapters at the seam. For any other artifact, write constraints that favor different sides of the task's main tradeoff. Examples are the smallest change, the fastest common path, and the easiest code to extend. Name each runner's constraint in its brief.
    - **One family.** Every runner and the judge are Claude models, so the panel is one model family. The constraints and the judge's higher tier in Phase C supply the diversity that a second vendor would otherwise supply.
 4. Give each candidate its own output location, per `separate-before-serializing-shared-state` in the `principles` skill. Where possible, use the Agent tool's `isolation: "worktree"`. The worktree branches from the default branch, so name in the brief the branch or commit the runner checks out. Without a worktree, use `.scratch/arena-<slug>/candidate-<n>/` in the repo.
@@ -29,7 +29,7 @@ If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-Spawn one judge only after all Phase B candidates complete. Give it `subagent_type: "Explore"` and the brief "do not edit files". Use the `arena judge` role in `skills/pmatt-mode/references/models.md`. When that role is missing, run the judge on `opus` at `xhigh` effort, a tier above the runners. After the judge finishes, check `git status` to confirm it edited no files.
+Spawn one judge only after all Phase B candidates complete. Give it `subagent_type: "Explore"` and the brief "do not edit files". Use the `arena judge` role in `../pmatt-mode/references/models.md` from this skill's base directory. When that role is missing, run the judge on `opus` at `xhigh` effort, a tier above the runners. After the judge finishes, check `git status` to confirm it edited no files.
 
 The judge is the same model family as the runners and as you, so its independence comes from what it sees. Show it the rubric and the candidates by path label, such as `candidate-1` and `candidate-2`. Leave out which constraint produced which candidate. The judge scores each candidate on each criterion and recommends a base, with its rationale. It runs in parallel with your reading in Phase D.
 

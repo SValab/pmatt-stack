@@ -54,6 +54,8 @@ const CASES = [
   { case: "ticket.md that keeps the data-shape copy", args: [fixture("rule-copy/implement-tickets-sequentially")], expect: /only in pmatt-rules: data-shape copy/ },
   { case: "implement-spec whose implementer spawn has no type", args: [fixture("spawn-untyped/implement-spec")], expect: /must be typed pmatt-stack:pmatt-agent: .*implementer/ },
   { case: "implement-spec whose implementer spawn is general-purpose", args: [fixture("spawn-general/implement-spec")], expect: /must be typed pmatt-stack:pmatt-agent: .*implementer/ },
+  { case: "a Skill tool call that names a plugin skill without its plugin", args: [fixture("bare-name/grill-me")], expect: /bare skill name: use `pmatt-stack:grilling`/ },
+  { case: "Skill tool calls that qualify plugin skills and leave other skills bare", args: [fixture("qualified-name/grill-me")], expect: null },
   { case: "implement-tickets-sequentially whose ticket spawn is general-purpose", args: [fixture("spawn-general/implement-tickets-sequentially")], expect: /must be typed pmatt-stack:pmatt-agent: \/Spawn one subagent\// },
 ];
 

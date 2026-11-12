@@ -9,6 +9,8 @@ Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
 Explore the codebase to answer "how does X work?" questions. Produce architectural explanations at the level of a senior engineer onboarding onto a subsystem, enough to build a working mental model, not so much that it reads like annotated source code.
 
+This skill reads this repo's code. When a source outside this repo answers the question, such as a library's docs, an API, a spec, or a paper, call the Skill tool with `pmatt-stack:research` instead.
+
 Spawn every agent with the Agent tool and `subagent_type: "Explore"`, and write "do not edit files" in each brief. After the agents return, check `git status`. Run explorers on `model: "sonnet"` at `effort: "high"`, or at `medium` for a narrow, mechanical slice. Run explainers on `model: "opus"` at `effort: "high"`, or at `xhigh` for a cross-cutting subsystem.
 
 ## Map first

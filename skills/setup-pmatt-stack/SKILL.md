@@ -9,7 +9,7 @@ disable-model-invocation: true
 Scaffold the per-repo configuration that the planning, triage, and building skills read at run time:
 
 - **Issue tracker**: where specs and tickets live. Local markdown under `.scratch/`, GitHub, or GitLab.
-- **Labels**: the strings for the five triage roles, and the `wayfinder:*` labels.
+- **Labels**: the strings for the seven triage roles (two category roles and five state roles), and the `wayfinder:*` labels.
 - **Domain docs**: where `GLOSSARY.md` and ADRs live, and the rules for reading them.
 
 This is a prompt-driven skill, not a script. Explore, present what you found, confirm with the user, then write.
@@ -54,7 +54,7 @@ A GitHub or GitLab tracker needs a reachable repo. When the user picks one and n
 
 > Do you want to keep the default triage labels? (recommended: **yes**)
 
-The defaults are the five roles, each label equal to its name: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as they are. Collect overrides only on **no**, so `triage` applies the existing labels instead of creating duplicates. A user usually answers no because the tracker already uses other names, such as `bug:triage` for `needs-triage`.
+The defaults are the seven roles, each label equal to its name: the category roles `bug` and `enhancement`, and the state roles `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as they are. Collect overrides only on **no**, so `triage` applies the existing labels instead of creating duplicates. A user usually answers no because the tracker already uses other names, such as `bug:triage` for `needs-triage`.
 
 **Section C: Domain docs.** Default to **single-context**: one `GLOSSARY.md` and `docs/adr/` at the repo root. It fits almost every repo, so write it without asking. Offer **multi-context** (a root `GLOSSARY-MAP.md` that points to one `GLOSSARY.md` per context) only when exploration found monorepo signals, and then confirm which layout the user wants.
 

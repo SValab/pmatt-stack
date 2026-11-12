@@ -2,7 +2,7 @@
 
 When the user wants to explore alternative interfaces for a chosen deepening candidate, use this parallel sub-agent pattern. Based on "Design It Twice" (Ousterhout): your first idea is unlikely to be the best.
 
-When an interface decision has no precedent in the codebase, use this pattern too, without being asked. No precedent means that no existing module already shows the shape to copy, so explore the design space before you commit to one shape. When the right answer depends on how the result feels to use rather than on its logic, call the Skill tool with `prototype` instead. A UI interaction and an API's ergonomics in real calls are both questions of feel. A variant you can try settles a question of feel better than a design you read.
+When an interface decision has no precedent in the codebase, use this pattern too, without being asked. No precedent means that no existing module already shows the shape to copy, so explore the design space before you commit to one shape. When the right answer depends on how the result feels to use rather than on its logic, call the Skill tool with `pmatt-stack:prototype` instead. A UI interaction and an API's ergonomics in real calls are both questions of feel. A variant you can try settles a question of feel better than a design you read.
 
 Uses the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**, **leverage**.
 
@@ -20,7 +20,7 @@ Show this to the user, then immediately proceed to Step 2. The user reads and th
 
 ### 2. Spawn sub-agents
 
-Spawn 3+ sub-agents in parallel, each with a fresh context window. Each must produce a **radically different** interface for the deepened module.
+Spawn 3+ sub-agents in parallel, in one message, each with a fresh context window. Give each sub-agent `subagent_type: "Explore"` and the brief "do not edit files". Take each sub-agent's model and effort from the `arena runners` role in `../pmatt-mode/references/models.md`, a path relative to this skill's base directory. When that role is missing, use `sonnet` at `high` effort. Each must produce a **radically different** interface for the deepened module. When the designs should be judged and grafted into one, call the Skill tool with `pmatt-stack:arena` in place of this step, with the constraints below.
 
 Prompt each sub-agent with a separate technical brief (file paths, coupling details, dependency category from [DEEPENING.md](DEEPENING.md), what sits behind the seam). The brief is independent of the user-facing problem-space explanation in Step 1. Give each sub-agent a different design constraint, one constraint per runner. The constraint forces the designs apart. Sub-agents that share a brief and a constraint converge on the same design, because they are the same model reading the same words.
 

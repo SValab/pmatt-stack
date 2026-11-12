@@ -37,7 +37,7 @@ Check the state that changes the answer, and mention it only when it does:
 1. Run `/pmatt-stack:setup-pmatt-stack` once per repo. It picks the issue tracker (local `.scratch/` files, GitHub, or GitLab), the triage labels, and the domain doc layout, and writes them to `docs/agents/`. It then offers to generate a verification skill for the project.
 2. Start a real task with `/pmatt-stack:pmatt-mode`, a goal, and a check that can pass or fail.
 
-Models per role live in the `pmatt-mode` skill folder, in `references/models.md`. The user edits that file directly to change a role's model or effort. If cost is the worry, say where the tokens go: subagents and review panels. Lower the effort on the busy roles, shorten a panel list, and save `pmatt-mode` for work that needs rigor.
+Models per role live in the `pmatt-mode` skill folder, in `references/models.md`. The user edits that file directly to change a role's model or effort. Every skill reads it from beside its own folder, so the edit works in any repo. In an installed plugin, the file sits in Claude Code's plugin cache, and a plugin update replaces it, so keep a changed table in a fork of pmatt-stack. If cost is the worry, say where the tokens go: subagents and review panels. Lower the effort on the busy roles, shorten a panel list, and save `pmatt-mode` for work that needs rigor.
 
 ## Start a task with `pmatt-mode`
 
@@ -100,7 +100,7 @@ Playbooks are step lists inside `pmatt-mode`, not skills, so they have no slash 
 
 The Playbooks section of the `pmatt-mode` SKILL.md lists all twenty and when each applies.
 
-Principles are twenty short rules in the `principles` skill. `pmatt-mode` reads them and cites them. The user steers with the names, as in "apply prove-it-works, show me the real output".
+Principles are twenty short rules in the `principles` skill. Every run that loads `pmatt-rules` reads the principles that apply and names each one that changed a decision. The user steers with the names, as in "apply prove-it-works, show me the real output".
 
 ## Fix a run that went wrong
 

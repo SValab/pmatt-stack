@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Automate me
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
+
 A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay-mode`, `priya-mode`).
 
 This skill runs its own mining pass in step 1, then calls three skills: `writing-for-agents` and `skill-descriptions` to author the mode skill, and the user's `writing-files` skill to check its prose. This skill sets the order, and each skill's rules stay in that skill.
@@ -60,7 +62,7 @@ Group the combined signals into sections. Common ones (use only what applies):
 - **Process**: git worktrees, commits, PRs, review/merge tooling.
 - **Skills**: skill-authoring habits, fix-the-skill-first, proposing new skills.
 
-To see how much detail a section holds, read `skills/pmatt-mode/SKILL.md` in this plugin. Copy its level of detail and leave its rules behind, because the user's rules differ from `pmatt-mode`'s. `references/mode-template.md` maps these sections onto `pmatt-mode`'s sections.
+To see how much detail a section holds, read `../pmatt-rules/SKILL.md` and `../pmatt-mode/SKILL.md` from this skill's base directory. Copy their level of detail and leave their rules behind, because the user's rules differ from theirs. `references/mode-template.md` maps these sections onto the sections of those two files.
 
 ### 4. Draft the skill
 

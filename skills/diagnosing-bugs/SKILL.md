@@ -40,7 +40,7 @@ Follow the `verify-<app>` row in **pmatt-rules** before you build a narrower loo
 7. **Property / fuzz loop.** If the bug is "sometimes wrong output", run 1000 random inputs and look for the failure mode.
 8. **Bisection harness.** If the bug appeared between two known states (commit, dataset, version), automate "boot at state X, check, repeat" so you can `git bisect run` it.
 9. **Differential loop.** Run the same input through old-version vs new-version (or two configs) and diff outputs.
-10. **HITL bash script.** Last resort. If a human must click, drive _them_ with `scripts/hitl-loop.template.sh` so the loop is still structured. Captured output feeds back to you.
+10. **HITL bash script.** Last resort. If a human must click, drive _them_ with `scripts/hitl-loop.template.sh` so the loop is still structured. Your Bash tool has no terminal, so you cannot run the script yourself: its prompts would read end-of-file and stop it. Copy the script into `.scratch/`, edit its steps, and ask the user to run it in their own terminal with `bash <copy>`. The script writes its captured values to `hitl-result.txt` beside the copy. Read that file when the user says the run is done. In a headless run, return the request to the caller.
 
 Build the right feedback loop, and the bug is 90% fixed.
 
@@ -123,9 +123,9 @@ Tool preference:
 
 ## Phase 5: Regression test + fix
 
-### Read the two principles
+### Read the two principles on every bug
 
-Read the `fix-root-causes` and `attack-the-premise` principles in the `principles` skill in full. They govern the fix below and what to do when fixes keep failing.
+Before you write the regression test, read the `fix-root-causes` and `attack-the-premise` principles in the `principles` skill in full. Do this on every bug, including one whose cause is already plain. Do not start the test until you have read both. They govern the fix below and what to do when fixes keep failing.
 
 ### The regression test
 

@@ -5,6 +5,8 @@ description: "Designs a change before code: grounds it, sketches its modules and
 
 # Architect
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
+
 Sketch the modules, their interfaces, and the types behind them, with `not implemented` bodies and pseudocode. Synthesize one design from several candidates, then fill in code against it.
 
 Invoke the `codebase-design` skill first. This skill uses its terms: **module**, **interface**, **depth**, **seam**, **adapter**, **leverage**, **locality**, and the **deletion test**.
@@ -29,7 +31,7 @@ Skip Phase A only when the work is genuinely greenfield with no surrounding syst
 
 Run the `arena` skill with the design-sketch task and the Phase A grounding artifacts. Pass `references/runner-prompt.md` as each runner's prompt.
 
-Take the runners from the `architect runners` role in `skills/pmatt-mode/references/models.md`, in place of the `arena runners` role. If `models.md` has no `architect runners` role, use arena's defaults.
+Take the runners from the `architect runners` role in `../pmatt-mode/references/models.md` from this skill's base directory, in place of the `arena runners` role. If `models.md` has no `architect runners` role, use arena's defaults.
 
 Design it twice. Require at least two structurally distinct candidates before synthesis, even when the first looks good enough. Give each runner one of the design constraints in `codebase-design`'s `DESIGN-IT-TWICE.md`: minimize the interface, maximize flexibility, optimize for the most common caller, or put ports and adapters at the seam. Each constraint makes a runner change the whole shape of the design, rather than patch one part of it.
 

@@ -5,6 +5,8 @@ description: "Generates a project-local verify-<app> skill that drives the real 
 
 # Create a verification skill
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
+
 Every serious project needs a scripted way to drive the real app and prove behavior: launch it, exercise a feature the way a user would, and capture evidence. This skill generates that as a project-local skill (`.claude/skills/verify-<app>/`) tailored to the repo. You write the generator's output for the next agent, not for a human: it will be read cold, mid-task, by an agent that has never seen the app.
 
 The generated `verify-<app>` skill is how every other skill in this plugin drives the app. A skill that needs to drive a UI or a CLI calls it. When a project has no `verify-<app>` skill, the calling skill says so, offers this skill, and never claims a pass.

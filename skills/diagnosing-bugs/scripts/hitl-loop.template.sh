@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Human-in-the-loop reproduction loop.
-# Copy this file, edit the steps below, and run it.
-# The agent runs the script; the user follows prompts in their terminal.
+# Copy this file, edit the steps below, and run it in your own terminal.
+# The agent's shell has no terminal, so only the user can answer the prompts.
 #
 # Usage:
 #   bash hitl-loop.template.sh
@@ -10,7 +10,8 @@
 #   step "<instruction>"          → show instruction, wait for Enter
 #   capture VAR "<question>"      → show question, read response into VAR
 #
-# At the end, captured values are printed as KEY=VALUE for the agent to parse.
+# At the end, captured values are printed as KEY=VALUE and written to
+# hitl-result.txt beside this script, where the agent reads them.
 #
 # `capture` prints its value back to the terminal, where the agent reads it,
 # so capture observations, and leave signing in to the user as a `step`.
@@ -39,6 +40,11 @@ capture ERROR_MSG "Paste the error message (or 'none'):"
 
 # --- edit above ---------------------------------------------------------
 
-printf '\n--- Captured ---\n'
-printf 'ERRORED=%s\n' "$ERRORED"
-printf 'ERROR_MSG=%s\n' "$ERROR_MSG"
+result="$(dirname "$0")/hitl-result.txt"
+{
+  printf 'ERRORED=%s\n' "$ERRORED"
+  printf 'ERROR_MSG=%s\n' "$ERROR_MSG"
+} > "$result"
+
+printf '\n--- Captured (also in %s) ---\n' "$result"
+cat "$result"

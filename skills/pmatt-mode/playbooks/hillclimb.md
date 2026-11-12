@@ -6,7 +6,13 @@ Core discipline: one change, one measurement, keep or revert. Never stack untest
 
 1. Ground the workload and architecture before choosing the metric. Run **how** over the target, name the realistic workload dimensions that can move the result (data size, history, state, concurrency), and select a case that reproduces the user's complaint. If no case reproduces it, fix the repro instead of hillclimbing. Then fix one metric, the direction that counts as better, and a checkable stop predicate that pairs a target with a floor on attempts so a lucky early win can't end the run (the example "at least 50% better than baseline and at least 10 iterations" is this shape). Use the user's numbers when given, otherwise agree them.
 2. Build the measurement harness, prove its sensitivity, then freeze it (the `build-the-lever` principle). Run contrasting realistic workloads and confirm the target case reproduces the symptom while easier cases separate as expected. If the harness cannot distinguish them, revise the workload or metric. Vet the harness with **benchmark-checklist** before you freeze it, and make it print its error count and a count of the work done. Once frozen, one repeatable command emits the metric, sampled enough to clear the noise (median of N, not a single run). Record the baseline metric and a green run of the regression gate (the tests that must keep passing) before any change.
-3. Open the decision log via **show-me-your-work**. A `decision.tsv`, one row per attempt: id, hypothesis, change, before, after, delta, tests, verdict (kept or reverted), note. Read it before each attempt. Keep it out of the tree (gitignored).
+3. Call the Skill tool with `pmatt-stack:show-me-your-work` and start its decision log. That skill owns the log file and its columns. Log one row per attempt, and fill its columns this way:
+   - `phase`: `attempt-<n>`.
+   - `decision`: the change.
+   - `why`: the hypothesis.
+   - `evidence`: the harness output path, plus the commit SHA if you kept the change.
+   - `result`: `kept` or `reverted`, the metric before and after, the delta, and whether the regression gate is green.
+   Read the log before each attempt.
 4. Ground each hypothesis in the architecture model from step 1, so it names a specific mechanism ("defer X off the boot path because it blocks first paint"), not "try memoizing something". For a perf metric, order hypotheses by the performance mantras in step 2 of the Perf issue playbook (`playbooks/perf-issue.md`). Borrow only their order, not that step's stop rule.
 5. Loop, one hypothesis per iteration:
    - Hand the change to a subagent on the hillclimb role in `references/models.md` with a tight scope. Pick each subagent's effort per the router's Subagents section. Supervise and review the diff rather than typing it (the `guard-the-context-window` principle). When several independent hypotheses are live, fan them to parallel subagents, each with `isolation: "worktree"` (the `separate-before-serializing-shared-state` principle). Name the branch each one checks out.
@@ -18,4 +24,4 @@ Core discipline: one change, one measurement, keep or revert. Never stack untest
 7. Stop when the predicate is met, or when the remaining ideas are marginal and not worth their cost. Don't relax the predicate to meet it, and don't quit while cheap untried hypotheses remain. If you are stuck, surface it instead of spinning.
 8. Run the Opening a PR playbook with the accepted commits stacked in the order they landed.
 
-**Reply:** the metric and target, baseline to final with the percent delta, iterations run (kept vs reverted), each accepted fix on one line, the `decision.tsv` path, and the best idea you would try next if pushed further.
+**Reply:** the metric and target, baseline to final with the percent delta, iterations run (kept vs reverted), each accepted fix on one line, the decision log path, and the best idea you would try next if pushed further.

@@ -3,6 +3,8 @@ name: idea-refine
 description: Diverge on a raw idea before grilling or wayfinder narrows it. Use when the user brings a vague idea, asks to ideate or widen the options, or a wayfinder map's Notes names this skill.
 ---
 
+Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else. Every step below that asks or waits on the user follows the headless rule in `pmatt-rules`: in a headless run, the question goes back to the caller.
+
 A raw idea arrives with one **direction** already picked. Grilling and wayfinder both converge: they settle the decisions under the idea as given. This skill is the **diverge** step that runs before them. It widens the idea into rival directions, settles one with the user, and returns the result to whichever of the two carries it on.
 
 This skill owns no document. Its output goes into the grilling conversation or onto the wayfinder map.
@@ -11,7 +13,7 @@ This skill owns no document. Its output goes into the grilling conversation or o
 
 ### 1. Frame
 
-Call the Skill tool twice, for `defining-problems` and `domain-modeling`. Record the user's original idea under Candidate solutions in the problem statement. Look up prior art in the repo and the issue tracker yourself.
+When the user has already confirmed a problem statement, in this conversation or in `.scratch/problem-<slug>.md`, use it, and call the Skill tool only for `pmatt-stack:domain-modeling`. Otherwise call the Skill tool twice, for `pmatt-stack:defining-problems` and `pmatt-stack:domain-modeling`. Record the user's original idea under Candidate solutions in the problem statement. Look up prior art in the repo and the issue tracker yourself.
 
 Then restate the confirmed problem statement as one "How might we…" sentence that names the person and their problem.
 

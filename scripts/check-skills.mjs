@@ -42,12 +42,20 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 
 // Each file's first step must load pmatt-rules. Key: skill folder name; value: files in that folder.
 const MUST_LOAD = tables.MUST_LOAD ?? {
+  architect: ["SKILL.md"],
   arena: ["SKILL.md"],
+  "automate-me": ["SKILL.md"],
   "code-review": ["SKILL.md"],
+  "create-verification-skill": ["SKILL.md"],
   "diagnosing-bugs": ["SKILL.md"],
   "grilling": ["SKILL.md"],
   "how": ["SKILL.md"],
+  "idea-refine": ["SKILL.md"],
   "implement": ["SKILL.md"],
+  "improve-codebase-architecture": ["SKILL.md"],
+  interrogate: ["SKILL.md"],
+  "maintain-verification-skill": ["SKILL.md"],
+  retro: ["SKILL.md"],
   "implement-spec": ["SKILL.md"],
   "implement-tickets-sequentially": ["SKILL.md", "ticket.md"],
   "pmatt-mode": ["SKILL.md"],
@@ -107,11 +115,17 @@ const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
   arena: { "SKILL.md": [/Spawn all N runners/] },
   "implement-spec": { "SKILL.md": [/\*\*implementer subagent\*\*/, /\*\*fixer subagent\*\*/, /\*\*merger subagent\*\*/, /Create the verification skill when the app first starts/] },
   "implement-tickets-sequentially": { "SKILL.md": [/Spawn one subagent/] },
+  interrogate: { "SKILL.md": [/Spawn each adversary/] },
   swarm: { "SKILL.md": [/Spawn all N workers/] },
 };
 
+// A Skill tool call names a plugin skill as pmatt-stack:<name>. These find each quoted name the call passes.
+const SKILL_CALL = /Skill tool(?: (?:with|for|twice, for|three times, for|on))?((?:[ ,]*(?:and |or )?["`][a-z0-9:-]+["`])+)/g;
+const QUOTED = /(["`])([a-z0-9:-]+)\1/g;
+const pluginSkills = new Set(existsSync(join(root, "skills")) ? readdirSync(join(root, "skills")) : []);
+
 const failures = [];
-const fail = (file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);
+const fail =(file, line, msg) => failures.push(`${relative(root, file)}${line ? ":" + line : ""}  ${msg}`);
 
 function frontmatter(text) {
   const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -134,6 +148,9 @@ function checkText(file, stale = STALE) {
     if (!RULES_DIR.test(file))
       for (const [re, name] of RULE_ONLY) if (re.test(l)) fail(file, i + 1, `only in pmatt-rules: ${name}: ${l.trim().slice(0, 90)}`);
     if (inFence) return;
+    for (const call of l.matchAll(SKILL_CALL))
+      for (const [, , name] of call[1].matchAll(QUOTED))
+        if (pluginSkills.has(name)) fail(file, i + 1, `bare skill name: use \`pmatt-stack:${name}\`: ${l.trim().slice(0, 90)}`);
     for (const m of l.matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = m[1].split("#")[0];
       if (!target || /^[a-z]+:/i.test(target)) continue;

@@ -47,7 +47,7 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | `pmatt-rules` | P `poteto-mode`, P `in-your-own-words`, S "No AI slop" in `CLAUDE.md` |
 | `pr` | M `engineering/pr`, P `poteto-mode/playbooks/opening-a-pr.md` |
 | `principles` | P `principle-*` (24 skills merged into 20 reference files) |
-| `prototype` | M `engineering/prototype`, P `poteto-mode/playbooks/prototype.md`, P `principle-experience-first` |
+| `prototype` | M `engineering/prototype`, P `poteto-mode/playbooks/prototype.md`, P `principle-experience-first`, P `principle-exhaust-the-design-space` |
 | `recall` | P `recall` |
 | `research` | M `engineering/research`, with P `why` confidence tiers |
 | `retro` | M `engineering/retro`, P `reflect` |

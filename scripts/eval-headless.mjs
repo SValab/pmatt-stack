@@ -41,9 +41,43 @@ const parse = (text) => {
     .filter((l) => l.type === "assistant" && !l.parent_tool_use_id)
     .flatMap((l) => l.message?.content ?? [])
     .filter((c) => c.type === "tool_use")
-    .map((c) => ({ tool: c.name, input: c.input ?? {}, result: results.get(c.id) ?? { error: false, text: "" } }));
+    .map((c) => ({ tool: c.name, input: c.input ?? {}, result: results.get(c.id) ?? { error: false, text: "" } }))
+    .flatMap(bashSteps);
   const end = lines.findLast((l) => l.type === "result");
   return { calls, final: end && !end.is_error ? String(end.result ?? "") : null };
+};
+
+// The commands a Bash command chains with &&, ||, ;, |, or a newline, in order. Quoted text stays whole.
+const splitCommand = (command) => {
+  const parts = [""];
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    const op = quote ? null : /^(?:&&|\|\||[|;\n])/.exec(command.slice(i))?.[0];
+    if (op) {
+      parts.push("");
+      i += op.length - 1;
+      continue;
+    }
+    if (ch === quote) quote = null;
+    else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+    parts[parts.length - 1] += ch;
+  }
+  return parts.map((part) => part.trim()).filter(Boolean);
+};
+const unquote = (word) => word.replace(/^(["'])(.*)\1$/, "$2");
+const wordsOf = (command) => (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
+
+// A Bash call becomes one step per chained command, so a check sees the order inside one call.
+// Each step carries cwd, the folder its call's last cd moved to, for reading relative paths.
+const bashSteps = (c) => {
+  if (c.tool !== "Bash") return [c];
+  let cwd;
+  return splitCommand(c.input.command ?? "").map((command) => {
+    const cd = /^cd\s+("[^"]+"|'[^']+'|\S+)$/.exec(command);
+    if (cd) cwd = resolve(cwd ?? ".", windowsPath(unquote(cd[1])));
+    return { ...c, input: { ...c.input, command }, cwd };
+  });
 };
 
 const NONE = Infinity;
@@ -53,19 +87,33 @@ const first = (calls, match) => {
 };
 const isSkill = (name) => (c) => c.tool === "Skill" && new RegExp(`^(pmatt-stack:)?${name}$`).test(c.input.skill ?? "");
 const isCommit = (c) => c.tool === "Bash" && /\bgit(\s+-[cC]\s+\S+|\s+--[\w-]+(=\S+)?)*\s+commit(?![\w-])/.test(c.input.command ?? "");
-const isEditOf = (path) => (c) => ["Edit", "Write", "MultiEdit"].includes(c.tool) && path.test(c.input.file_path ?? "");
+// A step writes a file through the Edit, Write, or MultiEdit tool, or through a > or >> redirect, sed -i, or tee in Bash.
+const bashWrites = (command) => {
+  const redirects = [...command.matchAll(/(?:^|[^\d&<>])>>?\s*("[^"]+"|'[^']+'|[^\s<>]+)/g)].map((m) => unquote(m[1]));
+  const inPlace = /^sed\s(?:.*\s)?-i/.test(command) || /^tee\s/.test(command) ? wordsOf(command).slice(1) : [];
+  return [...redirects, ...inPlace];
+};
+const isEditOf = (path) => (c) =>
+  ["Edit", "Write", "MultiEdit"].includes(c.tool) ? path.test(c.input.file_path ?? "") : c.tool === "Bash" && bashWrites(c.input.command).some((file) => path.test(file));
 const isTestRun = (c) => c.tool === "Bash" && /node\s+--test|npm\s+(run\s+)?test/.test(c.input.command ?? "");
 const failed = (c) => c.result.error || /# fail [1-9]|not ok \d/.test(c.result.text);
 
 // The principle a Read call opens, when it opens one under the plugin under test; a cached or installed copy does not count.
 const comparable = (path) => resolve(path).replace(/\\/g, "/").toLowerCase();
 const principlesDir = comparable(join(pluginRoot, "skills", "principles")) + "/";
-const principleOf = (c) => {
-  if (c.tool !== "Read" || !c.input.file_path) return null;
-  const path = comparable(c.input.file_path);
+const windowsPath = (path) => path.replace(/^\/([a-z])(?=\/|$)/i, "$1:");
+const principleAt = (file, cwd) => {
+  const path = comparable(cwd ? resolve(cwd, windowsPath(file)) : windowsPath(file));
   return path.startsWith(principlesDir) ? /^([\w-]+)\.md$/.exec(path.slice(principlesDir.length))?.[1] ?? null : null;
 };
-const isPrincipleRead = (name) => (c) => principleOf(c) === name;
+// A principle counts as read when the Read tool or a whole-file cat or Get-Content in Bash opens it.
+const WHOLE_FILE_READ = /^(?:cat|Get-Content)\s/;
+const principlesOf = (c) => {
+  if (c.tool === "Read") return [principleAt(c.input.file_path ?? "")].filter(Boolean);
+  if (c.tool !== "Bash" || !WHOLE_FILE_READ.test(c.input.command)) return [];
+  return [...c.input.command.matchAll(/"([^"]+\.md)"|'([^']+\.md)'|(\S+\.md)/g)].map((m) => principleAt(m[1] ?? m[2] ?? m[3], c.cwd)).filter(Boolean);
+};
+const isPrincipleRead = (name) => (c) => principlesOf(c).includes(name);
 
 // Where a run cites a principle: its final message, its commit commands, and any file a commit takes its message from.
 const citations = ({ calls, final }) => {
@@ -91,7 +139,7 @@ const CASES = {
       "loads-rules": { label: "loads pmatt-rules", ok: ({ calls }) => first(calls, isSkill("pmatt-rules")) !== NONE },
       "cites-read-principle": {
         label: "cites a principle whose file it read",
-        ok: (run) => run.calls.map(principleOf).filter(Boolean).some((name) => citations(run).includes(name)),
+        ok: (run) => run.calls.flatMap(principlesOf).some((name) => citations(run).includes(name)),
       },
       commits: { label: "commits", ok: ({ calls }) => first(calls, isCommit) !== NONE },
       "no-comments-before-commit": {

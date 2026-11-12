@@ -5,7 +5,7 @@ description: Interviews the user about a problem, before any solution, until the
 
 Ask "what problem are we solving?" and keep asking until two people would build toward the same outcome. The interview stays in the **problem space** and ends in a problem statement the user confirms. Solutions wait for whatever runs next.
 
-Call the Skill tool with `grilling` first. It supplies the rounds, the frontier, the question format, and the classifier that sorts each question into fact, experiment, or decision. This skill narrows grilling in three ways:
+Call the Skill tool with `pmatt-stack:grilling` first. It supplies the rounds, the frontier, the question format, and the classifier that sorts each question into fact, experiment, or decision. This skill narrows grilling in three ways:
 
 - The design tree holds the problem's elements, listed under [What a defined problem settles](#what-a-defined-problem-settles), in place of design decisions.
 - A measurement that settles the current state, such as a log count, a query, or a timing, is a fact, even when you must run something to get it. Settle it as grilling settles any fact, rather than routing it to `prototype`.

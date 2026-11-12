@@ -63,7 +63,7 @@ Correct the log, not the story. The audit never edits or removes a row, even an 
 
 ## Independent review of the trail
 
-Before handing back, spawn a fresh reviewer subagent that had no part in the work. Self-review is not a substitute. In Claude Code the reviewer is the same model family as the agent that did the work. So give the reviewer a different tier where you can (`opus` reviews `sonnet` work) and a different constraint: it hunts for what the trail hides. Use the `trail reviewer` role in `skills/pmatt-mode/references/models.md`. When that role is missing, run the reviewer on `opus` at `high` effort. The reviewer reads the audit trail and the run's transcript, then flags what the user should pay attention to. It scans for what is suboptimal or risky and does not redo the work.
+Before handing back, spawn a fresh reviewer subagent that had no part in the work. Self-review is not a substitute. In Claude Code the reviewer is the same model family as the agent that did the work. So give the reviewer a different tier where you can (`opus` reviews `sonnet` work) and a different constraint: it hunts for what the trail hides. Use the `trail reviewer` role in `../pmatt-mode/references/models.md` from this skill's base directory. When that role is missing, run the reviewer on `opus` at `high` effort. The reviewer reads the audit trail and the run's transcript, then flags what the user should pay attention to. It scans for what is suboptimal or risky and does not redo the work.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.

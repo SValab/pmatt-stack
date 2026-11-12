@@ -1,6 +1,6 @@
 # Mode skill template
 
-A personal mode follows the section order of the `pmatt-mode` router, minus its playbooks. Fill each section with the user's own non-default rules from step 3. Drop a section when the user has no such rule. Replace `<handle>` with the user's identifier, and `<Handle>` with the same identifier capitalized.
+A personal mode follows the section order of `pmatt-rules` and the `pmatt-mode` router together, without the router's playbooks. Non-negotiables, Principles, Autonomy, and Comments come from `pmatt-rules`. Subagents and Writing the reply come from `pmatt-mode`. Fill each section with the user's own non-default rules from step 3. Drop a section when the user has no such rule. Replace `<handle>` with the user's identifier, and `<Handle>` with the same identifier capitalized.
 
 ## Where each step 3 cluster goes
 
@@ -56,7 +56,7 @@ disable-model-invocation: true
 
 ## Rules for the filled template
 
-- Each trigger line pairs one situation with one action, the way `pmatt-mode`'s Non-negotiables do.
+- Each trigger line pairs one situation with one action, the way the Non-negotiables in `pmatt-rules` do.
 - Name a skill by its name. For a user-invoked skill, write `/pmatt-stack:<name>`.
 - A principle line says when the principle applies to this user. The `principles` skill holds the rule itself.
 - Model lines name only `opus` or `sonnet`, each with an effort.
