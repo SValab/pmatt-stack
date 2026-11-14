@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 # Append a well-formed row to a show-me-your-work decision log (TSV).
-# Usage: log.sh [--at <YYYY-MM-DDTHH:MM:SS[.fff]Z>] <logfile> <phase> <decision> <why> <evidence> <result>
+# Usage: log.sh [--at <YYYY-MM-DDTHH:MM:SS[.fff]Z>] [--by <author>] <logfile> <phase> <decision> <why> <evidence> <result>
 set -euo pipefail
 
-usage='usage: log.sh [--at <YYYY-MM-DDTHH:MM:SS[.fff]Z>] <logfile> <phase> <decision> <why> <evidence> <result>'
+usage='usage: log.sh [--at <YYYY-MM-DDTHH:MM:SS[.fff]Z>] [--by <author>] <logfile> <phase> <decision> <why> <evidence> <result>'
 
 at=""
-if [ "${1:-}" = "--at" ]; then
+by="${SMYW_BY:-}"
+while [ "${1:-}" = "--at" ] || [ "${1:-}" = "--by" ]; do
 	if [ "$#" -lt 2 ]; then
 		printf '%s\n' "$usage" >&2
 		exit 1
+	fi
+	if [ "$1" = "--by" ]; then
+		by="$2"
+		shift 2
+		continue
 	fi
 	at="$2"
 	shift 2
@@ -23,7 +29,7 @@ if [ "${1:-}" = "--at" ]; then
 		printf 'log.sh: --at %s is in the future. Pass the time the decision was made.\n' "$at" >&2
 		exit 1
 	fi
-fi
+done
 
 if [ "$#" -ne 6 ]; then
 	printf '%s\n' "$usage" >&2
@@ -41,8 +47,14 @@ fi
 # Use `>>` here, never `>`. A network mount can fail this test for a log
 # that exists. Then the cost is one stray header line, not the rows.
 if [ ! -s "$logfile" ]; then
-	printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n' >> "$logfile"
+	printf 'ts\tphase\tdecision\twhy\tevidence\tresult\tby\n' >> "$logfile"
 fi
+
+header="$(head -n 1 "$logfile" | tr -d '\r')"
+case "	$header	" in
+	*"	by	"*) has_by=1 ;;
+	*) has_by="" ;;
+esac
 
 ts="${at:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 # Strip tabs/newlines/CR so cells stay on one line, and prefix any cell
@@ -59,9 +71,16 @@ clean() {
 		*) printf '%s' "$v" ;;
 	esac
 }
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-	"$ts" "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(clean "$4")" "$(clean "$5")" \
-	>> "$logfile"
+evidence="$4"
+if [ -n "$by" ] && [ -z "$has_by" ]; then
+	evidence="by $by; $evidence"
+fi
+row="$(printf '%s\t%s\t%s\t%s\t%s\t%s' \
+	"$ts" "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(clean "$evidence")" "$(clean "$5")")"
+if [ -n "$has_by" ]; then
+	row="$row	$(clean "$by")"
+fi
+printf '%s\n' "$row" >> "$logfile"
 
 if [ -z "$at" ] && tail -n 4 "$logfile" | awk -F'\t' '
 	$1 !~ /^[0-9]{4}-/ { exit 1 }

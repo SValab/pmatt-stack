@@ -88,7 +88,7 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `typescript-best-practices` | model | P:typescript-best-practices | Port. |
 | `no-comments` | model | P:no-comments | Keep a comment that records a deliberate shortcut and its ceiling. Treat existing `ponytail:` comments as such. A headless run does not stop for an encoding offer. |
 | `benchmark-checklist` | model | P:benchmark-checklist | Port. |
-| `show-me-your-work` | model | P:show-me-your-work | Port. `log.sh` runs in Git Bash. |
+| `show-me-your-work` | model | P:show-me-your-work | Port. `log.sh` runs in Git Bash and records each row's author in a `by` column. `calls.js` lists each tool call in a transcript with its time. A row logged late passes that time to `log.sh --at`, and the transcript audit walks the list. |
 | `figure-it-out` | model | P:figure-it-out | Port. Route "needs decisions across sessions" to `wayfinder` and "needs one gated run" here. |
 | `correct` | user | P:correct | Port. |
 
