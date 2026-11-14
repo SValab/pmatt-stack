@@ -13,7 +13,7 @@ A single TSV file, one row per decision. Cells stay single-line. Evidence is a p
 
 Copy `references/decision-log-template.tsv` (the header row) to start a clean log. Columns:
 
-- **ts.** ISO8601 timestamp.
+- **ts.** The UTC ISO 8601 time the decision was made.
 - **phase.** The phase or workstream.
 - **decision.** What was chosen or done, one line.
 - **why.** The reason in plain words. If a principle drove it, say it plainly, not as a jargon tag.
@@ -34,7 +34,9 @@ ts	phase	decision	why	evidence	result
 
 Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the `writing-files` standard applies to log text too).
 
-Use the helper `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>`. On Windows, run it from Git Bash: `bash scripts/log.sh ...`. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
+Use the helper `scripts/log.sh [--at <time>] <logfile> <phase> <decision> <why> <evidence> <result>`. On Windows, run it from Git Bash: `bash scripts/log.sh ...`. It stamps `ts` with the current time, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
+
+Log each row when you make the decision. To log rows later, such as all of them at the end of a headless run, pass `--at` with the time of each decision. Read that time from the run's transcript. For example, run `bash scripts/log.sh --at 2026-05-24T09:02:13.456Z decisions.tsv frame ...`. `--at` sets `ts` in place of the current time. It takes a UTC time ending in `Z`, drops any fraction of a second, and refuses a time in the future. When four rows without `--at` land within 10 seconds, the helper warns that their `ts` is logging time, the time each row was written rather than the time of the decision. If you see that warning, log the remaining rows with `--at`.
 
 Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. For loop runs, one row per iteration. Skip the trivial and self-evident.
 
@@ -57,7 +59,8 @@ At the end of the run, before handing back, check the log told the truth. Read t
 
 - Check that every row maps to a real decision or action.
 - Check that each row's evidence resolves and shows what the row claims.
-- A fork, pivot, or abandoned approach that shaped the work but isn't logged is a gap. Add it.
+- A fork, pivot, or abandoned approach that shaped the work but isn't logged is a gap. Add it, with `--at` set to when it happened.
+- A `ts` that is logging time rather than decision time does not make its row wrong. Add no row to supersede it.
 
 Correct the log, not the story. The audit never edits or removes a row, even an invented one. When a row records neither a real decision nor a real action, or its claim or evidence is wrong, add a row that supersedes it with what actually happened and a pointer that resolves. This audit does not check rows outside this run's stretches. If this run's own work shows one of them is wrong, supersede it like any wrong call.
 

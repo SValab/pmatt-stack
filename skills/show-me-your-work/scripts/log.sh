@@ -1,10 +1,32 @@
 #!/usr/bin/env bash
 # Append a well-formed row to a show-me-your-work decision log (TSV).
-# Usage: log.sh <logfile> <phase> <decision> <why> <evidence> <result>
+# Usage: log.sh [--at <YYYY-MM-DDTHH:MM:SS[.fff]Z>] <logfile> <phase> <decision> <why> <evidence> <result>
 set -euo pipefail
 
+usage='usage: log.sh [--at <YYYY-MM-DDTHH:MM:SS[.fff]Z>] <logfile> <phase> <decision> <why> <evidence> <result>'
+
+at=""
+if [ "${1:-}" = "--at" ]; then
+	if [ "$#" -lt 2 ]; then
+		printf '%s\n' "$usage" >&2
+		exit 1
+	fi
+	at="$2"
+	shift 2
+	utc='^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?Z$'
+	if ! [[ "$at" =~ $utc ]]; then
+		printf 'log.sh: --at %s is not a UTC ISO 8601 time such as 2026-05-24T09:02:00Z.\n' "$at" >&2
+		exit 1
+	fi
+	at="${at:0:19}Z"
+	if [[ "$at" > "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+		printf 'log.sh: --at %s is in the future. Pass the time the decision was made.\n' "$at" >&2
+		exit 1
+	fi
+fi
+
 if [ "$#" -ne 6 ]; then
-	printf 'usage: log.sh <logfile> <phase> <decision> <why> <evidence> <result>\n' >&2
+	printf '%s\n' "$usage" >&2
 	exit 1
 fi
 
@@ -22,7 +44,7 @@ if [ ! -s "$logfile" ]; then
 	printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n' >> "$logfile"
 fi
 
-ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+ts="${at:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 # Strip tabs/newlines/CR so cells stay on one line, and prefix any cell
 # whose first char a spreadsheet would parse as a formula (=, +, -, @)
 # with a single quote. The skill expects this log to be read in
@@ -41,9 +63,9 @@ printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
 	"$ts" "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(clean "$4")" "$(clean "$5")" \
 	>> "$logfile"
 
-if tail -n 4 "$logfile" | awk -F'\t' '
+if [ -z "$at" ] && tail -n 4 "$logfile" | awk -F'\t' '
 	$1 !~ /^[0-9]{4}-/ { exit 1 }
 	{ split(substr($1, 12, 8), t, ":"); s[NR] = t[1] * 3600 + t[2] * 60 + t[3]; d[NR] = substr($1, 1, 10) }
 	END { exit !(NR == 4 && d[1] == d[4] && s[4] - s[1] <= 10) }'; then
-	printf 'log.sh: 4 rows within 10 seconds. Log each row when you make the call: ts is the decision time.\n' >&2
+	printf 'log.sh: 4 rows within 10 seconds. ts is the decision time: log each row when you make the call, or pass --at with the time you made it.\n' >&2
 fi
