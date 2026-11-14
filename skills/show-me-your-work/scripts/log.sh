@@ -40,3 +40,10 @@ clean() {
 printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
 	"$ts" "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(clean "$4")" "$(clean "$5")" \
 	>> "$logfile"
+
+if tail -n 4 "$logfile" | awk -F'\t' '
+	$1 !~ /^[0-9]{4}-/ { exit 1 }
+	{ split(substr($1, 12, 8), t, ":"); s[NR] = t[1] * 3600 + t[2] * 60 + t[3]; d[NR] = substr($1, 1, 10) }
+	END { exit !(NR == 4 && d[1] == d[4] && s[4] - s[1] <= 10) }'; then
+	printf 'log.sh: 4 rows within 10 seconds. Log each row when you make the call: ts is the decision time.\n' >&2
+fi
