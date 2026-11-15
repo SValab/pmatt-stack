@@ -112,3 +112,52 @@ test("log.sh strips tabs from the author", () => {
   assert.equal(row.length, 7);
   assert.equal(row[6], "w 3");
 });
+
+function transcript() {
+  const path = join(scratch(), "t.jsonl");
+  writeFileSync(path, [
+    assistant("2026-11-14T20:20:10.235Z", toolUse("Skill", { skill: "x" })),
+    assistant("2026-11-14T20:20:14.482Z", toolUse("Bash", { command: "ls" }), toolUse("Read", { file_path: "a" })),
+  ].join("\n"));
+  return path;
+}
+
+test("log.sh --call takes ts from that call of the transcript", () => {
+  const file = join(scratch(), "decisions.tsv");
+  const result = log(file, ["--call", "3", "--transcript", transcript(), ...CELLS]);
+  assert.equal(result.status, 0, result.stderr);
+  const [, row] = rows(file);
+  assert.equal(row[0], "2026-11-14T20:20:14Z");
+});
+
+test("log.sh warns on four rows within 10 seconds, but not when their times come from --call", () => {
+  const timed = join(scratch(), "decisions.tsv");
+  const path = transcript();
+  const fromCalls = ["1", "2", "3", "3"].map((n) => log(timed, ["--call", n, "--transcript", path, ...CELLS]));
+  assert.ok(fromCalls.every((r) => r.status === 0 && r.stderr === ""), fromCalls.map((r) => r.stderr).join(""));
+  const untimed = join(scratch(), "decisions.tsv");
+  const soon = `${new Date(Date.now() + 5000).toISOString().slice(0, 19)}Z`;
+  writeFileSync(untimed, `ts\tphase\tdecision\twhy\tevidence\tresult\tby\n${`${soon}\ta\tb\tc\td\te\t\n`.repeat(3)}`);
+  assert.match(log(untimed, CELLS).stderr, /4 rows within 10 seconds/);
+});
+
+const rejects = (name, args, ...named) =>
+  test(`log.sh refuses ${name} and names the argument`, () => {
+    const file = join(scratch(), "decisions.tsv");
+    const result = spawnSync("bash", [logSh, ...args(file)], { encoding: "utf8", env: { ...process.env, SMYW_BY: "" } });
+    assert.equal(result.status, 1);
+    for (const part of named) assert.ok(result.stderr.includes(part), `stderr names ${part}: ${result.stderr}`);
+    assert.throws(() => readFileSync(file), "wrote no log");
+  });
+
+rejects("a missing cell", (f) => [f, ...CELLS.slice(1)], "got 5 arguments", "takes 6");
+rejects("an unknown option", (f) => ["--when", "now", f, ...CELLS], "--when is not an option");
+rejects("an option with no value", () => ["--by"], "--by needs a value");
+rejects("an empty --at", (f) => ["--at", "", f, ...CELLS], "--at needs a value");
+rejects("a bad --at", (f) => ["--at", "09:02", f, ...CELLS], "--at 09:02", "not a UTC ISO 8601 time");
+rejects("--call with no --transcript", (f) => ["--call", "2", f, ...CELLS], "--call 2 needs --transcript");
+rejects("--transcript with no --call", (f) => ["--transcript", transcript(), f, ...CELLS], "needs --call");
+rejects("--call with --at", (f) => ["--at", "2026-01-01T00:00:00Z", "--call", "1", "--transcript", transcript(), f, ...CELLS], "--at and --call");
+rejects("a --call that is not a number", (f) => ["--call", "#2", "--transcript", transcript(), f, ...CELLS], "--call #2 is not a call number");
+rejects("a --call past the last call", (f) => ["--call", "4", "--transcript", transcript(), f, ...CELLS], "--call 4 is past the last call", "has 3 calls");
+rejects("a --transcript it cannot read", (f) => ["--call", "1", "--transcript", join(scratch(), "missing.jsonl"), f, ...CELLS], "--transcript", "missing.jsonl is not a file it can read");
