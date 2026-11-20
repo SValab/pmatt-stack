@@ -4,7 +4,7 @@
   "author": {
     "name": "Shahil"
   },
-  "version": "0.4.1",
+  "version": "0.4.2",
   "license": "MIT",
   "keywords": ["skills", "workflow", "tdd", "code-review", "grilling", "verification", "principles"]
 }

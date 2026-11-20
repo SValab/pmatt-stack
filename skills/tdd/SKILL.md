@@ -23,12 +23,14 @@ Behavior is what the code's users can observe through the interface they use: re
 
 Judge each test against two imagined edits:
 
-- **Break the behavior.** Make the code return a wrong value, skip an effect, or do the effect twice. If the test still passes, it proves nothing. The usual causes are an assertion looser than the contract, an expected value computed by the code under test, a test that restates a constant or prompt string without running the code that reads it, and an assertion on data that the test built itself.
+- **Break the behavior.** Make the code return a wrong value, skip an effect, or do the effect twice. If the test still passes, it proves nothing. The usual causes are an assertion looser than the contract, an expected value computed by the code under test, a test that restates a constant or prompt string without running the code that reads it, an assertion on data that the test built itself, and a starting state that already equals the expected end state, so the test passes even when the code does nothing.
 - **Change the internals.** Keep every observable result the same and restructure the code underneath. If the test now fails, it is pinned to the implementation. It will need a rewrite on every refactor and still catches no bug.
 
 Keep a test that fails under "Break the behavior" and passes under "Change the internals". Rewrite or delete the rest.
 
 The contract decides whether an assertion tests behavior, not the shape of the assertion. When "an empty cart never charges" is the promise, an assertion that the payment client got no call is behavior. Pair that assertion with a case where the charge happens, so that the test shows it can see a call. The payload that a mocked external service receives is behavior, because that service observes it. A call to an internal helper is implementation, because no user can see it. An assertion on an exact error message pins wording that no caller reads. The error type that callers branch on is the contract. An invariant, such as a key that must exist in two tables, is behavior too.
+
+**Exact assertions.** Assert the value the contract promises, not a weaker property of it. Compare the whole value with an exact or deep equality in place of a truthy, defined, non-empty, or length check. Check the order when the test name promises an order. Make each expected-failure assertion name the failure: a `rejects` or `throws` assertion matches the error type that callers branch on, or the reason text when a person reads that reason in a comment, a log, or a status. A bare `rejects` passes on a fixture crash too, so it proves nothing.
 
 **A database write** counts as behavior when the observer sits outside the code under test. When another service, a report, or a downstream job reads the row, the row is the effect that observer sees, and the test may assert it. When the only reader of the row is the module under test, read it back through the module's interface instead.
 
@@ -46,12 +48,15 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (for example, it queries the module's own tables instead of using the module's interface). The tell: the test breaks when you refactor but behavior hasn't changed.
 - **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
+- **Duplicate**: a second test that drives the same path to the same outcome as an existing one. It doubles the upkeep and catches nothing new. Give each behavior one test. Put cases that differ only in their input in one table-driven test.
+- **Testing the double**: a test of a fake, stub, or fixture rather than of the code under test. Examples are a test of a helper that only the fake has, and a test of the fake's seeding. A fake earns tests only for the contract it shares with the real adapter. Put those tests in one contract suite that runs against both the fake and the real adapter.
 - **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
 
 ## Rules of the loop
 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **Red for the intended reason.** Run the new test before the change and read the failure. The test must fail because the behavior is missing or broken. If it passes, or fails for an unrelated reason such as a typo, a missing import, or a broken fixture, fix the test before you touch the implementation.
+- **Red again after green.** Once the test passes, run "Break the behavior" for real: make one edit to the code that breaks the asserted behavior, run the test, see it fail, and revert the edit. A test that stays green under that edit is loose, so tighten its assertion before you move on.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Fix the code, not the test.** Change a test to match the implementation only when the expected behavior has changed, and say why. Keep existing assertions as strict as they were.
 - **Focused first.** For a bug, first land the one regression test that would have caught the bug. Add sibling coverage after that test lands. If the bug is flaky, make the test deterministic and name the signal it locks down.

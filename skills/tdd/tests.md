@@ -77,3 +77,23 @@ test("calculateTotal sums line items", () => {
   expect(calculateTotal([{ price: 10 }, { price: 5 }])).toBe(15);
 });
 ```
+
+**Loose assertions**: The assertion accepts more than the contract allows, so a broken result still passes.
+
+```typescript
+// BAD: Any error passes, even one from a typo in the fixture. Any non-empty list passes.
+test("an order with no lines is refused", async () => {
+  await expect(placeOrder({ lines: [] })).rejects.toThrow();
+});
+test("search returns the newest orders first", async () => {
+  expect((await search("acme")).length).toBeGreaterThan(0);
+});
+
+// GOOD: Expects the error type that callers branch on, and the exact list in the promised order
+test("an order with no lines is refused", async () => {
+  await expect(placeOrder({ lines: [] })).rejects.toThrow(EmptyOrderError);
+});
+test("search returns the newest orders first", async () => {
+  expect((await search("acme")).map((o) => o.id)).toEqual(["o-3", "o-2", "o-1"]);
+});
+```
