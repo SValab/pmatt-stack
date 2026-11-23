@@ -25,7 +25,7 @@ Write the **throughput checkpoint** as four items in the session's task list:
 
 When an item does not apply, for example because the work touches one file or has no fan-out, write it as `n/a: <reason>`.
 
-Before you write logic, read the `model-in-data` and `laziness-protocol` principles. For each of the two that changed a choice, name the principle and the choice in the commit message.
+Before you write logic, read the `model-in-data`, `laziness-protocol`, and `garden-within-the-diff` principles. For each of the three that changed a choice, name the principle and the choice in the commit message. The review in a later step sorts its findings by the limits in `garden-within-the-diff`, so make only cleanups that fit them.
 
 Call the Skill tool with `pmatt-stack:tdd` where possible, at pre-agreed seams.
 
@@ -35,7 +35,13 @@ When the work is a refactor, call the Skill tool with `pmatt-stack:principles` a
 
 Before you commit, call the Skill tool with `pmatt-stack:no-comments` and follow the rest of the Before commit row in `pmatt-rules`. Then commit your work to the work branch.
 
-Then call the Skill tool with `pmatt-stack:code-review` and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Fix each finding, rerun the test files the fixes touch, and commit the fixes.
+Then call the Skill tool with `pmatt-stack:code-review` and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Each finding comes back as blocking, garden, or follow-up, the three kinds in `garden-within-the-diff`:
+
+- Fix each blocking finding, rerun the test files the fixes touch, and commit the fixes.
+- Make each garden finding you take in its own `Tidy: <what>` commit, after the fix commits. After each tidy commit, rerun the test files the tidy touches.
+- File each follow-up finding on the issue tracker as its own ticket, and leave its code out of this change.
+
+Add every fix and every tidy as a new commit. Never change the commit that holds the failing-first test.
 
 Then follow the `formal-*` row in `pmatt-rules` for each `formal-*` skill in `.claude/skills/` whose coverage record names a file that `git diff --name-only <pre-ticket commit>` lists. Report each check as in sync, updated, bug fixed, or blocked.
 

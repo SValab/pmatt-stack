@@ -60,7 +60,7 @@ When the shape of that interface is itself in question (how deep the module is, 
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Fix the code, not the test.** Change a test to match the implementation only when the expected behavior has changed, and say why. Keep existing assertions as strict as they were.
 - **Focused first.** For a bug, first land the one regression test that would have caught the bug. Add sibling coverage after that test lands. If the bug is flaky, make the test deterministic and name the signal it locks down.
-- **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
+- **Tidy only after green, and only within the `garden-within-the-diff` limits.** Once a slice is green, you may tidy the code it touched. Before you tidy, call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md`. Put each cleanup in its own `Tidy: <what>` commit. Leave the commit that holds the failing-first test unchanged. File a larger refactor as a follow-up.
 
 ## Report the evidence
 

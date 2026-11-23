@@ -44,7 +44,14 @@ Search the repo for every file that documents how code should be written. When `
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
 - **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell. A name or shape that the spec states exactly, such as a required test name or script, also overrides the baseline.
-- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+- **Never blocking.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+
+Every Standards finding gets one of the three kinds in the `garden-within-the-diff` principle: blocking, garden, or follow-up. Call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md` now, because the implementer reads the same limits. Sort each finding this way:
+
+- A breach of a documented standard is blocking.
+- A baseline smell outside the diff's area is a follow-up.
+- A baseline smell inside the diff's area whose fix is one of the allowed kinds is garden.
+- Any other smell is a follow-up.
 
 Each smell reads *what it is* → *how to fix*; match it against the diff:
 
@@ -68,14 +75,15 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 **Standards sub-agent prompt** should include:
 
 - The full diff command and commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
+- The list of standards-source files you found in step 3, **plus the smell baseline and the sorting rules from step 3** pasted in full (the sub-agent has no other access to them).
+- The absolute path of `garden-within-the-diff.md`, for the sub-agent to read in full.
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Sort each finding by the sorting rules and the limits in `garden-within-the-diff.md`, then start the finding with its kind in brackets: `[blocking]`, `[garden]`, or `[follow-up]`. A baseline smell is never blocking, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
 - The diff command and commit list.
 - The path or fetched contents of the spec.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Start each finding with `[blocking]`, or with `[follow-up]` when the spec puts the work outside this change. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
@@ -83,7 +91,7 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
-End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+Keep each finding's kind label. End with a one-line summary: the count of each kind per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ## Why two axes
 
