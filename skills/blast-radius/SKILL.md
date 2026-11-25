@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: "Finds what a change could break outside its diff, and proves the one fact its safety rests on by running real code. Use when the user asks for the blast radius of a change or what it could break, or before you merge a small diff you don't trust."
+description: "Finds what a change could break outside its diff, and proves the one fact its safety rests on by running real code. Use when the user asks for the blast radius of a change or what it could break, before you merge a small diff you don't trust, or before you merge a fix to a live system that changes a success path, a limit, or the shape of a stored record."
 ---
 
 # Blast radius
