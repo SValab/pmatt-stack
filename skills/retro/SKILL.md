@@ -18,7 +18,7 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
    ls -t ~/.claude/projects/<slug>/*.jsonl | head -5
    ```
 
-   Each session is `<session-id>.jsonl`, and its subagents' transcripts sit in `<session-id>/subagents/*.jsonl`. Take the file whose first `"type":"user"` line holds the session's opening prompt. If no file matches, write a short digest of the session and pass the digest to the reviewers in place of the transcript path.
+   Each session is `<session-id>.jsonl`, and its subagents' transcripts sit in `<session-id>/subagents/*.jsonl`. Take the file whose first `"type":"user"` line holds the session's opening prompt. A resumed or compacted session can leave several files with the same opening prompt, and the newest holds the latest work. Take the newest one, by modified time, that holds the retro invocation. If no file matches, write a short digest of the session and pass the digest to the reviewers in place of the transcript path.
 
 3. **Spawn three reviewers in parallel** with three Agent calls in one message. Give each call `subagent_type: "general-purpose"`, so the reviewer keeps MCP access to the tickets and traces the transcript cites. Each template already says "do not modify files". Pass each template verbatim, with the transcript path or the digest substituted where marked. All four agents in this skill run on one model family, so the spread of findings comes from the lenses, not the models.
 
