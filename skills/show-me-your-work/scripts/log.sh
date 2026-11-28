@@ -49,7 +49,7 @@ if [ -n "$call" ] || [ -n "$transcript" ]; then
 		fail "--transcript $transcript is not a file it can read."
 	fi
 	digest="$(node "$(dirname "$0")/calls.js" "$transcript")" || exit 1
-	at="$(printf '%s\n' "$digest" | awk -F'\t' -v n="#$call" '$2 == n { print $1; exit }')"
+	at="$(awk -F'\t' -v n="#$call" '$2 == n { print $1; exit }' <<< "$digest")"
 	if [ -z "$at" ]; then
 		fail "--call $call is past the last call in $transcript, which has $(printf '%s' "$digest" | grep -c '' || true) calls."
 	fi

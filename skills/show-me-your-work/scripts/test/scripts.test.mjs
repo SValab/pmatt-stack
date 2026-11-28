@@ -130,6 +130,19 @@ test("log.sh --call takes ts from that call of the transcript", () => {
   assert.equal(row[0], "2026-11-14T20:20:14Z");
 });
 
+test("log.sh --call takes ts from an early call of a transcript with more calls than a pipe holds", () => {
+  const path = join(scratch(), "t.jsonl");
+  writeFileSync(path, [
+    assistant("2026-11-14T20:20:10.235Z", toolUse("Skill", { skill: "x" })),
+    ...Array.from({ length: 2000 }, () => assistant("2026-11-14T20:21:00.000Z", toolUse("Bash", { command: "x".repeat(100) }))),
+  ].join("\n"));
+  const file = join(scratch(), "decisions.tsv");
+  const result = log(file, ["--call", "1", "--transcript", path, ...CELLS]);
+  assert.equal(result.status, 0, result.stderr);
+  const [, row] = rows(file);
+  assert.equal(row[0], "2026-11-14T20:20:10Z");
+});
+
 test("log.sh warns on four rows within 10 seconds, but not when their times come from --call", () => {
   const timed = join(scratch(), "decisions.tsv");
   const path = transcript();
