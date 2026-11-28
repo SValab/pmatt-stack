@@ -32,6 +32,10 @@ GitLab numbers issues and MRs separately, so `#42` is unambiguous once you know 
 
 Create a GitLab issue.
 
+## When a skill says "file on the backlog"
+
+The backlog holds work that belongs to no spec. A backlog issue links to no spec, carries no spec's label, and has the `needs-triage` label. Before you file, search the open issues with `glab issue list --search "<key words>" -O json`. If an open issue already covers the finding, comment on that issue with `glab issue note` and file nothing. In the issue description, name the review and the ticket the finding came from.
+
 ## When a skill says "fetch the relevant ticket"
 
 Run `glab issue view <number> --comments`.

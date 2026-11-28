@@ -36,6 +36,10 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Create a GitHub issue.
 
+## When a skill says "file on the backlog"
+
+The backlog holds work that belongs to no spec: an issue labelled `needs-triage`, with no parent issue and no spec's label. Before you file, search the open issues with `gh issue list --state open --search "<key words>"`. If an open issue already covers the finding, comment on that issue instead of filing. In the issue or comment body, name the review and the ticket that the finding came from.
+
 ## When a skill says "fetch the relevant ticket"
 
 Read it as in **Read an issue** above.

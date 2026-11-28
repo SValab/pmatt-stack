@@ -15,6 +15,14 @@ Specs and tickets for this repo live as markdown files in `.scratch/`.
 
 Create a new file under `.scratch/<feature-slug>/`, creating the folder if needed.
 
+## When a skill says "file on the backlog"
+
+The backlog in `.scratch/backlog/` holds work that belongs to no spec. Each item is one file, `.scratch/backlog/<NN>-<slug>.md`, and `<NN>` counts up across the whole folder.
+
+1. Read the titles of the items in `.scratch/backlog/`.
+2. If an item already covers the finding, comment on that item and stop.
+3. Otherwise, create the next numbered file. Give it `Status: needs-triage` and a `Source:` line that names the review and the ticket the finding came from.
+
 ## When a skill says "fetch the relevant ticket"
 
 Read the file at the referenced path. The user normally passes the path or the ticket number.

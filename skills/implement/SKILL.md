@@ -35,11 +35,11 @@ When the work is a refactor, call the Skill tool with `pmatt-stack:principles` a
 
 Before you commit, call the Skill tool with `pmatt-stack:no-comments` and follow the rest of the Before commit row in `pmatt-rules`. Then commit your work to the work branch.
 
-Then call the Skill tool with `pmatt-stack:code-review` and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Each finding comes back as blocking, garden, or follow-up, the three kinds in `garden-within-the-diff`:
+Then call the Skill tool with `pmatt-stack:code-review` and pass the pre-ticket commit as the fixed point. `code-review` diffs only committed work, so it runs after the commit. Each finding comes back as blocking, garden, spec bug, spec gap, or follow-up, the five kinds in `garden-within-the-diff`:
 
 - Fix each blocking finding, rerun the test files the fixes touch, and commit the fixes.
-- Make each garden finding you take in its own `Tidy: <what>` commit, after the fix commits. After each tidy commit, rerun the test files the tidy touches.
-- File each follow-up finding on the issue tracker as its own ticket, and leave its code out of this change.
+- Make each garden finding you take in its own `Tidy: <what>` commit, after the fix commits. After each tidy commit, rerun the test files the tidy touches. Make the tidy commits in one round. Drop each garden finding you do not take, and file no ticket for it.
+- File each spec-bug, spec-gap, and follow-up finding as the issue tracker doc says, with the label and in the place that `garden-within-the-diff` gives for its kind. Leave its code out of this change.
 
 Add every fix and every tidy as a new commit. Never change the commit that holds the failing-first test.
 

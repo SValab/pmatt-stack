@@ -1,26 +1,33 @@
 # Garden Within the Diff
 
-Tidy code while you change it, but only inside the change. Each cleanup stays small, labelled, and easy to revert, so no change goes in that nobody agreed to.
+Tidy code while you change it, but only inside the change. Each cleanup stays small, labelled, and easy to revert, so no change goes in that nobody agreed to. A spec does not grow by itself: what lies outside it gets filed, not built.
 
-**Why:** A reviewer who suggests a cleanup that the implementer is not allowed to make wastes a fix pass, and the finding stays open. One set of limits, read by both, decides which cleanups go in now and which wait for a ticket.
+**Why:** A reviewer who suggests a cleanup that the implementer is not allowed to make wastes a fix pass, and the finding stays open. A review that turns every finding into a ticket to build makes a spec grow without end, because each new ticket's review files more tickets. One set of limits and one set of kinds, read by reviewer and implementer alike, decide what goes in now, what gets built for the spec, and what waits.
 
 ## Keep each cleanup inside four limits
 
 1. **Area.** A cleanup touches only the lines or functions that the change's diff already touches, or the test files that the change adds. A smell outside that area becomes a follow-up, never an edit.
 2. **Commit.** Each cleanup goes in its own commit, titled `Tidy: <what>`, after the commits that make the change. Leave the commit that holds the failing-first test as it is.
 3. **No behaviour change.** Every test that passed before a tidy commit passes after it. A cleanup that would change behaviour is scope, not gardening.
-4. **Allowed kinds only.** These four kinds are gardening:
+4. **Allowed kinds only.** These five kinds are gardening:
    - Rename for clarity.
    - Extract code that the diff duplicates.
    - Delete dead code that the change itself made dead.
    - Reuse a helper that already exists.
+   - Change an interface, such as a function's parameters, when every caller of it lies in lines that the diff already changes. A change that reaches any caller outside the diff is not gardening.
 
-   Moving files, changing interfaces, and reshaping modules wait for a ticket.
+   Moving files and reshaping modules wait for a ticket.
 
-## Sort each review finding into one of three kinds
+## Sort each review finding into one of five kinds
 
-- **Blocking.** The change breaks a documented standard or the spec. Fix it before the change merges.
-- **Garden.** A cleanup that fits limits 1 to 4. The implementer may make it in a `Tidy:` commit or leave it.
-- **Follow-up.** A real problem outside the limits. File it on the tracker as its own ticket, and keep it out of this change.
+In this section, the spec is the spec or parent ticket that the change's ticket belongs to. When the change's ticket belongs to no spec, a finding that would be a spec bug or a spec gap is a follow-up.
 
-When you are unsure which kind a finding is, treat it as a follow-up.
+| Kind | What it is | What happens to it |
+|---|---|---|
+| **Blocking** | The change breaks a documented standard or the spec. | Fixed before the change merges. |
+| **Garden** | A cleanup that fits limits 1 to 4. | The change's fix round may make it once, in a `Tidy:` commit. A garden finding that the fix round leaves stays in the review report and is never filed. |
+| **Spec bug** | A defect in code that an earlier ticket of the same spec changed. A smell is never a spec bug. | Filed as a new ticket of the spec, labelled `ready-for-agent`, with a `Spec bug from: <ticket>` line naming the ticket that caused it. When the ticket under review has its own `Spec bug from:` line, the new ticket is labelled `ready-for-human`, so the chain stops after one step. |
+| **Spec gap** | The spec is silent or wrong about something the change needs. | Filed as a new ticket of the spec, labelled `needs-info`, holding the question. The ticket is built only after a person answers the question or changes the spec. |
+| **Follow-up** | Any other real problem or suggestion. This covers a bug, an enhancement, or a cleanup that lies outside the spec, and a cleanup in the spec's code that fails limits 1 to 4. | Filed on the backlog, outside the spec, labelled `needs-triage`. Before you file, read the backlog. When an item there already covers the finding, comment on that item instead. The spec's work never builds a backlog item. |
+
+The labels are the triage roles that the triage labels doc maps to the tracker's strings. The issue tracker doc says how to file a ticket of the spec and where the backlog is. When the issue tracker doc names no backlog, a backlog item is a ticket outside every spec. In a local markdown tracker, a backlog item is a file in `.scratch/backlog/`. When you are unsure which kind a finding is, treat it as a follow-up.

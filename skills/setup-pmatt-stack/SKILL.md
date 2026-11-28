@@ -113,7 +113,7 @@ Write the `### Workspace` part only for a hub.
 - [domain.md](./domain.md): domain doc rules and layout
 - [workspace.md](./workspace.md): the code repos of a hub, and where their worktrees, branches, PRs, and feature maps go
 
-For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from the user's description. Give it the same three sections the templates have: conventions, what "publish to the issue tracker" means, and what "fetch the relevant ticket" means.
+For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from the user's description. Give it the same four sections the templates have: conventions, what "publish to the issue tracker" means, what "file on the backlog" means, and what "fetch the relevant ticket" means.
 
 **Create the labels** on GitHub or GitLab when the tracker lacks them: each configured triage label, plus `wayfinder:map`, `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling`, and `wayfinder:task`. Use `gh label create <name>` or `glab label create --name <name>`. A local tracker needs no labels.
 
