@@ -13,7 +13,7 @@ This loop needs a person. In a headless run, return the first round to the calle
 
 Classify each question as the classify row in **pmatt-rules** says. Grilling adds:
 
-- **Fact**: spawn a subagent with the Agent tool's default type and a fresh context window to find it.
+- **Fact**: spawn a subagent with the Agent tool's default type and a fresh context window to find it. In its brief, name the tools and skills that the environment gives you for that kind of fact, such as a code graph or a schema snapshot.
 - **Experiment**: running something would settle it, including how a state model feels. Call the Skill tool with `pmatt-stack:prototype` and let the result decide.
 - **Decision**: sort it into one of two groups:
   - **Decide**: the call is reversible, and you would bet on your recommended answer. Take the recommendation and list it under "Decisions I made".

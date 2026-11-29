@@ -43,7 +43,7 @@ Each entry names when the principle applies, then its rule. The name is a leadin
 ## Delegation
 
 - **[guard-the-context-window](guard-the-context-window.md).** Context fills up: large outputs, long files, repeated reads, fan-out planning. Route bulk work to subagents, and keep only summaries in the main thread.
-- **[never-block-on-the-human](never-block-on-the-human.md).** Tempted to ask the human a question on reversible work. Classify it first as a fact, an experiment, or a decision. Proceed, present the result, and let the human course-correct.
+- **[never-block-on-the-human](never-block-on-the-human.md).** Tempted to ask a person a question on reversible work, or to write an open point into a spec, plan, ticket, or comment. Classify either one first as a fact, an experiment, or a decision. Find every fact yourself, with every tool you have. Proceed, present the result, and let the human course-correct.
 
 ## Meta
 
