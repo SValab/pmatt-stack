@@ -58,9 +58,17 @@ The whole map at low resolution, loaded once per session. Open tickets are **not
 
 ### Tickets
 
-Each ticket is a **child issue** of the map; the tracker's issue id is its identity. Its body is the question, sized to one 100K token agent session:
+Each ticket is a **child issue** of the map; the tracker's issue id is its identity. Its body holds three sections in this order: Summary, For the developer, and Question. Size the question to one 100K token agent session:
 
 ```markdown
+## Summary
+
+<two to four plain sentences for the person who decides whether this decision matters, as the ticket-body row of pmatt-rules says>
+
+## For the developer
+
+<a few sentences for the developer who plans the work: the area of the code, the options in view, and the risk>
+
 ## Question
 
 <the decision or investigation this ticket resolves>

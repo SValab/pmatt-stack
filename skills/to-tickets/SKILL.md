@@ -87,6 +87,14 @@ Do NOT close or modify any parent issue.
 
 # <NN>: <Ticket title>
 
+## Summary
+
+Write two to four plain sentences for the person who decides whether this ticket matters. Follow the ticket-body row of **pmatt-rules**.
+
+## For the developer
+
+Write a few sentences for the developer who plans the work: the area of the code, the approach, and the risk.
+
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
@@ -103,6 +111,14 @@ Do NOT close or modify any parent issue.
 </local-ticket-template>
 
 <issue-template>
+
+## Summary
+
+Write two to four plain sentences for the person who decides whether this ticket matters. Follow the ticket-body row of **pmatt-rules**.
+
+## For the developer
+
+Write a few sentences for the developer who plans the work: the area of the code, the approach, and the risk.
 
 ## Parent
 
