@@ -1,6 +1,6 @@
 ---
 name: diagnosing-bugs
-description: Diagnosis loop for hard bugs and performance regressions. Use when the user says "diagnose"/"debug this", reports something broken/throwing/failing/slow, or when a run, guard, or proof fails the same way twice and the cause is unconfirmed.
+description: Diagnosis loop for hard bugs and performance regressions. Use when the user says "diagnose"/"debug this", reports something broken/throwing/failing/slow, when you are about to call a failure flaky or intermittent, or when a run, guard, or proof fails the same way twice and the cause is unconfirmed.
 ---
 
 # Diagnosing Bugs
