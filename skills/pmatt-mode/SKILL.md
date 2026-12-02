@@ -63,6 +63,7 @@ Routes that win over a narrower playbook:
 - **Large or cross-cutting single run** (a migration across many call sites, an ambitious multi-part change, work the user steps away from to trust later) → **figure-it-out**, even when Feature fits. Also use it when no playbook fits.
 - **Planned work that spans sessions** → [Planned multi-session work](#planned-multi-session-work).
 - **An empirical "which approach" fork** → Prototype.
+- **An open-ended "how should we solve X" request with no direction picked** ("thoughts and ideas", "how could we fix this") → **idea-refine** first, then Investigation to ground the chosen direction in the code.
 
 | Playbook | File | When |
 |---|---|---|
