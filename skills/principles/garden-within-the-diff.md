@@ -34,9 +34,11 @@ The labels are the triage roles that the triage labels doc maps to the tracker's
 
 ## File a follow-up only when it passes the filing bar
 
-A follow-up passes the bar when both of these hold:
+A product defect always passes the bar. A product defect is wrong behaviour in anything the product does, even where no user sees it: a page, an API, a background job, a scheduled task, an import, or an integration. A cron job that skips records nobody looks at is a product defect. So are a hole in security or access control, a step that a legal or business rule requires but the product lets someone skip, and a wrong amount of money or stock. To pass, the defect must be one that the product's real inputs, callers, or schedule can trigger. A defect that needs conditions the scope record rules out is not a finding.
 
-1. **It does harm.** Left as it is, it can harm a user, lose or corrupt data, or mislead the next person who changes the code. Code misleads when a new reader cannot tell, in 30 seconds, where a value comes from or what can change it (the `minimize-reader-load` test).
+Any other follow-up, such as a cleanup or a suggestion, passes the bar when both of these hold:
+
+1. **It does harm.** Left as it is, it can harm a user or the business, lose or corrupt data, or mislead the next person who changes the code. Code misleads when a new reader cannot tell, in 30 seconds, where a value comes from or what can change it (the `minimize-reader-load` test).
 2. **It is in scope.** It concerns usage that someone has observed, or usage that the project's scope record, `docs/agents/scope.md`, puts in scope. A speculative case fails the bar (`laziness-protocol`). A case that the scope record rules out is not a finding, so leave it out of the report too.
 
 Duplication follows the rule of three. Two copies of the same shape are a note in the report. The third copy is a finding. It is garden when the diff holds all three copies. Otherwise it is a follow-up that passes the bar, because the next change will fix one copy and miss the others.
