@@ -1,6 +1,6 @@
 ---
 name: setup-pmatt-stack
-description: Configure this repo for pmatt-stack once, with its issue tracker, triage labels, domain doc layout, and an optional verification skill.
+description: Configure this repo for pmatt-stack once, with its issue tracker, triage labels, domain doc layout, scope record, and an optional verification skill.
 disable-model-invocation: true
 ---
 
@@ -11,6 +11,7 @@ Scaffold the per-repo configuration that the planning, triage, and building skil
 - **Issue tracker**: where specs and tickets live. Local markdown under `.scratch/`, GitHub, or GitLab.
 - **Labels**: the strings for the seven triage roles (two category roles and five state roles), and the `wayfinder:*` labels.
 - **Domain docs**: where `GLOSSARY.md` and ADRs live, and the rules for reading them.
+- **Scope record**: who uses the project, how many processes run it, where it runs, and what is out of scope. Reviewers raise no finding about a case it rules out.
 
 This is a prompt-driven skill, not a script. Explore, present what you found, confirm with the user, then write.
 
@@ -64,12 +65,16 @@ The defaults are the seven roles, each label equal to its name: the category rol
 
 On **yes**, fill each column of the code repos table in [workspace.md](./workspace.md). Take each value from what exploration found, and ask the user only for what you could not observe: base branches, branch naming rules, and where PRs go. When the project already keeps the repo list in a file, replace the table with one line that names that file, rather than copying the list. Add `.worktrees/` to this repo's `.gitignore`. Write nothing into any code repo.
 
+**Section E: Scope record.** Ask the four questions in [scope.md](./scope.md) in one message: who uses the project, how many processes run it, where it runs, and what is out of scope. Lead each with the answer that exploration suggests, such as "one developer, one process, on their own machine" for a local tool. When `docs/agents/scope.md` already exists, show it and ask only what changed.
+
+> Reviews raise no finding about a case this record rules out, so a short, honest answer spares each review a ticket.
+
 ### 3. Confirm and edit
 
 Show the user a draft of:
 
 - the `## Agent skills` block for the instruction file (see step 4),
-- `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`,
+- `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`, and `docs/agents/scope.md`,
 - `docs/agents/workspace.md`, when the repo is a hub.
 
 Let them edit before you write.
@@ -97,6 +102,10 @@ The block:
 
 [one-line summary of the layout: "single-context" or "multi-context"]. See `docs/agents/domain.md`.
 
+### Scope
+
+[one-line summary of who uses the project and where it runs]. Reviews raise no finding about a case that `docs/agents/scope.md` rules out.
+
 ### Workspace
 
 This repo is a hub. The code lives in the code repos that `docs/agents/workspace.md` lists. Every skill that touches code, branches, worktrees, or PRs follows that file.
@@ -111,6 +120,7 @@ Write the `### Workspace` part only for a hub.
 - [issue-tracker-gitlab.md](./issue-tracker-gitlab.md): GitLab tracker
 - [triage-labels.md](./triage-labels.md): label mapping
 - [domain.md](./domain.md): domain doc rules and layout
+- [scope.md](./scope.md): who uses the project, how many processes run it, where it runs, and what is out of scope
 - [workspace.md](./workspace.md): the code repos of a hub, and where their worktrees, branches, PRs, and feature maps go
 
 For an "Other" tracker, write `docs/agents/issue-tracker.md` from scratch, from the user's description. Give it the same four sections the templates have: conventions, what "publish to the issue tracker" means, what "file on the backlog" means, and what "fetch the relevant ticket" means.

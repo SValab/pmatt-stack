@@ -50,14 +50,14 @@ Every finding on either axis gets one of the five kinds in the `garden-within-th
 
 - A breach of a documented standard is blocking.
 - A baseline smell inside the diff's area whose fix is one of the allowed kinds is garden.
-- Any other smell is a follow-up, even when it sits in code the spec changed.
+- Any other smell is a follow-up, even when it sits in code the spec changed. A follow-up that fails the filing bar in `garden-within-the-diff` stays in the report, unfiled.
 
 A smell is never a spec bug. A spec bug is a defect: code that does the wrong thing.
 
 Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 - **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
-- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
+- **Duplicated Code**: the same logic shape appears three or more times across the change and the code it touches. By the rule of three, two copies are a note, not a finding. → extract the shared shape, call it from every copy.
 - **Feature Envy**: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
 - **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
 - **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
@@ -69,6 +69,8 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
 
+When `docs/agents/scope.md` exists, read it. This file, the scope record, names who uses the project, how many processes run it, where it runs, and what is out of scope. Paste the scope record into both briefs. Drop from the report any finding about a case that the scope record rules out.
+
 ### 4. Spawn both sub-agents in parallel
 
 Issue both sub-agent calls together, in the foreground, and aggregate the reports they return. Spawn each with the Agent tool's default type. Each brief ends: "Call the Skill tool with `pmatt-stack:pmatt-rules` only if you write a file that people read."
@@ -77,6 +79,7 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 - The full diff command and commit list.
 - The list of standards-source files you found in step 3, **plus the smell baseline and the sorting rules from step 3** pasted in full (the sub-agent has no other access to them).
+- The scope record from step 3, when the repo has one.
 - The absolute path of `garden-within-the-diff.md`, for the sub-agent to read in full.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Sort each finding by the sorting rules and the limits in `garden-within-the-diff.md`, then start the finding with its kind in brackets: `[blocking]`, `[garden]`, or `[follow-up]`. A baseline smell is never blocking and never a spec bug, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
 
@@ -84,6 +87,7 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 - The diff command and commit list.
 - The path or fetched contents of the spec, and the paths of the spec's other tickets when it has them.
+- The scope record from step 3, when the repo has one.
 - The absolute path of `garden-within-the-diff.md`, for the sub-agent to read in full.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) defects in code outside the diff that `git blame` or `git log -L` shows another ticket of this spec last changed; (e) places where the spec is silent or wrong about something the diff needs. Quote the spec line for each finding. Start each finding with its kind from `garden-within-the-diff.md`: `[blocking]` for (a) to (c) when the spec puts the work in this change, `[spec-bug]` for (d) with the ticket that caused it, `[spec-gap]` for (e), and `[follow-up]` for anything the spec puts outside this change. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
 

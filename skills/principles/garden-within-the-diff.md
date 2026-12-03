@@ -28,6 +28,17 @@ In this section, the spec is the spec or parent ticket that the change's ticket 
 | **Garden** | A cleanup that fits limits 1 to 4. | The change's fix round may make it once, in a `Tidy:` commit. A garden finding that the fix round leaves stays in the review report and is never filed. |
 | **Spec bug** | A defect in code that an earlier ticket of the same spec changed. A smell is never a spec bug. | Filed as a new ticket of the spec, labelled `ready-for-agent`, with a `Spec bug from: <ticket>` line naming the ticket that caused it. When the ticket under review has its own `Spec bug from:` line, the new ticket is labelled `ready-for-human`, so the chain stops after one step. |
 | **Spec gap** | The spec is silent or wrong about something the change needs. | Filed as a new ticket of the spec, labelled `needs-info`, holding the question. The ticket is built only after a person answers the question or changes the spec. |
-| **Follow-up** | Any other real problem or suggestion. This covers a bug, an enhancement, or a cleanup that lies outside the spec, and a cleanup in the spec's code that fails limits 1 to 4. | Filed on the backlog, outside the spec, labelled `needs-triage`. Before you file, read the backlog. When an item there already covers the finding, comment on that item instead. The spec's work never builds a backlog item. |
+| **Follow-up** | Any other real problem or suggestion. This covers a bug, an enhancement, or a cleanup that lies outside the spec, and a cleanup in the spec's code that fails limits 1 to 4. | Filed on the backlog, outside the spec, labelled `needs-triage`, only when it passes the filing bar below. A follow-up that fails the bar stays in the review report and is never filed. Before you file, read the backlog. When an item there already covers the finding, comment on that item instead. The spec's work never builds a backlog item. |
 
 The labels are the triage roles that the triage labels doc maps to the tracker's strings. The issue tracker doc says how to file a ticket of the spec and where the backlog is. When the issue tracker doc names no backlog, a backlog item is a ticket outside every spec. In a local markdown tracker, a backlog item is a file in `.scratch/backlog/`. When you are unsure which kind a finding is, treat it as a follow-up.
+
+## File a follow-up only when it passes the filing bar
+
+A follow-up passes the bar when both of these hold:
+
+1. **It does harm.** Left as it is, it can harm a user, lose or corrupt data, or mislead the next person who changes the code. Code misleads when a new reader cannot tell, in 30 seconds, where a value comes from or what can change it (the `minimize-reader-load` test).
+2. **It is in scope.** It concerns usage that someone has observed, or usage that the project's scope record, `docs/agents/scope.md`, puts in scope. A speculative case fails the bar (`laziness-protocol`). A case that the scope record rules out is not a finding, so leave it out of the report too.
+
+Duplication follows the rule of three. Two copies of the same shape are a note in the report. The third copy is a finding. It is garden when the diff holds all three copies. Otherwise it is a follow-up that passes the bar, because the next change will fix one copy and miss the others.
+
+A follow-up that recurs becomes a check. When the backlog already holds an item for the same problem in another place, file one item that adds a check to the repo's check command. The check, such as a lint rule, a test, or a script, catches every instance. Link the existing item to the new item, rather than filing a new item per instance (`encode-lessons-in-structure`).
