@@ -6,12 +6,12 @@ Tidy code while you change it, but only inside the change. Each cleanup stays sm
 
 ## Keep each cleanup inside four limits
 
-1. **Area.** A cleanup touches only the lines or functions that the change's diff already touches, or the test files that the change adds. A smell outside that area becomes a follow-up, never an edit.
+1. **Area.** A cleanup touches only the lines or functions that the change's diff already touches, or the test files that the change adds. An extraction of duplicated code may also reach every copy of the same shape in a file that the diff already changes. A smell outside that area becomes a follow-up, never an edit.
 2. **Commit.** Each cleanup goes in its own commit, titled `Tidy: <what>`, after the commits that make the change. Leave the commit that holds the failing-first test as it is.
 3. **No behaviour change.** Every test that passed before a tidy commit passes after it. A cleanup that would change behaviour is scope, not gardening.
 4. **Allowed kinds only.** These five kinds are gardening:
    - Rename for clarity.
-   - Extract code that the diff duplicates.
+   - Extract code that the diff duplicates, together with the copies in the files that the diff changes.
    - Delete dead code that the change itself made dead.
    - Reuse a helper that already exists.
    - Change an interface, such as a function's parameters, when every caller of it lies in lines that the diff already changes. A change that reaches any caller outside the diff is not gardening.
@@ -41,6 +41,10 @@ Any other follow-up, such as a cleanup or a suggestion, passes the bar when both
 1. **It does harm.** Left as it is, it can harm a user or the business, lose or corrupt data, or mislead the next person who changes the code. Code misleads when a new reader cannot tell, in 30 seconds, where a value comes from or what can change it (the `minimize-reader-load` test).
 2. **It is in scope.** It concerns usage that someone has observed, or usage that the project's scope record, `docs/agents/scope.md`, puts in scope. A speculative case fails the bar (`laziness-protocol`). A case that the scope record rules out is not a finding, so leave it out of the report too.
 
-Duplication follows the rule of three. Two copies of the same shape are a note in the report. The third copy is a finding. It is garden when the diff holds all three copies. Otherwise it is a follow-up that passes the bar, because the next change will fix one copy and miss the others.
+Duplication follows the rule of three. Two copies of the same shape are a note in the report. The third copy is a finding. It is garden when every copy sits in a file that the diff changes. Otherwise it is a follow-up. In product code it passes the bar, because the next change will fix one copy and miss the others. In developer-only code, the next paragraph decides.
+
+Developer-only code needs harm that has already happened. Developer-only code is code that only developers run, such as tests, test helpers, build scripts, and dev tooling. In it, a follow-up passes the bar only when something has already gone wrong: copies that already behave differently, or a test or check that passes without checking what it claims. Copies that differ only in wording, such as a failure message, do not count. "A later change might miss a copy" does not count either.
+
+The chain stops after one step. When the change under review builds a backlog item that an earlier review filed as a follow-up, and that item is not a product defect, the review of this change files only the follow-ups that are product defects. Every other follow-up stays in the report. This matches the spec-bug rule above, and the limit stops each cleanup's review from filing the next cleanup.
 
 A follow-up that recurs becomes a check. When the backlog already holds an item for the same problem in another place, file one item that adds a check to the repo's check command. The check, such as a lint rule, a test, or a script, catches every instance. Link the existing item to the new item, rather than filing a new item per instance (`encode-lessons-in-structure`).
