@@ -22,11 +22,17 @@ The user gives you the path to a scratch folder that holds the tickets, for exam
    > Then reply with only the report that `ticket.md` asks for.
 
 3. Read the report and act on its `Result` line:
-   - `done`: copy any lines under the report's `Needs attention` heading into your own `Needs attention` list, then go back to step 2.
+   - `done`: copy any lines under the report's `Needs attention` heading into your own `Needs attention` list. Then turn a repeated breach into a check, as below, and go back to step 2.
    - `none-ready`: go to step 4.
    - `blocked`: go to step 4. The next ticket may build on this one, so the loop stops here.
 
    The loop ends when a report's `Result` line is `none-ready` or `blocked`.
+
+   **Turn a repeated breach into a check.** Keep a list of the rules under each report's `Rules cited` heading. When a rule appears in a second report, spawn one subagent with `subagent_type: "pmatt-stack:pmatt-agent"`, in the foreground and with no worktree, to add a check for that rule before the next ticket starts. This follows the `encode-lessons-in-structure` principle. A check needs a written rule that a script can decide. A rule that needs judgment stays with the reviewer. Tell the subagent these steps:
+   - Prefer a rule in a linter the repo already runs, then a test, then a script.
+   - Add the check to the repo's check command. When the repo has no check command, create one.
+   - In the same commit, fix every place in the repo that already breaks the rule. Then run the full suite once, so the check lands green.
+   - Commit to the work branch, and report either the check you added or that no script can decide the rule.
 
 4. Outside a hub, when at least one ticket is done and the repo has a remote, push the work branch and open its PR, unless the branch already has an open PR. Call the Skill tool with `pmatt-stack:pr`. Opening a PR does not start a babysit.
 
