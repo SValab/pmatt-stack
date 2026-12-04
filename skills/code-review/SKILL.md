@@ -87,9 +87,10 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 - The diff command and commit list.
 - The path or fetched contents of the spec, and the paths of the spec's other tickets when it has them.
+- The implementer's report, when the caller gives one.
 - The scope record from step 3, when the repo has one.
 - The absolute path of `garden-within-the-diff.md`, for the sub-agent to read in full.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) defects in code outside the diff that `git blame` or `git log -L` shows another ticket of this spec last changed; (e) places where the spec is silent or wrong about something the diff needs. Quote the spec line for each finding. Start each finding with its kind from `garden-within-the-diff.md`: `[blocking]` for (a) to (c) when the spec puts the work in this change, `[spec-bug]` for (d) with the ticket that caused it, `[spec-gap]` for (e), and `[follow-up]` for anything the spec puts outside this change. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) defects in code outside the diff that `git blame` or `git log -L` shows another ticket of this spec last changed; (e) places where the spec is silent or wrong about something the diff needs; (f) when the implementer's report has a strength table, each row that the old and new files do not bear out, and each assertion the diff removed that the table leaves out. Quote the spec line for each finding. Start each finding with its kind from `garden-within-the-diff.md`: `[blocking]` for (f), and for (a) to (c) when the spec puts the work in this change, `[spec-bug]` for (d) with the ticket that caused it, `[spec-gap]` for (e), and `[follow-up]` for anything the spec puts outside this change. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
