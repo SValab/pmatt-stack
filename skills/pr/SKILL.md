@@ -60,7 +60,7 @@ A PR body is a one-minute briefing for a reviewer who has the diff. It says why 
 - <a real run path and its outcome>
 ```
 
-Always keep Why and Merge danger. Drop any other section that has nothing to say. The body becomes the squash commit body, so keep it under about 40 lines. Put full SHAs, swarm or arena lane recitals, file-by-file checklists, and "CLEAN" verdicts in a linked artifact, not the body. When a video or screenshot proves a claim, attach it after the sections.
+Always keep Why and Merge danger. Drop any other section that has nothing to say. The body becomes the squash commit body, so keep it under about 40 lines. Put full SHAs, arena lane recitals, file-by-file checklists, and "CLEAN" verdicts in a linked artifact, not the body. When a video or screenshot proves a claim, attach it after the sections.
 
 ## Sections
 
