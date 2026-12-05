@@ -45,6 +45,7 @@ const MUST_LOAD = tables.MUST_LOAD ?? {
   architect: ["SKILL.md"],
   arena: ["SKILL.md"],
   "code-review": ["SKILL.md"],
+  "consolidate-tests": ["SKILL.md"],
   "create-verification-skill": ["SKILL.md"],
   "diagnosing-bugs": ["SKILL.md"],
   "grilling": ["SKILL.md"],
@@ -108,6 +109,7 @@ const RULE_ONLY = [
 // That block must name pmatt-stack:pmatt-agent and no other subagent type.
 const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
   arena: { "SKILL.md": [/Spawn all N runners/] },
+  "consolidate-tests": { "SKILL.md": [/spawn one subagent per folder/] },
   "implement-spec": { "SKILL.md": [/\*\*implementer subagent\*\*/, /\*\*fixer subagent\*\*/, /\*\*merger subagent\*\*/, /Create the verification skill when the app first starts/] },
   "implement-tickets-sequentially": { "SKILL.md": [/Spawn one subagent/] },
   interrogate: { "SKILL.md": [/Spawn each adversary/] },

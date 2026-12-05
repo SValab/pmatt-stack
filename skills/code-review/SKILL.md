@@ -46,7 +46,7 @@ On top of whatever the repo documents, the Standards axis always carries the **s
 
 Every finding on either axis gets one of the five kinds in the `garden-within-the-diff` principle: blocking, garden, spec bug, spec gap, or follow-up. Call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md` now, because the implementer reads the same limits. Sort each Standards finding this way:
 
-- A breach of a documented standard is blocking.
+- A breach of a documented standard is blocking. When `CODING_STANDARDS.md` has a `## Test plan`, a test at a seam the plan does not give for its behaviour, and a second test of a behaviour an existing test already covers, are breaches.
 - A baseline smell inside the diff's area whose fix is one of the allowed kinds is garden.
 - Any other smell is a follow-up, even in code the spec changed. A follow-up that fails the filing bar stays in the report, unfiled.
 

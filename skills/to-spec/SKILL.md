@@ -73,7 +73,8 @@ Exception: if a prototype produced a snippet that encodes a decision more precis
 A list of testing decisions that were made. Include:
 
 - A description of what makes a good test (only test external behavior, not implementation details)
-- Which modules will be tested
+- Which modules will be tested, and at which seam each behaviour gets its one test, following the repo's `## Test plan` in `CODING_STANDARDS.md` when it has one
+- Which journeys, if any, get an end-to-end test
 - Prior art for the tests (i.e. similar types of tests in the codebase)
 
 ## Out of Scope

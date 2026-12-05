@@ -13,6 +13,8 @@ Read `GLOSSARY.md`, if it exists, so test names match the domain language, and r
 
 Prefer no new test over a bad test. A bad test mostly tests mocks, pins implementation details, depends on timing or unrelated global state, needs expensive infrastructure for a small change, or would be deleted right after it proves the change. Config, glue, and plain wiring rarely earn a test of their own.
 
+**One behavior, one test.** Before you write a test, search the existing tests for the behavior by its function, rule name, error type, and message. When a test already covers it, add a row to that test's table, or add nothing. Put the test at the seam the repo's test plan gives for its kind of behavior: the `## Test plan` in `CODING_STANDARDS.md`, or the defaults in [test-plan.md](test-plan.md) when the repo has none. An acceptance criterion needs no test of its own when an existing test or a `verify-<app>` run already shows it.
+
 When the only test path needs a broad harness, brittle mocks, slow end-to-end setup, production-only state, or unrelated fixture churn, use the closest executable check instead, such as a reproduction script, browser automation, a log assertion, or a focused integration check. Run it before the change to show the failure and after to show the fix.
 
 ## What a good test is
@@ -36,7 +38,7 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 A **seam** is the public interface you test at.
 
-**Test only at agreed seams.** Before you write any test, list the seams under test: the ones a spec or ticket names, or proposed seams, each with a one-line note on what it catches and misses. Show the list and proceed unless the user objects. When the user is away, list the seams in your report.
+**Test only at agreed seams.** A seam is agreed when the spec's Testing Decisions, the ticket, or the repo's test plan names it. You can't test everything, so agreeing the seams up front puts the testing effort on the critical paths and the complex logic. Before you write any test, list the seams you will use. Before you test at a seam none of those names, list each such seam with one line on what it catches and what it misses, and ask the user. When you cannot ask, as a subagent or in a headless run, test at an agreed seam and list the proposed seam in your report.
 
 When the interface's shape is in question (module depth, where the seam belongs), call the Skill tool with `pmatt-stack:codebase-design` for the vocabulary.
 
@@ -44,7 +46,8 @@ When the interface's shape is in question (module depth, where the seam belongs)
 
 - **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel, such as querying the module's own tables.
 - **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`), so it can never disagree with the code. Take expected values from a known-good literal, a worked example, or the spec.
-- **Duplicate**: a second test of the same path and outcome. Give each behavior one test. Cases that differ only in input share a table-driven test.
+- **Duplicate**: a second test of the same path and outcome, including the same rule asserted again at an outer seam. Cases that differ only in input share a table-driven test. An outer seam gets one success and one failure, for the wiring.
+- **Source-text test**: a test that reads the product's source for a string or pattern. Enforce the pattern with a linter rule or a type, and check the behavior with a behavior test.
 - **Testing the double**: a test of a fake, stub, or fixture rather than of the code under test. A fake earns tests only for the contract it shares with the real adapter, in one contract suite that runs against both.
 - **Horizontal slicing**: all tests first, then all implementation. Bulk tests pin imagined behavior. Work in **vertical slices**: one test, then one implementation, each test a **tracer bullet** shaped by the last cycle.
 
@@ -54,7 +57,7 @@ When the interface's shape is in question (module depth, where the seam belongs)
 - **Red for the intended reason.** Run the new test before the change and read the failure. If it passes, or fails for an unrelated reason such as a typo or a broken fixture, fix the test first.
 - **Red again after green.** Make one edit that breaks the asserted behavior, see the test fail, and revert. A test that stays green is loose: tighten it.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
-- **Run by test name once a file is slow.** When one run of a test file takes over a minute, run red and green by test name, and run the whole file once at the end.
+- **Run what the change reaches.** While you build, run the test plan's Affected run, or the test files you touch. When one run of a test file takes over a minute, run red and green by test name, and run the whole file once at the end.
 - **Fix the code, not the test.** Change a test only when the expected behavior changed, and say why. Keep existing assertions as strict as they were.
 - **Focused first.** For a bug, first land the one regression test that would have caught it, then add sibling coverage. For a flaky bug, make the test deterministic and name the signal it locks down.
 - **Tidy only after green, within the `garden-within-the-diff` limits.** Before you tidy, call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md`.

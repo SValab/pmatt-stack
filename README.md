@@ -1,6 +1,6 @@
 # pmatt-stack
 
-pmatt-stack is one Claude Code plugin that merges [Matt Pocock's skills](https://github.com/mattpocock/skills) and [Lauren Tan's pstack](https://github.com/cursor/plugins/tree/main/pstack). Matt's set covers the work before the code: grilling, domain language, specs, and tickets. pstack covers the work during and after the code: verification, adversarial review, performance work, and landing PRs. This repo holds 56 skills and 3 agents, ported to Claude Code on Windows.
+pmatt-stack is one Claude Code plugin that merges [Matt Pocock's skills](https://github.com/mattpocock/skills) and [Lauren Tan's pstack](https://github.com/cursor/plugins/tree/main/pstack). Matt's set covers the work before the code: grilling, domain language, specs, and tickets. pstack covers the work during and after the code: verification, adversarial review, performance work, and landing PRs. This repo holds 48 skills and 3 agents, ported to Claude Code on Windows.
 
 [docs/catalog.md](docs/catalog.md) lists every skill, its source, and what changed. [docs/analysis.md](docs/analysis.md) is the analysis written before the port. It gives the reasons behind the choices. Where it differs from the skills, trust the skills and the catalog.
 
