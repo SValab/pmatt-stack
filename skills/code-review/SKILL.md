@@ -1,20 +1,18 @@
 ---
 name: code-review
-description: "Two-axis review of the changes since a fixed point: Standards (the repo's documented coding standards) and Spec (what the originating issue or spec asked for). Use when the user wants a branch, a PR, or committed work in progress reviewed, or asks to review since a commit, branch, or tag."
+description: "Two-axis review of the changes since a fixed point: Standards (the repo's documented coding standards) and Spec (what the originating issue or spec asked for). Use when the user wants a branch, a PR, or work in progress reviewed, or asks to review since a commit, branch, or tag."
 ---
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
 
 Every step below that asks, waits for, or confirms with the user follows the headless rule in **pmatt-rules**: in a headless run, return the question to the caller and stop.
 
-Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+Two-axis review of the changes since a fixed point the user supplies:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
 
-Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window. A review sub-agent never spawns another review sub-agent: each brief below says so.
-
-The issue tracker should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`. In a headless run, return that instruction to the caller and stop.
+The issue tracker should have been provided to you. If not, tell the user to run `/pmatt-stack:setup-pmatt-stack`.
 
 ## Process
 
@@ -22,7 +20,7 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+The diff is `git diff --merge-base <fixed-point>` plus the untracked files (`git ls-files --others --exclude-standard`), so uncommitted work is reviewed too. List the commits with `git log <fixed-point>..HEAD --oneline`.
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
@@ -43,16 +41,14 @@ Search the repo for every file that documents how code should be written. When `
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
-- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell. A name or shape that the spec states exactly, such as a required test name or script, also overrides the baseline.
-- **Never blocking.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+- **The repo overrides.** A documented repo standard always wins. Where it endorses something the baseline would flag, suppress the smell. A name or shape the spec states exactly, such as a required test name, wins too.
+- **Never blocking.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation or a spec bug. Skip anything tooling already enforces.
 
 Every finding on either axis gets one of the five kinds in the `garden-within-the-diff` principle: blocking, garden, spec bug, spec gap, or follow-up. Call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md` now, because the implementer reads the same limits. Sort each Standards finding this way:
 
 - A breach of a documented standard is blocking.
 - A baseline smell inside the diff's area whose fix is one of the allowed kinds is garden.
-- Any other smell is a follow-up, even when it sits in code the spec changed. A follow-up that fails the filing bar in `garden-within-the-diff` stays in the report, unfiled.
-
-A smell is never a spec bug. A spec bug is a defect: code that does the wrong thing.
+- Any other smell is a follow-up, even in code the spec changed. A follow-up that fails the filing bar stays in the report, unfiled.
 
 Each smell reads *what it is* → *how to fix*; match it against the diff:
 
@@ -69,42 +65,32 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
 
-When `docs/agents/scope.md` exists, read it. This file, the scope record, names who uses the project, how many processes run it, where it runs, and what is out of scope. Paste the scope record into both briefs. Drop from the report any finding about a case that the scope record rules out.
+When `docs/agents/scope.md` exists, read it. This file, the scope record, names who uses the project, how many processes run it, where it runs, and what is out of scope. Drop from the report any finding about a case that the scope record rules out.
 
 ### 4. Spawn both sub-agents in parallel
 
-Issue both sub-agent calls together, in the foreground, and aggregate the reports they return. Spawn each with the Agent tool's default type. Each brief ends: "Call the Skill tool with `pmatt-stack:pmatt-rules` only if you write a file that people read."
+Spawn both sub-agents together, in the foreground, with the Agent tool's default type and a fresh context window, so neither axis pollutes the other. Each prompt includes:
 
-**Standards sub-agent prompt** should include:
-
-- The full diff command and commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline and the sorting rules from step 3** pasted in full (the sub-agent has no other access to them).
+- The `git diff` and `git ls-files` commands from step 1, and the commit list.
 - The scope record from step 3, when the repo has one.
 - The absolute path of `garden-within-the-diff.md`, for the sub-agent to read in full.
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Sort each finding by the sorting rules and the limits in `garden-within-the-diff.md`, then start the finding with its kind in brackets: `[blocking]`, `[garden]`, or `[follow-up]`. A baseline smell is never blocking and never a spec bug, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
+- The closing lines: "Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words. Call the Skill tool with `pmatt-stack:pmatt-rules` only if you write a file that people read."
 
-**Spec sub-agent prompt** should include:
+**The Standards prompt** adds:
 
-- The diff command and commit list.
+- The standards-source files from step 3, plus the smell baseline and the sorting rules from step 3, pasted in full (the sub-agent has no other access to them).
+- The brief: "Report, per file or hunk where relevant, (a) every place the diff violates a documented standard, citing the standard's file and rule, and (b) any baseline smell you spot, with its name and the quoted hunk. Sort each finding by the sorting rules and the limits in `garden-within-the-diff.md`, then start the finding with its kind in brackets: `[blocking]`, `[garden]`, or `[follow-up]`."
+
+**The Spec prompt** adds:
+
 - The path or fetched contents of the spec, and the paths of the spec's other tickets when it has them.
 - The implementer's report, when the caller gives one.
-- The scope record from step 3, when the repo has one.
-- The absolute path of `garden-within-the-diff.md`, for the sub-agent to read in full.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) defects in code outside the diff that `git blame` or `git log -L` shows another ticket of this spec last changed; (e) places where the spec is silent or wrong about something the diff needs; (f) when the implementer's report has a strength table, each row that the old and new files do not bear out, and each assertion the diff removed that the table leaves out. Quote the spec line for each finding. Start each finding with its kind from `garden-within-the-diff.md`: `[blocking]` for (f), and for (a) to (c) when the spec puts the work in this change, `[spec-bug]` for (d) with the ticket that caused it, `[spec-gap]` for (e), and `[follow-up]` for anything the spec puts outside this change. Do the review yourself: call no `code-review` skill and spawn no sub-agent. Under 400 words."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) defects in code outside the diff that `git blame` or `git log -L` shows another ticket of this spec last changed; (e) places where the spec is silent or wrong about something the diff needs; (f) when the implementer's report has a strength table, each row that the old and new files do not bear out, and each assertion the diff removed that the table leaves out. Quote the spec line for each finding. Start each finding with its kind from `garden-within-the-diff.md`: `[blocking]` for (f), and for (a) to (c) when the spec puts the work in this change, `[spec-bug]` for (d) with the ticket that caused it, `[spec-gap]` for (e), and `[follow-up]` for anything the spec puts outside this change."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
 ### 5. Aggregate
 
-Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned, each finding keeping its kind label. Do not merge or rerank findings across axes: code can follow every standard and build the wrong thing, or build the right thing against the conventions, and one axis must not mask the other.
 
-Keep each finding's kind label. End with a one-line summary: the count of each kind per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
-
-## Why two axes
-
-A change can pass one axis and fail the other:
-
-- Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
-- Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
-
-Reporting them separately stops one axis from masking the other.
+End with a one-line summary: the count of each kind per axis, and the worst issue within each axis, if any.

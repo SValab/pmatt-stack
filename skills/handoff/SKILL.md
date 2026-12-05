@@ -5,7 +5,9 @@ argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---
 
-Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save it to `.scratch/handoff.md` in the repo root, creating `.scratch/` if it does not exist, and overwrite any earlier handoff there. Tell the user the path. The next session reads `.scratch/handoff.md` with `/pmatt-stack:recall`, which owns resuming from a handoff.
+Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save it to `.scratch/handoff.md` in the repo root, creating `.scratch/` if it does not exist, and overwrite any earlier handoff there. Tell the user the path, and to start the next session by pointing it at that file.
+
+Start the document with the date and time you wrote it, and tell the next agent that every claim was true then but may have moved on: check any state (branches, PRs, issues) before acting on it.
 
 Include a "suggested skills" section in the document, naming which skills the next agent should call the Skill tool for.
 

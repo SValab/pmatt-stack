@@ -29,7 +29,7 @@ Look at the repo's starting state. Read what exists rather than assuming. Check 
 - `.scratch/`: a sign that local-markdown tickets are already in use. Check whether `.gitignore` excludes it.
 - A `verify-*` skill in `.claude/skills/`, or another harness that drives the real app.
 - The `feature-map` skill at `.claude/skills/feature-map/`, and a map at `.feature-map/`.
-- Monorepo signals: a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. No such signal means single-context, the layout of almost every repo.
+- [Bounded contexts](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense. Almost every repo has just one.
 - Hub signals: the repo holds little or no product code, and its docs or a list file of repos, such as a `.tsv` or `.json`, name other git repos that hold the code. A hub is where work starts for code that lives in those repos.
 
 ### 2. Present findings and ask
@@ -57,7 +57,7 @@ A GitHub or GitLab tracker needs a reachable repo. When the user picks one and n
 
 The defaults are the seven roles, each label equal to its name: the category roles `bug` and `enhancement`, and the state roles `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as they are. Collect overrides only on **no**, so `triage` applies the existing labels instead of creating duplicates. A user usually answers no because the tracker already uses other names, such as `bug:triage` for `needs-triage`.
 
-**Section C: Domain docs.** Default to **single-context**: one `GLOSSARY.md` and `docs/adr/` at the repo root. It fits almost every repo, so write it without asking. Offer **multi-context** (a root `GLOSSARY-MAP.md` that points to one `GLOSSARY.md` per context) only when exploration found monorepo signals, and then confirm which layout the user wants.
+**Section C: Domain docs.** Default to **single-context**: one `GLOSSARY.md` and `docs/adr/` at the repo root. It fits almost every repo, so write it without asking. Offer **multi-context** (a root `GLOSSARY-MAP.md` that points to one `GLOSSARY.md` per context) only when exploration found several bounded contexts, and then confirm which layout the user wants.
 
 **Section D: Workspace.** When exploration found hub signals, or the user calls this repo a hub, ask the question below. Otherwise, skip this section.
 
@@ -111,7 +111,7 @@ The block:
 This repo is a hub. The code lives in the code repos that `docs/agents/workspace.md` lists. Every skill that touches code, branches, worktrees, or PRs follows that file.
 ```
 
-Write the `### Workspace` part only for a hub.
+Write the `### Workspace` part only for a hub. On GitLab, end the `### Issue tracker` summary with: "Write merge request (MR) descriptions with the `pr` skill."
 
 **Write the docs files** from the seed templates in this skill's folder:
 
@@ -137,4 +137,4 @@ If the code holds a race, an invariant, or a retry path that tests rarely reach,
 
 ### 6. Done
 
-Tell the user the setup is complete and which skills now read these files. They can edit `docs/agents/*.md` directly later. Re-run this skill only to switch trackers or start over.
+Tell the user the setup is complete. They can edit `docs/agents/*.md` directly later. Re-run this skill only to switch trackers or start over.
