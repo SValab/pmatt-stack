@@ -2,8 +2,8 @@
 
 This plugin ports two MIT-licensed skill sets, borrows from two more, and adds skills and rules of its own. All five copyright lines are in [LICENSE](LICENSE).
 
-- **Matt Pocock**, [mattpocock/skills](https://github.com/mattpocock/skills), commit `4ae2317` (2026-10-31). Marked **M** below.
-- **Lauren Tan**, [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) folder `pstack/`, commit `6b03002` (2026-11-06). Marked **P** below.
+- **Matt Pocock**, [mattpocock/skills](https://github.com/mattpocock/skills), commit `4536c43` (2026-12-05). Marked **M** below.
+- **Lauren Tan**, [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) folder `pstack/`, commit `a19705b` (2026-12-04). Marked **P** below.
 - **Shahil**, personal skills and `CLAUDE.md` rules. Marked **S** below.
 - **ADHD contributors**, [UditAkhourii/adhd](https://github.com/UditAkhourii/adhd), commit `47beee2` (2026-11-07). Marked **A** below.
 - **Matthew Boston**, [bostonaholic/skills](https://github.com/bostonaholic/skills), commit `0d9d286` (2026-11-09). Marked **B** below.

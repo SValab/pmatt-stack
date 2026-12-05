@@ -4,7 +4,7 @@ These folders are unmodified copies of the upstream skills that this plugin was 
 
 | Folder | Repository | Commit | Date | Licence |
 |---|---|---|---|---|
-| `mattpocock-skills/` | https://github.com/mattpocock/skills | `4ae2317ddb22b046e26455e4f9c9b3aaaf62212d` | 2026-10-31 | MIT, Matt Pocock |
-| `pstack/` | https://github.com/cursor/plugins (folder `pstack/`) | `6b0300214a09fd6029cfb7077043125758cd1fd2` | 2026-11-06 | MIT, Lauren Tan |
+| `mattpocock-skills/` | https://github.com/mattpocock/skills | `4536c43243015826ff5a107fa6379f3f2419ae6c` | 2026-12-05 | MIT, Matt Pocock |
+| `pstack/` | https://github.com/cursor/plugins (folder `pstack/`) | `a19705b938adff9da71d626b13e8c7901370f8ef` | 2026-12-04 | MIT, Lauren Tan |
 
 `mattpocock-skills/` holds `skills/engineering/`, `skills/productivity/`, `CHANGELOG.md`, `GLOSSARY.md`, and `LICENSE`. `pstack/` holds `skills/`, `agents/`, `docs/harness/`, `plugin.json`, and `LICENSE`.

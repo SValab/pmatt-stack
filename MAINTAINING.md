@@ -26,7 +26,7 @@ The PR watcher needs Bun. Run `bun install` once in `skills/pmatt-mode/scripts`,
 bun test watch-pr
 ```
 
-The `statechart` scripts run their tests from `skills/statechart/scripts`:
+The `statechart` scripts run their tests from `skills/statechart/scripts`. Run `npm install` there once. Set `TLA2TOOLS` to the path of `tla2tools.jar` and `JAVA` to the Java binary, or the 70 TLC tests skip. The live Lean tests run only when `LEAN_SYSROOT` is set, and the POSIX signal tests skip on Windows.
 
 ```bash
 npm test
