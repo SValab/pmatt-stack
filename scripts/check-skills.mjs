@@ -44,7 +44,6 @@ const RULES_DIR = /[\\/]pmatt-rules[\\/]/;
 const MUST_LOAD = tables.MUST_LOAD ?? {
   architect: ["SKILL.md"],
   arena: ["SKILL.md"],
-  "automate-me": ["SKILL.md"],
   "code-review": ["SKILL.md"],
   "create-verification-skill": ["SKILL.md"],
   "diagnosing-bugs": ["SKILL.md"],
@@ -61,7 +60,6 @@ const MUST_LOAD = tables.MUST_LOAD ?? {
   "pmatt-mode": ["SKILL.md"],
   "pr": ["SKILL.md"],
   "research": ["SKILL.md"],
-  swarm: ["SKILL.md"],
   "to-spec": ["SKILL.md"],
   "to-tickets": ["SKILL.md"],
   "triage": ["SKILL.md"],
@@ -117,7 +115,6 @@ const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
   "implement-spec": { "SKILL.md": [/\*\*implementer subagent\*\*/, /\*\*fixer subagent\*\*/, /\*\*merger subagent\*\*/, /Create the verification skill when the app first starts/] },
   "implement-tickets-sequentially": { "SKILL.md": [/Spawn one subagent/] },
   interrogate: { "SKILL.md": [/Spawn each adversary/] },
-  swarm: { "SKILL.md": [/Spawn all N workers/] },
 };
 
 // A Skill tool call names a plugin skill as pmatt-stack:<name>. These find each quoted name the call passes.

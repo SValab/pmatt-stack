@@ -14,19 +14,15 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 |---|---|
 | `architect` | P `architect`, with M `engineering/codebase-design` vocabulary |
 | `arena` | P `arena`, with M `engineering/codebase-design/DESIGN-IT-TWICE.md` |
-| `automate-me` | P `automate-me` |
 | `benchmark-checklist` | P `benchmark-checklist` |
 | `blast-radius` | P `blast-radius` |
 | `code-review` | M `engineering/code-review` |
 | `codebase-design` | M `engineering/codebase-design`, P `principle-exhaust-the-design-space` |
-| `correct` | P `correct` |
 | `create-formal-verification-skill` | P `create-formal-verification-skill` |
 | `create-verification-skill` | P `create-verification-skill` |
 | `defining-problems` | B `productivity/defining-problems` |
 | `diagnosing-bugs` | M `engineering/diagnosing-bugs`, P `poteto-mode/playbooks/bug-fix.md`, P `principle-fix-root-causes`, P `principle-attack-the-premise` |
 | `domain-modeling` | M `engineering/domain-modeling` |
-| `explain` | P `teach` |
-| `figure-it-out` | P `figure-it-out` |
 | `grill-me` | M `productivity/grill-me` |
 | `grill-with-docs` | M `engineering/grill-with-docs` |
 | `grilling` | M `productivity/grilling`, S `CLAUDE.md` "Grilling", P `principle-never-block-on-the-human` |
@@ -38,7 +34,6 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | `implement-tickets-sequentially` | S `implement-tickets-sequentially` |
 | `improve-codebase-architecture` | M `engineering/improve-codebase-architecture` |
 | `interrogate` | P `interrogate` |
-| `ketchup` | P `ketchup` |
 | `maintain-formal-verification-skill` | P `maintain-formal-verification-skill` |
 | `maintain-verification-skill` | P `maintain-verification-skill` |
 | `no-comments` | P `no-comments` |
@@ -48,18 +43,13 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | `pr` | M `engineering/pr`, P `poteto-mode/playbooks/opening-a-pr.md` |
 | `principles` | P `principle-*` (24 skills merged into 20 reference files) |
 | `prototype` | M `engineering/prototype`, P `poteto-mode/playbooks/prototype.md`, P `principle-experience-first`, P `principle-exhaust-the-design-space` |
-| `recall` | P `recall` |
 | `research` | M `engineering/research`, with P `why` confidence tiers |
 | `retro` | M `engineering/retro`, P `reflect` |
 | `setup-pmatt-stack` | M `engineering/setup-matt-pocock-skills`, P `setup-pstack` |
-| `sharpen` | P `sharpen` |
 | `show-me-your-work` | P `show-me-your-work` |
 | `skill-descriptions` | S `skill-descriptions` |
 | `statechart` | P `statechart` |
-| `swarm` | P `swarm` |
 | `tdd` | M `engineering/tdd`, P `tdd`, P `principle-test-behavior-not-implementation` |
-| `teach` | M `productivity/teach` |
-| `to-questionnaire` | M `productivity/to-questionnaire` |
 | `to-spec` | M `engineering/to-spec` |
 | `to-tickets` | M `engineering/to-tickets` |
 | `triage` | M `engineering/triage` |

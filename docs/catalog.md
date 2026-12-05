@@ -24,7 +24,7 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 - The user's global `end-with-report` hook shapes every final reply. The router's reply rules defer to it.
 - ponytail is uninstalled. The laziness voice is the `laziness-protocol` principle.
 
-## Skills (57)
+## Skills (47)
 
 ### Entry points
 
@@ -61,9 +61,6 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `improve-codebase-architecture` | user | M:engineering/improve-codebase-architecture | Add a "report only" mode that writes the survey and stops. Load `pmatt-rules` first. |
 | `prototype` | model | M:engineering/prototype, P:poteto-mode/playbooks/prototype.md, P:principle-experience-first, P:principle-exhaust-the-design-space | Add: a prototype replaces a question to the human when an experiment can settle it. Variants sit behind one switcher. Propose a variant the user did not ask for. |
 | `arena` | model | P:arena, M:engineering/codebase-design/DESIGN-IT-TWICE.md | Add Matt's one constraint per runner. Runners on `sonnet`, judge on `opus`. Say that every panel is one model family. Its first step loads `pmatt-rules`. Runners are `pmatt-stack:pmatt-agent`. The judge stays `Explore`. |
-| `swarm` | model | P:swarm | Port. Its first step loads `pmatt-rules`. A worker that edits files is `pmatt-stack:pmatt-agent`. A worker that only reads stays `general-purpose`. |
-| `sharpen` | user | P:sharpen | Port. |
-| `to-questionnaire` | user | M:productivity/to-questionnaire | Rename references. |
 
 ### Understanding
 
@@ -72,12 +69,8 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `how` | model | P:how | Add: when the user asks to keep the findings, write them to a file as `research` does. With a `.feature-map/`, start from `fmap find`. Send product questions to the `feature-map` skill's Investigate mode. Load `pmatt-rules` first. Model-invoked. |
 | `why` | model | P:why | Finish the cut-off "Common Failure Modes" list. Fix the missing step 2 in `references/sources/slack.md`. Load `pmatt-rules` first. Model-invoked. |
 | `research` | model | M:engineering/research, P:why | Add `why`'s confidence tiers. Add one line: a research subagent never spawns another research subagent. Load `pmatt-rules` first. The background agent keeps the default type and loads `pmatt-rules`, so it applies the rules. |
-| `explain` | model | P:teach | Renamed from pstack's `teach`. One-shot explainer. Model-invoked. |
-| `teach` | user | M:productivity/teach | Fix the orphaned `GLOSSARY-FORMAT.md` link. Randomise which option holds a quiz's right answer. Write `GLOSSARY.md` in the `domain-modeling` format. |
 | `wait-what` | user | M:productivity/wait-what | Rename references. Replaces pstack's `bro`. |
-| `ketchup` | model | P:ketchup | Port. `ketchup-video` is out. Model-invoked. |
 | `handoff` | user | M:productivity/handoff | Write the handoff to `.scratch/handoff.md` in the repo, not the OS temp folder. Name `recall` as the reader. |
-| `recall` | user | P:recall | Read transcripts from `~/.claude/projects/<slug>/*.jsonl`, this workspace only. |
 
 ### Code, tests, and debugging
 
@@ -89,8 +82,6 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `no-comments` | model | P:no-comments | Keep a comment that records a deliberate shortcut and its ceiling. Treat existing `ponytail:` comments as such. Keep a comment that the diff moves together with the code it describes, when both stay the same except for whitespace, the comment is still true, and the comment is not a lint or type suppression. When Comment Sicko refutes such a comment, leave the comment in place and report what Comment Sicko said. A headless run does not stop for an encoding offer. |
 | `benchmark-checklist` | model | P:benchmark-checklist | Port. |
 | `show-me-your-work` | model | P:show-me-your-work | Port. `log.sh` runs in Git Bash and records each row's author in a `by` column. `calls.js` lists each tool call in a transcript with its time. A row logged late passes that time to `log.sh --at`, and the transcript audit walks the list. |
-| `figure-it-out` | model | P:figure-it-out | Port. Route "needs decisions across sessions" to `wayfinder` and "needs one gated run" here. |
-| `correct` | user | P:correct | Port. |
 
 ### Review, verify, ship
 
@@ -114,7 +105,6 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | `writing-for-agents` | model | M:productivity/writing-for-agents | Rename references. |
 | `writing-files` | model | U:writing-files | Copy with `patterns.md`, unchanged. It is the house standard for any file people read. `pmatt-rules` and the router call it. |
 | `skill-descriptions` | model | U:skill-descriptions | Copy. Step 4 names this repo as the source copy. |
-| `automate-me` | user | P:automate-me | The generated `<name>-mode` skill goes in `.claude/skills/` or in this plugin. Load `pmatt-rules` first. Model the generated skill on `pmatt-rules` and the router together. |
 | `principles` | model | P:principle-* (24 files) | See [Principles](#principles). |
 
 ## Principles
@@ -198,4 +188,6 @@ Frontmatter: `name` equals the folder name. Drop pstack's `icon` and `color`. Wr
 - Matt `in-progress/`: `chief-of-staff`, `claude-handoff`, `loop-me`, `setup-ts-deep-modules`, `software-factory`, `writing-beats`, `writing-fragments`, `writing-shape`. All are beta.
 - Matt `misc/`: frozen.
 - Matt `wizard`: switched off in the user's settings.
+- Removed in 0.8.0 because no session on the user's machine ever invoked them: Matt `teach` and `to-questionnaire`; pstack `automate-me`, `correct`, `figure-it-out`, `ketchup`, `recall`, `sharpen`, `swarm`, and `teach` (which was ported as `explain`). `how` covers one-off explanations, and the Agent tool fans out parallel workers in one message.
+- pstack `reframe` and `no-prose`, added upstream after the 2026-11-06 snapshot. `domain-modeling` already sharpens a project's words, and the `encode-lessons-in-structure` principle already turns enforceable prose into checks.
 - pstack: `make-bot-ui`, `ketchup-video`, `bro`, `in-your-own-words` (now a `pmatt-rules` rule), `technical-writing` and `unslop` (replaced by `writing-files`), Benny automations, the three dropped playbooks.
