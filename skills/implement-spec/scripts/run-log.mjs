@@ -1,6 +1,3 @@
-// Adds and updates rows in the Agents and Merges tables of an implement-spec run log.
-// Usage: node run-log.mjs <run-log.md> add-agent|set-state|add-merge <args>
-// Exits non-zero, leaving the file unchanged, when the file, table, or a needed column is missing, set-state names an unknown agent id, or add-agent names a known one.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 class RunLogError extends Error {}
@@ -25,6 +22,11 @@ const column = ({ columns, section }, name) => {
   return index;
 };
 const rowFrom = (table, cellsByColumn) => table.columns.map((name) => cellsByColumn[name] ?? "");
+const ticketsOf = (cell) => cell.split(",").map((ticket) => ticket.trim()).filter(Boolean);
+const ruleRowIndex = (table, rule) => {
+  const ruleColumn = column(table, "Rule");
+  return table.rows.findIndex((row) => row[ruleColumn] === rule);
+};
 const agentRowIndex = (table, id) => {
   const idColumn = column(table, "Agent id");
   return table.rows.findIndex((row) => row[idColumn] === id);
@@ -66,12 +68,37 @@ const commands = {
     },
   },
   "add-merge": {
-    args: ["ticket", "branch", "kind", "sha", "suite"],
+    args: ["ticket", "branch", "kind", "sha", "suite", "minutes"],
     section: "Merges",
-    apply: (table, [ticket, branch, kind, sha, suite]) => [
+    apply: (table, [ticket, branch, kind, sha, suite, minutes]) => [
       ...table.rows,
-      rowFrom(table, { Ticket: ticket, Branch: branch, Kind: kind, Sha: sha, Suite: suite }),
+      rowFrom(table, { Ticket: ticket, Branch: branch, Kind: kind, Sha: sha, Suite: suite, Minutes: minutes }),
     ],
+  },
+  cite: {
+    args: ["rule", "ticket"],
+    section: "Rules cited",
+    apply: (table, [rule, ticket]) => {
+      const ticketsColumn = column(table, "Tickets");
+      const target = ruleRowIndex(table, rule);
+      if (target === -1) return [...table.rows, rowFrom(table, { Rule: rule, Tickets: ticket })];
+      const tickets = ticketsOf(table.rows[target][ticketsColumn]);
+      if (tickets.includes(ticket)) return table.rows;
+      return table.rows.with(target, table.rows[target].with(ticketsColumn, [...tickets, ticket].join(", ")));
+    },
+    print: (table, rows, [rule]) => {
+      const row = rows[ruleRowIndex({ ...table, rows }, rule)];
+      return String(ticketsOf(row[column(table, "Tickets")]).length);
+    },
+  },
+  rules: {
+    args: [],
+    section: "Rules cited",
+    apply: (table) => table.rows,
+    print: (table, rows) =>
+      rows.length === 0
+        ? "none"
+        : rows.map((row) => `- ${row[column(table, "Rule")]} (tickets ${row[column(table, "Tickets")]})`).join("\n"),
   },
 };
 
@@ -112,9 +139,12 @@ try {
   const lineOfRow = new Map(lines.slice(firstRow, afterLastRow).map((line) => [cellsOf(line), line]));
   const table = { section: command.section, columns: cellsOf(lines[header]), rows: [...lineOfRow.keys()] };
   const rows = command.apply(table, args);
-  lines.splice(firstRow, afterLastRow - firstRow, ...rows.map((row) => lineOfRow.get(row) ?? toLine(row)));
-  writeFileSync(`${file}.tmp`, lines.join(eol));
-  renameSync(`${file}.tmp`, file);
+  if (rows !== table.rows) {
+    lines.splice(firstRow, afterLastRow - firstRow, ...rows.map((row) => lineOfRow.get(row) ?? toLine(row)));
+    writeFileSync(`${file}.tmp`, lines.join(eol));
+    renameSync(`${file}.tmp`, file);
+  }
+  if (command.print) console.log(command.print(table, rows, args));
 } catch (error) {
   if (!(error instanceof RunLogError)) throw error;
   console.error(`${error.message} Nothing changed in ${file}.`);

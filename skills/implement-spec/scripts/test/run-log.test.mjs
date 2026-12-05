@@ -29,8 +29,14 @@ const LOG = `# Run log: demo
 
 ## Merges
 
-| Ticket | Branch | Kind | Sha | Suite |
-|---|---|---|---|---|
+| Ticket | Branch | Kind | Sha | Suite | Minutes |
+|---|---|---|---|---|---|
+
+## Rules cited
+
+| Rule | Tickets |
+|---|---|
+| CODING_STANDARDS.md: no default exports | 02 |
 
 ## Live systems touched
 
@@ -81,7 +87,9 @@ test("a missing Agents table exits non-zero and leaves the file unchanged", () =
   const file = logFile(text);
   assert.notEqual(run(file, "set-state", "aaa111", "done").status, 0);
   assert.notEqual(run(file, "add-agent", "ccc333", "implementer", "03", "b", "w", "60 min").status, 0);
-  assert.notEqual(run(file, "add-merge", "03", "b", "fast-forward", "abc1234", "pass").status, 0);
+  assert.equal(run(file, "add-merge", "03", "b", "fast-forward", "abc1234", "pass", "4.5").status, 1);
+  assert.equal(run(file, "cite", "rule", "03").status, 1);
+  assert.equal(run(file, "rules").status, 1);
   assert.equal(readFileSync(file, "utf8"), text);
 });
 
@@ -112,16 +120,61 @@ test("add-agent refuses an id the table already holds", () => {
 
 test("add-merge appends a row to an empty Merges table and escapes pipes", () => {
   const file = logFile();
-  const result = run(file, "add-merge", "06", "desk-retro-06", "merge", "abc1234", "pass | 57 checked");
+  const result = run(file, "add-merge", "06", "desk-retro-06", "merge", "abc1234", "pass | 57 checked", "12.5");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(
     readFileSync(file, "utf8"),
     LOG.replace(
-      "| Ticket | Branch | Kind | Sha | Suite |\n|---|---|---|---|---|\n",
-      "| Ticket | Branch | Kind | Sha | Suite |\n|---|---|---|---|---|\n" +
-        "| 06 | desk-retro-06 | merge | abc1234 | pass \\| 57 checked |\n",
+      "| Ticket | Branch | Kind | Sha | Suite | Minutes |\n|---|---|---|---|---|---|\n",
+      "| Ticket | Branch | Kind | Sha | Suite | Minutes |\n|---|---|---|---|---|---|\n" +
+        "| 06 | desk-retro-06 | merge | abc1234 | pass \\| 57 checked | 12.5 |\n",
     ),
   );
+});
+
+test("add-merge on a Merges table without a Minutes column drops the minutes", () => {
+  const text = LOG.replace("| Suite | Minutes |\n|---|---|---|---|---|---|", "| Suite |\n|---|---|---|---|---|");
+  const file = logFile(text);
+  assert.equal(run(file, "add-merge", "06", "b", "fast-forward", "abc1234", "pass", "3").status, 0);
+  assert.ok(readFileSync(file, "utf8").includes("| 06 | b | fast-forward | abc1234 | pass |\n"));
+});
+
+test("cite adds a new rule with its ticket and prints 1", () => {
+  const file = logFile();
+  const result = run(file, "cite", "AGENTS.md: tests use the driver", "04");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "1");
+  assert.equal(
+    readFileSync(file, "utf8"),
+    LOG.replace(
+      "| CODING_STANDARDS.md: no default exports | 02 |\n",
+      "| CODING_STANDARDS.md: no default exports | 02 |\n| AGENTS.md: tests use the driver | 04 |\n",
+    ),
+  );
+});
+
+test("cite on a known rule adds the ticket and prints the new count", () => {
+  const file = logFile();
+  const result = run(file, "cite", "CODING_STANDARDS.md: no default exports", "05");
+  assert.equal(result.stdout.trim(), "2");
+  assert.ok(readFileSync(file, "utf8").includes("| CODING_STANDARDS.md: no default exports | 02, 05 |\n"));
+});
+
+test("cite counts a ticket once, however often its review cites the rule", () => {
+  const file = logFile();
+  const before = readFileSync(file);
+  const result = run(file, "cite", "CODING_STANDARDS.md: no default exports", "02");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "1");
+  assert.deepEqual(readFileSync(file), before);
+});
+
+test("rules prints each cited rule with its tickets, and none for an empty table", () => {
+  const file = logFile();
+  run(file, "cite", "CODING_STANDARDS.md: no default exports", "05");
+  assert.equal(run(file, "rules").stdout.trim(), "- CODING_STANDARDS.md: no default exports (tickets 02, 05)");
+  const empty = logFile(LOG.replace("| CODING_STANDARDS.md: no default exports | 02 |\n", ""));
+  assert.equal(run(empty, "rules").stdout.trim(), "none");
 });
 
 test("set-state keeps an escaped pipe in the row it changes", () => {
