@@ -1,0 +1,11 @@
+# Building a spec in a hub
+
+A repo with `docs/agents/workspace.md` is a hub: its code lives in the code repos that the workspace doc lists. Read the workspace doc before step 1. The steps then change in these ways:
+
+- **One integration branch per code repo.** For each code repo that a ticket's `Repo:` line names, create an integration branch in a worktree of that repo, as the workspace doc says. That worktree is the **integration worktree**. Use it in place of the main checkout in every step that merges, runs the full suite, or pushes, and run `merge-ticket.mjs` with it as the working directory. The run log, the notes, the tracker, and `CODING_STANDARDS.md` stay in the hub's main checkout. Record each repo's remote, suite command, integration branch, and integration worktree in the facts block, with the repo-scoped keys that `run-log.md` names.
+- **Make ticket worktrees yourself.** `isolation: "worktree"` would branch the hub, not the code repo. For each ticket, create the ticket branch from its code repo's integration branch tip, in a new worktree of that repo. Spawn the implementer with no isolation, and put the worktree's path in its brief, in place of step 1 of `implementer.md`. In step 3, add `.worktrees/` to the hub's `.gitignore`.
+- **One PR per code repo.** Open each draft PR where the workspace doc says. In each PR body, link the PRs in the other code repos.
+- **Verify across repos.** Create the `verify-<app>` skill in the hub and commit it there. In step 9, the verifier serves each repo's integration branch tip through that skill. It also runs Synchronize on the feature map of each repo the build touched, from the folder the workspace doc names, with `--source <integration worktree>`.
+- **Hub skills.** Every `.claude/skills/` path in the skill and in each brief means the hub's `.claude/skills/`. Give subagents that folder's absolute path.
+- **Report per repo.** In step 10, report each repo's integration branch and PR.
+- **Code in the hub itself.** When a ticket's `Repo:` line names the hub, create the hub's integration branch in a worktree of the hub too, never in the hub's main checkout. When the hub's main checkout runs a live service, a merge into the main checkout's branch deploys that service. Merge into that branch only when the user asks.

@@ -1,0 +1,44 @@
+# The run log
+
+The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Start it from this layout:
+
+```
+# Run log: <spec-slug>
+
+## Facts
+
+- Remote: <remote name, or none>
+- Integration branch: <branch>, cut from <base> at <sha>
+- Suite command: `<the repo's full test command>`
+- Suite minutes: <minutes of one full run on the base>
+- <each other fact that overrides a default of the skill, such as ports already taken>
+
+## Uncovered patterns
+
+## Shared pieces
+
+## Duplicate shapes
+
+## Live systems touched
+
+## Agents
+
+| Seq | Agent id | Role | Ticket | Branch | Worktree | State | Started | Stuck after |
+|---|---|---|---|---|---|---|---|---|
+
+## Merges
+
+| Ticket | Branch | Kind | Sha | Suite | Minutes |
+|---|---|---|---|---|---|
+
+## Rules cited
+
+| Rule | Tickets |
+|---|---|
+```
+
+`merge-ticket.mjs finish` reads `Remote:` and `Suite command:` from the Facts block, and refuses to run without them. In a hub, write one of each per code repo, as `- Remote (<repo folder>): ...`. A scoped line wins over the plain one.
+
+Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`.
+
+The script exits non-zero and leaves the file as it was when the file, a table, or a column the command looks up is missing, when `set-state` names an agent id the table lacks, or when `add-agent` names one it already holds.
