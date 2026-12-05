@@ -13,8 +13,8 @@ A prototype replaces a question to the user. When you are about to ask the user 
 
 Identify which question is being answered, using the user's prompt, the surrounding code, or by asking if the user is around:
 
-- **"Does this logic / state model feel right?"** → [LOGIC.md](LOGIC.md). Build a single shareable HTML file (free-play buttons plus tabbed guided walkthroughs) that pushes the state machine through cases that are hard to reason about on paper, and that a non-developer can drive.
-- **"What should this look like?"** → [UI.md](UI.md). Generate several radically different UI variations on a single route, switchable via a URL search param and a floating bottom bar.
+- **"Does this logic / state model feel right?"** → read [LOGIC.md](LOGIC.md).
+- **"What should this look like?"** → read [UI.md](UI.md).
 - **"Which approach behaves or performs better?"** → no page. Write the smallest script that runs each approach and prints what you need to see, such as the output, the timing, or the order of events. The printed result answers the question, so the script needs no assertions.
 
 The branches produce very different artifacts, so getting this wrong wastes the whole prototype. If the question is genuinely ambiguous and the user isn't reachable, default to whichever branch better matches the surrounding code (a backend module → logic; a page or component → UI; a choice between two implementations → script) and state the assumption at the top of the prototype.

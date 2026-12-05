@@ -120,9 +120,9 @@ Write two to four plain sentences for the person who decides whether this ticket
 
 Write a few sentences for the developer who plans the work: the area of the code, the approach, and the risk.
 
-## Parent
+## Parent (optional)
 
-A reference to the parent issue on the tracker (if the source was an existing issue, otherwise omit this section).
+The parent issue's title followed by its reference on the tracker.
 
 ## What to build
 

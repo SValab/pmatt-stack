@@ -19,8 +19,6 @@ Classify each question as the classify row in **pmatt-rules** says. Grilling add
   - **Decide**: the call is reversible, and you would bet on your recommended answer. Take the recommendation and list it under "Decisions I made".
   - **Ask**: only the user holds the answer. Such answers are facts about the user's environment, accounts, and credentials. They are also the user's plans, trade-offs with no clear winner, and decisions that are hard to reverse. Put the question to the user in this round, as plain text in the reply, in place of `AskUserQuestion`.
 
-A running fact-finding subagent or prototype is an unsettled prerequisite. Only the questions that depend on its report wait for it. Ask the rest of the frontier now.
-
 ## Rounds
 
 Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Each round has two parts.
