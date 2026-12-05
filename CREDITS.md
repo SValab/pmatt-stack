@@ -43,7 +43,7 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | `pr` | M `engineering/pr`, P `poteto-mode/playbooks/opening-a-pr.md` |
 | `principles` | P `principle-*` (24 skills merged into 20 reference files) |
 | `prototype` | M `engineering/prototype`, P `poteto-mode/playbooks/prototype.md`, P `principle-experience-first`, P `principle-exhaust-the-design-space` |
-| `research` | M `engineering/research`, with P `why` confidence tiers |
+| `research` | M `engineering/research`, with confidence tiers from P `why` |
 | `retro` | M `engineering/retro`, P `reflect` |
 | `setup-pmatt-stack` | M `engineering/setup-matt-pocock-skills`, P `setup-pstack` |
 | `show-me-your-work` | P `show-me-your-work` |
