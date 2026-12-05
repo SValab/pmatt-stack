@@ -9,6 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
+import { drawn } from "./drawn.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
@@ -101,13 +102,61 @@ for (const name of fs.readdirSync(corpus)) {
   });
 }
 
+function asTlcPrintsOnWindows(text: string) {
+  const lines = text.split("\n");
+  let depth = 0;
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (/@!@!@STARTMSG \d+:\d+ @!@!@$/.test(lines[i])) depth++;
+    else if (/^@!@!@ENDMSG \d+ @!@!@$/.test(lines[i])) depth--;
+    if (!depth) lines[i] += "\r";
+  }
+  return lines.join("\n");
+}
+
+for (const name of fs.readdirSync(corpus)) {
+  test(`${name} writes the committed chart and report from TLC's output with Windows line ends`, () => {
+    const dir = copyCase(name, (d) => {
+      for (const f of fs.readdirSync(d))
+        if (f.endsWith(".out"))
+          fs.writeFileSync(path.join(d, f), asTlcPrintsOnWindows(read(path.join(d, f))));
+    });
+    const r = run(dir);
+    assert.equal(r.stderr, "");
+    const first = path.join(dir, "verdict-1.exit");
+    const plain = fs.existsSync(first) ? Number(read(first)) : 0;
+    assert.equal(r.status, plain === 0 ? 0 : [11, 12, 13].includes(plain) ? 1 : 2);
+    assert.equal(r.report, read(path.join(corpus, name, "report.md")));
+    assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(corpus, name, "chart.mmd")));
+    for (const f of r.files) assert.doesNotMatch(read(path.join(r.out, f)), /\r|@!@!@/, f);
+  });
+}
+
 const launcher = path.join(here, "../statechart");
+
+const windows = process.platform === "win32";
+const canSymlink = (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-symlink-"));
+  try {
+    fs.symlinkSync(here, path.join(dir, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+// Windows cannot run a shebang script directly.
+const shPath = windows
+  ? spawnSync("sh", ["-c", 'cygpath -w "$(command -v sh)"'], { encoding: "utf8" }).stdout.trim()
+  : "";
+const launch = (file: string) => (windows ? [shPath, file] : [file]);
 
 const launcherTools = () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-bin-"));
   for (const tool of ["dirname", "readlink", "sed"]) {
     const found = spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" });
-    fs.symlinkSync(found.stdout.trim(), path.join(bin, tool));
+    if (canSymlink) fs.symlinkSync(found.stdout.trim(), path.join(bin, tool));
+    else fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\nexec ${found.stdout.trim()} "$@"\n`);
   }
   return bin;
 };
@@ -122,14 +171,15 @@ const linkedLauncher = () => {
   return path.join(first, "statechart");
 };
 
-for (const [how, command] of [
-  ["by its own path", () => launcher],
-  ["through an absolute and a relative symlink", linkedLauncher],
-] satisfies [string, () => string][]) {
-  test(`the launcher reached ${how} writes the committed chart on this Node`, () => {
+for (const [how, command, needsSymlink] of [
+  ["by its own path", () => launcher, false],
+  ["through an absolute and a relative symlink", linkedLauncher, true],
+] satisfies [string, () => string, boolean][]) {
+  const skip = needsSymlink && !canSymlink && "this machine lets only Developer Mode or an admin create a symlink";
+  test(`the launcher reached ${how} writes the committed chart on this Node`, { skip }, () => {
     const dir = path.join(corpus, "MediaPlayer");
     const r = run(dir, {
-      command: [command()],
+      command: launch(command()),
       env: { PATH: `${path.dirname(process.execPath)}${path.delimiter}${launcherTools()}` },
     });
     assert.equal(r.stderr, "");
@@ -160,12 +210,12 @@ const fakeBun = (version: string) => () => {
 
 test("the launcher runs statechart.ts on Bun 1.1.5 when PATH has no Node", () => {
   const r = run(path.join(corpus, "Login"), {
-    command: [launcher],
+    command: launch(launcher),
     env: { PATH: fakeBun("1.1.5")() },
   });
   assert.equal(r.stderr, "");
   assert.equal(r.status, 0);
-  assert.equal(r.stdout, `${path.join(here, "../statechart.ts")}\n`);
+  assert.equal(path.normalize(r.stdout), `${path.join(here, "../statechart.ts")}\n`);
 });
 
 for (const [what, bin] of [
@@ -174,7 +224,7 @@ for (const [what, bin] of [
   ["has only Bun 1.1.4", fakeBun("1.1.4")],
 ] satisfies [string, () => string][]) {
   test(`the launcher stops with exit 127 and names only the runtimes when PATH ${what}`, () => {
-    const r = run(path.join(corpus, "Login"), { command: [launcher], env: { PATH: bin() } });
+    const r = run(path.join(corpus, "Login"), { command: launch(launcher), env: { PATH: bin() } });
     assert.equal(r.status, 127);
     assert.equal(
       r.stderr,
@@ -388,7 +438,10 @@ test(
 
 test(
   "a check killed by a signal stops the command with exit 2, and it writes nothing",
-  { timeout: 30_000 },
+  {
+    timeout: 30_000,
+    skip: windows && "Windows reports no signal for a process that another process ends",
+  },
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
@@ -408,9 +461,10 @@ test(
 );
 
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
+  const skip = windows && `Windows ends a process on ${signal} without running its handler`;
   test(
     `${signal} stops TLC, removes the temporary folder, and writes nothing`,
-    { timeout: 30_000 },
+    { timeout: 30_000, skip },
     async () => {
       const { pidFile } = await signalWhile(signal, (fakes) => {
         const fake = sleepyJava(fakes);
@@ -426,7 +480,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
 
   test(
     `${signal} while the view draws the chart stops the command, and it writes nothing`,
-    { timeout: 60_000 },
+    { timeout: 60_000, skip },
     () =>
       signalWhile(signal, (fakes) => {
         const drawing = path.join(fakes, "drawing");
@@ -449,7 +503,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
 
   test(
     `${signal} while the command writes its files stops it, and it writes nothing`,
-    { timeout: 60_000 },
+    { timeout: 60_000, skip },
     () =>
       signalWhile(signal, () => ({
         dir: gridCase(150),
@@ -467,7 +521,9 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
-  test(`${signal} while the command reads TLC's last output stops the check and writes nothing`, () => {
+  test(`${signal} while the command reads TLC's last output stops the check and writes nothing`, {
+    skip: windows && `Windows ends a process on ${signal} without running its handler, and has no mkfifo`,
+  }, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-late-"));
     const java = path.join(tmp, "java.mjs");
     const tmpdir = path.join(tmp, "tmpdir");
@@ -716,8 +772,8 @@ test("a step hidden by the view is not drawn, and the report counts it", () => {
   const view = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-view-")), "view.mjs");
   fs.writeFileSync(
     view,
-    `export * from ${JSON.stringify(path.join(dir, "view.mjs"))};\n` +
-      `import { step as words } from ${JSON.stringify(path.join(dir, "view.mjs"))};\n` +
+    `export * from ${JSON.stringify(pathToFileURL(path.join(dir, "view.mjs")).href)};\n` +
+      `import { step as words } from ${JSON.stringify(pathToFileURL(path.join(dir, "view.mjs")).href)};\n` +
       `export const step = (action, from, to) => action === "ACallComesIn" ? null : words(action, from, to);\n`,
   );
   const r = run(dir, { view });
@@ -735,7 +791,7 @@ test("a view that hides a step of a bug path stops the command with exit 2", () 
   const view = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-view-")), "view.mjs");
   fs.writeFileSync(
     view,
-    `export * from ${JSON.stringify(path.join(dir, "view.mjs"))};\n` +
+    `export * from ${JSON.stringify(pathToFileURL(path.join(dir, "view.mjs")).href)};\n` +
       `export const step = (action) => (action === "YouTurnItUp" ? null : action);\n`,
   );
   const r = run(dir, { view });
@@ -881,18 +937,6 @@ test("a view with a group in a theme color draws that color and names the group 
   assert.match(chart, new RegExp(`^ {2}class ${legend} teal$`, "m"));
 });
 
-const shown = (text: string) => text.replace(/#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
-
-const drawn = (chart: string) => {
-  const names = new Map<string, string>();
-  for (const m of chart.matchAll(/^ *(?:state "(.*)" as (s\d+) \{|(s\d+): (.*))$/gm))
-    names.set(m[2] ?? m[3], shown(m[1] ?? m[4]));
-  const arrows: string[] = [];
-  for (const [, from, to, text] of chart.matchAll(/^ *(s\d+) --> (s\d+): (.*)$/gm))
-    arrows.push(`${names.get(from)} --> ${names.get(to)}: ${shown(text)}`);
-  return { states: [...names.values()], arrows };
-};
-
 const byX = (labels: unknown[]) => `export const state = (v) => ${JSON.stringify(labels)}[v.x];\n`;
 
 const fanOut = (n: number) => {
@@ -926,7 +970,7 @@ for (const [what, c] of [
       view: byX([["a\0b"], ["a", "b"], ["c"], ["d"]]),
       status: 0,
       states: ["ab", "a", "b", "c", "d"],
-      arrows: ["ab --> b: Inc", "b --> c: Inc", "c --> d: Inc"],
+      arrows: ["a start --> b", "ab --> a: Inc", "b --> c: Inc", "c --> d: Inc"],
       says: /^TLC reached 4 states and 3 steps\. The chart draws 4 states and 3 arrows\.$/m,
     },
   ],
@@ -942,7 +986,14 @@ for (const [what, c] of [
       ]),
       status: 0,
       states: ["R f", "S p", "R ab", "S q", "R a", "R b", "S r"],
-      arrows: ["S p --> S q: Inc", "S p --> S r: Inc"],
+      arrows: [
+        "R f start --> S p",
+        "R ab start --> S q",
+        "R b start --> S r",
+        "R a start --> R b",
+        "S p --> R ab: Inc",
+        "S p --> R a: Inc",
+      ],
       says: /^The regions chart lets R f, S p go to R a\0b, S r by Inc, which the model never does\. So the chart draws parent states in place of regions\.$/m,
     },
   ],
@@ -964,7 +1015,7 @@ for (const [what, c] of [
       view: byX([["a\u0001b"], ["a", "b"], ["c"], ["d"]]),
       status: 0,
       states: ["a\u0001b", "a", "b", "c", "d"],
-      arrows: ["a\u0001b --> b: Inc", "b --> c: Inc", "c --> d: Inc"],
+      arrows: ["a start --> b", "a\u0001b --> a: Inc", "b --> c: Inc", "c --> d: Inc"],
       says: /^TLC reached 4 states and 3 steps\. The chart draws 4 states and 3 arrows\.$/m,
     },
   ],
@@ -1002,7 +1053,7 @@ for (const [what, c] of [
       view: byX([["a"], ["P", "b\u0002c"], ["d"], ["e"]]),
       status: 1,
       states: ["a", "P", "b\u0002c", "d", "e"],
-      arrows: ["a --> b\u0002c: Next", "b\u0002c --> d: Next", "d --> e: Next"],
+      arrows: ["P start --> b\u0002c", "a --> P: Next", "b\u0002c --> d: Next", "d --> e: Next"],
       says: /^## NotOne breaks\nThe shortest path has 1 step:\n0\. a\n1\. Next: P \/ b\cBc$/m,
     },
   ],
@@ -1039,10 +1090,15 @@ for (const [what, c] of [
       status: 0,
       states: ["R f", "S p", "R a", "S r", "R b", "S q", "R X\u0003a", "S q", "R X\u0003b", "S r"],
       arrows: [
-        "S p --> S r: Go\u0003X",
-        "S p --> S q: Go\u0003X",
-        "S p --> S q: Go",
-        "S p --> S r: Go",
+        "R f start --> S p",
+        "R a start --> S r",
+        "R b start --> S q",
+        "R X\u0003a start --> S q",
+        "R X\u0003b start --> S r",
+        "S p --> R a: Go\u0003X",
+        "S p --> R b: Go\u0003X",
+        "S p --> R X\u0003a: Go",
+        "S p --> R X\u0003b: Go",
       ],
       says: /^The regions chart lets R f, S p go to R a, S q by Go\cCX, which the model never does\. So the chart draws parent states in place of regions\.$/m,
     },
@@ -1134,7 +1190,8 @@ for (const [what, make, words] of [
   ],
   [
     "a broken link",
-    (out) => fs.symlinkSync(path.join(path.dirname(out), "gone"), out),
+    (out) =>
+      fs.symlinkSync(path.join(path.dirname(out), "gone"), out, canSymlink ? undefined : "junction"),
     /cannot be the output folder\. It is a broken link\./,
   ],
 ] satisfies [string, (out: string) => void, RegExp][]) {
@@ -1155,12 +1212,18 @@ for (const [what, make, words] of [
 test("a file that appears in --out while TLC runs is kept, and the command stops with exit 2", () => {
   const out = newPath();
   const mine = path.join(out, "report.md");
-  const java = path.join(path.dirname(out), "java.sh");
+  const java = path.join(path.dirname(out), windows ? "java.mjs" : "java.sh");
   fs.writeFileSync(
     java,
-    `#!/bin/sh\nmkdir -p ${JSON.stringify(out)}\n` +
-      `[ -e ${JSON.stringify(mine)} ] || echo mine > ${JSON.stringify(mine)}\n` +
-      `exec ${JSON.stringify(path.join(here, "java.ts"))} "$@"\n`,
+    windows
+      ? `import fs from "node:fs";\nimport { spawnSync } from "node:child_process";\n` +
+          `fs.mkdirSync(${JSON.stringify(out)}, { recursive: true });\n` +
+          `if (!fs.existsSync(${JSON.stringify(mine)})) fs.writeFileSync(${JSON.stringify(mine)}, "mine\\n");\n` +
+          `const r = spawnSync(process.execPath, [...process.execArgv, ${JSON.stringify(path.join(here, "java.ts"))}, ...process.argv.slice(2)], { stdio: "inherit" });\n` +
+          `process.exit(r.status ?? 1);\n`
+      : `#!/bin/sh\nmkdir -p ${JSON.stringify(out)}\n` +
+          `[ -e ${JSON.stringify(mine)} ] || echo mine > ${JSON.stringify(mine)}\n` +
+          `exec ${JSON.stringify(path.join(here, "java.ts"))} "$@"\n`,
     { mode: 0o755 },
   );
   const r = run(path.join(corpus, "Login"), { args: ["--out", out], java });
