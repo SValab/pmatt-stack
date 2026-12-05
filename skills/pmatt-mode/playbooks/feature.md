@@ -4,8 +4,8 @@
 
 This playbook builds a feature that fits one session. A build that spans sessions goes to the planning chain (the router's Planned multi-session work section).
 
-1. Run **how** over the affected subsystem.
-2. Run **architect** for parallel design exploration.
+1. Trace the affected subsystem.
+2. Run **architect** for the shape.
 3. Write the throughput checkpoint as four task-list items. A dimension that genuinely does not apply (single file, no fan-out) keeps its item with `n/a: <reason>` rather than being dropped:
    - **Blocking first steps.** Gates run before fan-out.
    - **Independent workstreams.** Disjoint files, services, or layers parallelize. Shared writes serialize.
