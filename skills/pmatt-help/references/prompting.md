@@ -19,9 +19,9 @@ A prompt states the intent and the check for done. The playbook supplies the ste
 ## Load the context first
 
 - `pmatt-mode` opens every task by restating the goal, the problem, and the smallest change in its own words. A misreading shows up before any code exists. For a noisy report, ask for that restatement in plain English before anything else.
-- In a fresh session, `/pmatt-stack:recall` earlier work on the topic. Old sessions hold context that the new agent lacks.
+- In a fresh session, point the agent at `.scratch/handoff.md` or the earlier session's transcript. Old sessions hold context that the new agent lacks.
 - Before a change to unfamiliar code, ask `how` for the mechanics and `why` for the reasons. An agent with no traced model fixes the symptom at the first plausible spot.
-- Ask `explain` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
+- Ask the agent to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
 
 ## Design before the plan
 

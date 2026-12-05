@@ -29,7 +29,7 @@ If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-Spawn one judge only after all Phase B candidates complete. Give it `subagent_type: "Explore"` and the brief "do not edit files". Use the `arena judge` role in `../pmatt-mode/references/models.md` from this skill's base directory. When that role is missing, run the judge on `opus` at `xhigh` effort, a tier above the runners. After the judge finishes, check `git status` to confirm it edited no files.
+Spawn one judge only after all Phase B candidates complete. Give it `subagent_type: "Explore"` and the brief "do not edit files". Use the `arena judge` role in `../pmatt-mode/references/models.md` from this skill's base directory. When that role is missing, run the judge on `opus` at `high` effort, a tier above the runners. After the judge finishes, check `git status` to confirm it edited no files.
 
 The judge is the same model family as the runners and as you, so its independence comes from what it sees. Show it the rubric and the candidates by path label, such as `candidate-1` and `candidate-2`. Leave out which constraint produced which candidate. The judge scores each candidate on each criterion and recommends a base, with its rationale. It runs in parallel with your reading in Phase D.
 

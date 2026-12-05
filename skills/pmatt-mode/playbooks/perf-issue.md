@@ -3,7 +3,7 @@
 **You own the measurement story. Plan, review, verify the numbers.** Tie every fix to a measurement. Don't read source instead of measuring.
 
 1. Capture a baseline trace on the real surface through the project's `verify-<app>` skill, or the closest command you can run when none exists (say so, and offer **create-verification-skill**). Vet the baseline, and each later number, with **benchmark-checklist**.
-2. Run **how** to ground hypotheses. Don't claim a perf ceiling without running it first.
+2. Read the code to ground hypotheses. Run it before you claim a perf ceiling.
    Try the performance mantras in order, cheapest first:
    1. Don't do it. Stop work whose result nothing uses rather than cheapening it.
    2. Do it, but don't do it again.

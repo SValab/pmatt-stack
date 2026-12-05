@@ -2,50 +2,39 @@
 
 Each Agent call passes `model` and `effort` from the row for its role. Edit a row to change that role for every later run. Under `pmatt-mode`, a row here wins over the model that a routed skill names. Outside `pmatt-mode`, each skill keeps its own choice.
 
-`model` takes `opus` or `sonnet`. `effort` takes `max`, `xhigh`, `high`, `medium`, or `low`, from highest to lowest. The router's [Subagents](../SKILL.md#subagents) section says when to move the effort up or down from the row.
+`model` takes `opus` or `sonnet`. `effort` takes `xhigh`, `high`, `medium`, or `low`, from highest to lowest. No role runs above `xhigh`. The router's [Subagents](../SKILL.md#subagents) section says when to move the effort up or down from the row.
 
-## Code delegates
-
-| Role | Model | Effort | Used by |
-|---|---|---|---|
-| feature, refactoring | `sonnet` | `high` | Feature and Refactoring delegates |
-| bug-fix | `sonnet` | `high` | Bug fix delegate |
-| perf-issue | `sonnet` | `high` | Perf issue delegate |
-| hillclimb | `sonnet` | `high` | One attempt per Hillclimb iteration |
-| hardest tasks | `opus` | `xhigh` | Cross-cutting design, concurrency, subtle algorithms, in any playbook |
-| mechanical edits | `sonnet` | `medium` | Renames, codemod follow-ups, edits with no judgment in them |
-| PR owner | `opus` | `high` | One owner per PR in Autopilot-full and Autopilot-stack |
-
-## Judgment and prose
+## Code, prose, and judgment
 
 | Role | Model | Effort | Used by |
 |---|---|---|---|
-| judgment and prose | `opus` | `high` | Plans, reviews, summaries, PR bodies, any call on vague intent |
-| artifact reducer | `sonnet` | `high` | Parsing a profile, trace, heap snapshot, or long transcript down to a finding |
+| feature, refactoring | `opus` | `xhigh` | Feature and Refactoring delegates |
+| bug-fix | `opus` | `xhigh` | Bug fix delegate |
+| perf-issue | `opus` | `xhigh` | Perf issue delegate |
+| hillclimb | `opus` | `xhigh` | One attempt per Hillclimb iteration |
+| PR owner | `opus` | `xhigh` | One owner per PR in Autopilot-full and Autopilot-stack |
+| judgment and prose | `opus` | `xhigh` | Plans, reviews, summaries, PR bodies, any call on vague intent |
+| artifact reducer | `opus` | `xhigh` | Parsing a profile, trace, heap snapshot, or long transcript down to a finding |
+| mechanical edits | `opus` | `high` | Renames, codemod follow-ups, edits with no judgment in them, and workers fanned out in one message |
 
 ## Routed skills
 
 | Role | Model | Effort | Used by |
 |---|---|---|---|
-| how explorer | `sonnet` | `high` | **how** |
-| how explainer | `opus` | `high` | **how** |
-| why investigators | `sonnet` | `high` | **why** |
-| why synthesizer | `opus` | `xhigh` | **why** |
+| how explainer | `opus` | `xhigh` | **how** |
 | architect runners | `opus` `high`, `sonnet` `high` | | **architect**, one runner per entry |
 | arena runners | `sonnet` | `high` | **arena**, one runner per constraint |
-| arena judge | `opus` | `xhigh` | **arena** |
-| swarm workers | `sonnet` | `high` | **swarm** |
+| arena judge | `opus` | `high` | **arena** |
 | interrogate panel | `opus` `high`, `sonnet` `high` | | **interrogate**, one reviewer per entry |
 | trail reviewer | `opus` | `high` | **show-me-your-work** |
-| retro reviewers | `opus` `high` (Judgment, Divergent), `sonnet` `high` (Tooling) | | `retro` lens reviewers |
-| retro synthesizer | `opus` | `high` | `retro` |
 
 ## Verification and evals
 
 | Role | Model | Effort | Used by |
 |---|---|---|---|
-| verifiers | `sonnet` | `high` | Shipping verifier per PR, Autopilot swarm lanes, live checks |
+| verifiers | `opus` | `high` | Shipping verifier per PR, Autopilot verifier lanes, live checks |
 | eval candidates | `sonnet` `high`, `opus` `high` | | Eval playbook, one candidate per entry |
+| eval dispatcher | `opus` | `medium` | An eval agent that only dispatches, polls, or packs results |
 | eval judge | `opus` | `xhigh` | Eval playbook |
 
 ## Panels are one model family

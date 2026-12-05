@@ -5,11 +5,8 @@ Swap in the real paths, skills, and done checks. Informal wording works. Each co
 ## Understand
 
 - `/pmatt-stack:pmatt-mode read <thread>. restate the underlying issue in your own words, in plain english.`
-- `/pmatt-stack:sharpen <the prompt you're about to send>`
 - `/pmatt-stack:pmatt-mode investigate why <symptom>. give me what we know, what data you used, and your best hypotheses. don't change any code yet.`
 - `use how to understand <subsystem>. then use why to find out why it broke recently.`
-- `/pmatt-stack:recall my work on <topic> from last week, then read <issue>.`
-- `/pmatt-stack:explain why you implemented it this way and not <other way>. what did you trade off?`
 - `/pmatt-stack:pmatt-mode take over this branch. read the decision log, find what's done, and continue. don't redo finished work.`
 
 ## Build
@@ -34,7 +31,7 @@ Swap in the real paths, skills, and done checks. Informal wording works. Each co
 - `/pmatt-stack:interrogate the whole branch, but skeptically. don't change anything yet. no nitpicks unless it's a real bug or regression.` Read the Dropped list too.
 - `/pmatt-stack:code-review since main.`
 - `/pmatt-stack:create-formal-verification-skill prove <property> holds in <module>, even when <steps> interleave or retry.` After merges or refactors in that code: `/pmatt-stack:maintain-formal-verification-skill`.
-- `/pmatt-stack:swarm check every package under <dir> against its check script. one worker per package. one report.`
+- `/pmatt-stack:pmatt-mode check every package under <dir> against its check script. one worker per package. one report.`
 - `/pmatt-stack:pmatt-mode open the pr. small ordered commits, evidence in the description.`
 - `/pmatt-stack:pmatt-mode babysit this pr. get it green.` For status only: `/pmatt-stack:pmatt-mode check on pr <number>. anything outstanding?`
 - `/pmatt-stack:pmatt-mode land the stack.`
@@ -43,7 +40,6 @@ Swap in the real paths, skills, and done checks. Informal wording works. Each co
 
 - `/pmatt-stack:pmatt-mode I'm going to bed. <goal> in a fresh worktree off <base>. done means <checks>. keep a decision log. don't ask me before committing. run until done. if you're truly stuck after a few hours, stop and write up why.`
 - `/pmatt-stack:show-me-your-work catch me up on what you did last night.` Read its Attention section first.
-- `/pmatt-stack:ketchup` catches you up on this session since your last message and lists every call that waits on you.
 - `/pmatt-stack:pmatt-mode full autopilot on this queue. each item is independent.`
 - `/pmatt-stack:pmatt-mode autopilot these changes, but don't merge. I'll land them.`
 - `/pmatt-stack:retro capture what we learned so the next run doesn't repeat it.` Approve only edits that change a future decision.
