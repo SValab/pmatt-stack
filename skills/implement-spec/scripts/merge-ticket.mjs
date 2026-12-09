@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { takeSlot } from "./heavy-gate.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CONFLICT = 3;
@@ -72,17 +73,19 @@ const mergeKind = (ticketBranch) => {
   throw new MergeError(`HEAD is neither ${ticketBranch} nor its merge commit. Run finish right after merge.`);
 };
 
-const runSuite = (command, logFile) => {
+const runSuite = async (command, logFile, gateName) => {
   mkdirSync(dirname(logFile), { recursive: true });
+  const release = await takeSlot({ name: gateName, slots: 2, label: command });
   const fd = openSync(logFile, "w");
   const started = Date.now();
   const result = spawnSync(command, { shell: true, stdio: ["ignore", fd, fd] });
   closeSync(fd);
+  release();
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   return { passed: result.status === 0, minutes, suite: result.status === 0 ? "pass" : `fail (exit ${result.status ?? result.signal})` };
 };
 
-const finish = (args) => {
+const finish = async (args) => {
   const passedAt = args.indexOf("--passed");
   const passed = passedAt === -1 ? null : args.splice(passedAt, 2)[1];
   const [runLog, ticket, ticketBranch, worktree] = args;
@@ -96,7 +99,7 @@ const finish = (args) => {
 
   const tested = passed !== null && git("rev-parse", `${passed}^{commit}`).out === head;
   const logFile = join(dirname(resolve(runLog)), "suite-logs", `${ticket}-${sha}.log`);
-  const run = tested ? { passed: true, minutes: "0", suite: `skipped (passed at ${sha})` } : runSuite(suiteCommand, logFile);
+  const run = tested ? { passed: true, minutes: "0", suite: `skipped (passed at ${sha})` } : await runSuite(suiteCommand, logFile, branch);
   const problems = run.passed ? [] : [`suite failed, log ${logFile}`];
 
   const recorded = node("run-log.mjs", runLog, "add-merge", ticket, ticketBranch, kind, sha, run.suite, run.minutes);
@@ -124,7 +127,7 @@ const usage = () => {
 const subcommands = { merge, finish };
 const [name, ...rest] = process.argv.slice(2);
 try {
-  process.exit(subcommands[name] ? subcommands[name](rest) : usage());
+  process.exit(subcommands[name] ? await subcommands[name](rest) : usage());
 } catch (error) {
   if (!(error instanceof MergeError)) throw error;
   console.error(error.message);

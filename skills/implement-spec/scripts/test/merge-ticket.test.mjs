@@ -19,6 +19,9 @@ const env = {
   GIT_AUTHOR_EMAIL: "t@example.com",
   GIT_COMMITTER_NAME: "t",
   GIT_COMMITTER_EMAIL: "t@example.com",
+  TEMP: root,
+  TMP: root,
+  TMPDIR: root,
 };
 const passSuite = join(root, "pass.mjs");
 const failSuite = join(root, "fail.mjs");
@@ -94,6 +97,8 @@ test("a merge commit runs the suite once, logs its output, and records its minut
   const head = git(repo, "rev-parse", "--short=7", "HEAD");
   assert.match(mergesRows(runLog)[0], new RegExp(`^\\| 01 \\| int-01-x \\| merge \\| ${head} \\| pass \\| \\d+\\.\\d \\|$`));
   assert.equal(readFileSync(join(dir, "suite-logs", `01-${head}.log`), "utf8").trim(), "suite ran");
+  assert.match(finished.stderr, /heavy-gate: took .*int-gate/);
+  assert.deepEqual(readdirSync(join(root, "int-gate")), []);
   assert.equal(git(bare, "rev-parse", "int"), before);
 });
 
