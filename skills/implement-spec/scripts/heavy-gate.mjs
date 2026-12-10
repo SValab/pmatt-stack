@@ -1,14 +1,51 @@
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 const POLL_MS = 5000;
-const STALE_MS = 4 * 60 * 60 * 1000;
-const USAGE = "usage: node heavy-gate.mjs [--name <name>] [--slots N] -- <command> [args...]";
+const LOCK_RETRY_MS = 25;
+const LOCK_STALE_MS = 30 * 1000;
+const RUN_STALE_MS = 6 * 60 * 60 * 1000;
+const WAIT_STALE_MS = 12 * POLL_MS;
+const USAGE = "usage: node heavy-gate.mjs [--cores N] [--name <ignored>] [--slots <ignored>] -- <command> [args...]";
 
-const gateDir = (name) => join(tmpdir(), `${name.replace(/[^\w.-]/g, "-")}-gate`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const remove = (file) => {
+  try {
+    unlinkSync(file);
+  } catch {}
+};
+const tag = () => Math.random().toString(36).slice(2, 8);
+
+const budget = () => {
+  const set = Number(process.env.HEAVY_GATE_CORES);
+  return Math.max(1, Number.isInteger(set) && set > 0 ? set : availableParallelism() - 2);
+};
+
+const locked = async (dir, decide) => {
+  const lock = join(dir, "lock");
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmdirSync(lock);
+      } catch {}
+      await sleep(LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return decide();
+  } finally {
+    try {
+      rmdirSync(lock);
+    } catch {}
+  }
+};
 
 const alive = (pid) => {
   try {
@@ -19,50 +56,55 @@ const alive = (pid) => {
   }
 };
 
-const takeBackIfAbandoned = (file) => {
-  let holder;
-  try {
-    holder = readFileSync(file, "utf8").split(" ", 2).map(Number);
-  } catch {
-    return;
-  }
-  const [pid, started] = holder;
-  if (alive(pid) && Date.now() - started <= STALE_MS) return;
-  try {
-    unlinkSync(file);
-  } catch {}
-};
-
-const tryTake = (dir, slots, label) => {
-  for (let i = 0; i < slots; i++) {
-    const file = join(dir, `slot-${i}`);
-    takeBackIfAbandoned(file);
+const liveEntries = (dir) =>
+  readdirSync(dir).flatMap((file) => {
+    if (!/^(run|wait)-/.test(file)) return [];
+    let entry;
     try {
-      const fd = openSync(file, "wx");
-      writeSync(fd, `${process.pid} ${Date.now()} ${label}`);
-      closeSync(fd);
-      return file;
-    } catch {}
-  }
-  return undefined;
-};
+      entry = { file, ...JSON.parse(readFileSync(join(dir, file), "utf8")) };
+    } catch {
+      return [];
+    }
+    const abandoned = file.startsWith("run-")
+      ? Date.now() - entry.started > RUN_STALE_MS
+      : Date.now() - statSync(join(dir, file)).mtimeMs > WAIT_STALE_MS;
+    if (alive(entry.pid) && !abandoned) return [entry];
+    remove(join(dir, file));
+    return [];
+  });
 
-export const takeSlot = async ({ name, slots, label }) => {
-  const dir = gateDir(name);
+export const takeSlot = async ({ cores, label = "" } = {}) => {
+  const dir = join(tmpdir(), "pmatt-heavy-gate");
   mkdirSync(dir, { recursive: true });
+  const total = budget();
+  const want = Math.min(total, Number.isInteger(cores) && cores > 0 ? cores : Math.ceil(total / 2));
   const waitStart = Date.now();
-  let slot = tryTake(dir, slots, label);
-  if (!slot) console.error(`heavy-gate: all ${slots} slots in ${dir} busy, waiting`);
-  while (!slot) {
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    slot = tryTake(dir, slots, label);
+  const waitName = `wait-${waitStart}-${process.pid}-${tag()}`;
+  const waitFile = join(dir, waitName);
+  const runFile = join(dir, `run-${process.pid}-${waitStart}-${tag()}`);
+  const isAhead = ({ file, started }) =>
+    file.startsWith("wait-") && (started < waitStart || (started === waitStart && file < waitName));
+  let waited = false;
+  for (;;) {
+    const busy = await locked(dir, () => {
+      const live = liveEntries(dir);
+      const used = live.filter(({ file }) => file.startsWith("run-")).reduce((sum, run) => sum + run.cores, 0);
+      const ahead = live.filter(isAhead).length;
+      if (used + want > total || ahead) {
+        writeFileSync(waitFile, JSON.stringify({ pid: process.pid, started: waitStart, cores: want, label }));
+        return { used, ahead };
+      }
+      writeFileSync(runFile, JSON.stringify({ pid: process.pid, started: Date.now(), cores: want, label }));
+      remove(waitFile);
+      return undefined;
+    });
+    if (!busy) break;
+    if (!waited) console.error(`heavy-gate: busy, waiting for ${want} of ${total} cores (${busy.used} in use, ${busy.ahead} runs waiting ahead)`);
+    waited = true;
+    await sleep(POLL_MS);
   }
-  console.error(`heavy-gate: took ${slot} after ${Math.round((Date.now() - waitStart) / 1000)} s`);
-  return () => {
-    try {
-      unlinkSync(slot);
-    } catch {}
-  };
+  console.error(`heavy-gate: took ${want} of ${total} cores after ${Math.round((Date.now() - waitStart) / 1000)} s`);
+  return () => remove(runFile);
 };
 
 const quote = (arg) => (/^[\w./:=@,+-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`);
@@ -74,15 +116,15 @@ const main = async (argv) => {
   try {
     ({ values } = parseArgs({
       args: argv.slice(0, dash === -1 ? argv.length : dash),
-      options: { name: { type: "string", default: "heavy" }, slots: { type: "string", default: "2" } },
+      options: { cores: { type: "string" }, name: { type: "string" }, slots: { type: "string" } },
     }));
   } catch {}
-  const slots = Number(values?.slots);
-  if (!command || !Number.isInteger(slots) || slots < 1) {
+  const cores = values?.cores === undefined ? undefined : Number(values.cores);
+  if (!values || !command || (cores !== undefined && !(Number.isInteger(cores) && cores > 0))) {
     console.error(USAGE);
     process.exit(2);
   }
-  const release = await takeSlot({ name: values.name, slots, label: [command, ...args].join(" ") });
+  const release = await takeSlot({ cores, label: [command, ...args].join(" ") });
   // Node spawns a .cmd shim such as pnpm.cmd only through a shell (CVE-2024-27980), and the shell takes one command line.
   const child =
     process.platform === "win32"

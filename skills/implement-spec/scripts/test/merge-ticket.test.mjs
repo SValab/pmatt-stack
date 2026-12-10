@@ -22,11 +22,14 @@ const env = {
   TEMP: root,
   TMP: root,
   TMPDIR: root,
+  HEAVY_GATE_CORES: "4",
 };
 const passSuite = join(root, "pass.mjs");
 const failSuite = join(root, "fail.mjs");
 writeFileSync(passSuite, "console.log('suite ran');\n");
 writeFileSync(failSuite, "process.exit(1);\n");
+const markerSuite = join(root, "marker.mjs");
+writeFileSync(markerSuite, `import { existsSync } from "node:fs";\nprocess.exit(existsSync("broken.txt") ? 1 : 0);\n`);
 
 const git = (cwd, ...args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", env });
@@ -53,7 +56,7 @@ ${facts}
 |---|---|---|---|---|---|
 `;
 
-const setup = ({ suite = passSuite, remote = true } = {}) => {
+const setup = ({ suite = passSuite, remote = true, tickets = 1, facts = "" } = {}) => {
   const dir = mkdtempSync(join(root, "case-"));
   const repo = join(dir, "repo");
   const bare = join(dir, "remote.git");
@@ -62,13 +65,22 @@ const setup = ({ suite = passSuite, remote = true } = {}) => {
   git(dir, "init", "-q", "--bare", bare);
   git(repo, "remote", "add", "origin", bare);
   git(repo, "push", "-q", "origin", "int");
-  const worktree = join(dir, "wt-01");
-  git(repo, "worktree", "add", "-q", "-b", "int-01-x", worktree, "int");
+  const ids = Array.from({ length: tickets }, (_, i) => String(i + 1).padStart(2, "0"));
+  const worktrees = ids.map((id) => {
+    const worktree = join(dir, `wt-${id}`);
+    git(repo, "worktree", "add", "-q", "-b", `int-${id}-x`, worktree, "int");
+    return worktree;
+  });
   const runLog = join(dir, "run-log.md");
-  writeFileSync(runLog, LOG(`- Remote: ${remote ? "origin" : "none"}\n- Suite command: \`node "${suite}"\``));
-  return { dir, repo, bare, worktree, runLog };
+  writeFileSync(runLog, LOG(`- Remote: ${remote ? "origin" : "none"}\n- Suite command: \`node "${suite}"\`${facts}`));
+  const batch = ids.flatMap((id, i) => [id, `int-${id}-x`, worktrees[i]]);
+  return { dir, repo, bare, worktree: worktrees[0], worktrees, batch, runLog };
 };
-const mergesRows = (runLog) => readFileSync(runLog, "utf8").split("\n").filter((line) => /^\| 01 /.test(line));
+const mergesRows = (runLog) =>
+  readFileSync(runLog, "utf8")
+    .split("\n")
+    .filter((line) => /^\| \d\d \|/.test(line))
+    .map((row) => row.replace(/ \d+\.\d \|$/, " <minutes> |"));
 
 test("a fast-forward whose tree passed skips the suite, records, pushes, and removes the worktree", () => {
   const { repo, bare, worktree, runLog } = setup({ suite: failSuite });
@@ -86,7 +98,7 @@ test("a fast-forward whose tree passed skips the suite, records, pushes, and rem
 });
 
 test("a merge commit runs the suite once, logs its output, and records its minutes", () => {
-  const { dir, repo, bare, worktree, runLog } = setup({ remote: false });
+  const { dir, repo, bare, worktree, runLog } = setup({ remote: false, facts: "\n- Suite cores: 3" });
   const tip = commit(worktree, "b.txt", "b\n");
   commit(repo, "c.txt", "c\n");
   const before = git(bare, "rev-parse", "int");
@@ -95,11 +107,61 @@ test("a merge commit runs the suite once, logs its output, and records its minut
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
   assert.match(finished.stdout, /suite pass in \d+\.\d min; no remote/);
   const head = git(repo, "rev-parse", "--short=7", "HEAD");
-  assert.match(mergesRows(runLog)[0], new RegExp(`^\\| 01 \\| int-01-x \\| merge \\| ${head} \\| pass \\| \\d+\\.\\d \\|$`));
+  assert.deepEqual(mergesRows(runLog), [`| 01 | int-01-x | merge | ${head} | pass | <minutes> |`]);
   assert.equal(readFileSync(join(dir, "suite-logs", `01-${head}.log`), "utf8").trim(), "suite ran");
-  assert.match(finished.stderr, /heavy-gate: took .*int-gate/);
-  assert.deepEqual(readdirSync(join(root, "int-gate")), []);
+  assert.match(finished.stderr, /heavy-gate: took 3 of 4 cores/);
+  assert.deepEqual(readdirSync(join(root, "pmatt-heavy-gate")), []);
   assert.equal(git(bare, "rev-parse", "int"), before);
+});
+
+test("a batch whose suite passes runs it once at the last merge, records every ticket, and pushes once", () => {
+  const { dir, repo, bare, worktrees, batch, runLog } = setup({ tickets: 3 });
+  git(bare, "config", "core.logAllRefUpdates", "true");
+  worktrees.forEach((worktree, i) => commit(worktree, `t${i + 1}.txt`, "t\n"));
+  assert.equal(run(repo, "merge", "int-01-x", "int-02-x", "int-03-x").status, 0);
+  const finished = run(repo, "finish", runLog, ...batch);
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  const [last, second, first] = git(repo, "log", "--first-parent", "--format=%H", "-n", "3").split("\n").map((sha) => sha.slice(0, 7));
+  assert.deepEqual(mergesRows(runLog), [
+    `| 01 | int-01-x | fast-forward | ${first} | pass (batch ${last}) | 0 |`,
+    `| 02 | int-02-x | merge | ${second} | pass (batch ${last}) | 0 |`,
+    `| 03 | int-03-x | merge | ${last} | pass | <minutes> |`,
+  ]);
+  assert.deepEqual(readdirSync(join(dir, "suite-logs")), [`03-${last}.log`]);
+  assert.equal(git(bare, "rev-parse", "int"), git(repo, "rev-parse", "HEAD"));
+  assert.equal(git(bare, "reflog", "show", "--format=%H", "int").split("\n").length, 1);
+  assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [false, false, false]);
+  assert.deepEqual(finished.stdout.trim().split("\n").map((line) => line.split(" ", 1)[0]), ["01", "02", "03"]);
+});
+
+test("a failing batch is bisected to the merge that broke the suite, and the branch is reset to just before it", async (t) => {
+  for (const [name, breaker] of [
+    ["the second ticket breaks it", 2],
+    ["the first ticket, a fast-forward, breaks it", 1],
+  ]) {
+    await t.test(name, () => {
+      const { dir, repo, bare, worktrees, batch, runLog } = setup({ suite: markerSuite, tickets: 3 });
+      const base = git(repo, "rev-parse", "HEAD");
+      worktrees.forEach((worktree, i) => commit(worktree, i + 1 === breaker ? "broken.txt" : `t${i + 1}.txt`, "t\n"));
+      assert.equal(run(repo, "merge", "int-01-x", "int-02-x", "int-03-x").status, 0);
+      const merges = git(repo, "log", "--first-parent", "--format=%H", "-n", "3").split("\n").reverse();
+      const [m1, m2, m3] = merges.map((sha) => sha.slice(0, 7));
+      const finished = run(repo, "finish", runLog, ...batch);
+      assert.equal(finished.status, 1, finished.stdout + finished.stderr);
+      const target = breaker === 1 ? base : merges[0];
+      assert.equal(git(repo, "symbolic-ref", "--short", "HEAD"), "int");
+      assert.equal(git(repo, "rev-parse", "HEAD"), target);
+      assert.equal(git(bare, "rev-parse", "int"), target);
+      assert.deepEqual(mergesRows(runLog), breaker === 1 ? [] : [`| 01 | int-01-x | fast-forward | ${m1} | pass | <minutes> |`]);
+      assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [breaker === 1, true, true]);
+      assert.deepEqual(readdirSync(join(dir, "suite-logs")), breaker === 1 ? [`01-${m1}.log`, `03-${m3}.log`] : [`01-${m1}.log`, `02-${m2}.log`, `03-${m3}.log`]);
+      const lines = finished.stdout.trim().split("\n");
+      assert.deepEqual(lines.map((line) => line.split(" ", 1)[0]), ["01", "02", "03"]);
+      const culpritLog = join(dir, "suite-logs", `0${breaker}-${[m1, m2][breaker - 1]}.log`);
+      assert.ok(lines[breaker - 1].includes(`log ${culpritLog}; broke the suite; int reset to ${target.slice(0, 7)}`), lines[breaker - 1]);
+      for (const line of lines.slice(breaker)) assert.match(line, new RegExp(`int reset to ${target.slice(0, 7)}, merge it again$`));
+    });
+  }
 });
 
 const confirmScript = join(root, "confirm.mjs");
@@ -150,14 +212,21 @@ test("a failing suite records the failure, still cleans up, and exits 1", () => 
   assert.equal(existsSync(worktree), false);
 });
 
-test("a conflict aborts the merge and exits 3, leaving the integration branch as it was", () => {
-  const { repo, worktree } = setup();
-  commit(worktree, "a.txt", "ticket\n");
-  const before = commit(repo, "a.txt", "integration\n");
-  const merged = run(repo, "merge", "int-01-x");
+test("merge takes the branches in order, aborts and skips one that conflicts, and exits 3", () => {
+  const { repo, worktrees } = setup({ tickets: 3 });
+  commit(worktrees[0], "b.txt", "b\n");
+  commit(worktrees[1], "a.txt", "ticket\n");
+  commit(worktrees[2], "c.txt", "c\n");
+  commit(repo, "a.txt", "integration\n");
+  const merged = run(repo, "merge", "int-01-x", "int-02-x", "int-03-x");
   assert.equal(merged.status, 3, merged.stderr);
-  assert.match(merged.stdout, /conflict .*a\.txt/);
-  assert.equal(git(repo, "rev-parse", "HEAD"), before);
+  const [third, first] = git(repo, "log", "--first-parent", "--format=%h", "-n", "2").split("\n");
+  assert.deepEqual(merged.stdout.trim().split("\n"), [
+    `merged int-01-x into int: merge commit ${first}`,
+    "conflict merging int-02-x into int, merge aborted: a.txt",
+    `merged int-03-x into int: merge commit ${third}`,
+  ]);
+  assert.equal(git(repo, "show", "HEAD:a.txt"), "integration");
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 

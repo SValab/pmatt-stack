@@ -44,45 +44,69 @@ const facts = (runLog) => {
   };
 };
 
-const merge = ([ticketBranch]) => {
-  if (!ticketBranch) return usage();
-  const branch = gitValue("symbolic-ref", "--short", "HEAD");
-  if (!git("rev-parse", "--verify", "--quiet", `refs/heads/${ticketBranch}`).ok) throw new MergeError(`No branch ${ticketBranch}.`);
-  if (git("merge-base", "--is-ancestor", ticketBranch, "HEAD").ok) throw new MergeError(`${ticketBranch} is already in ${branch}.`);
-  if (git("merge", "--ff-only", ticketBranch).ok) {
+const mergeOne = (ticketBranch, branch, mayFastForward) => {
+  if (mayFastForward && git("merge", "--ff-only", ticketBranch).ok) {
     console.log(`merged ${ticketBranch} into ${branch}: fast-forward to ${gitValue("rev-parse", "--short", "HEAD")}`);
-    return 0;
+    return true;
   }
   const noFf = git("merge", "--no-ff", "--no-edit", ticketBranch);
   if (noFf.ok) {
     console.log(`merged ${ticketBranch} into ${branch}: merge commit ${gitValue("rev-parse", "--short", "HEAD")}`);
-    return 0;
+    return true;
   }
   if (!git("rev-parse", "--verify", "--quiet", "MERGE_HEAD").ok) throw new MergeError(noFf.out);
   const conflicted = git("diff", "--name-only", "--diff-filter=U").out.split("\n").filter(Boolean);
   gitValue("merge", "--abort");
   console.log(`conflict merging ${ticketBranch} into ${branch}, merge aborted: ${conflicted.join(", ")}`);
-  return CONFLICT;
+  return false;
 };
 
-const mergeKind = (ticketBranch) => {
-  const head = gitValue("rev-parse", "HEAD");
-  if (head === gitValue("rev-parse", ticketBranch)) return { head, kind: "fast-forward" };
-  const parents = gitValue("rev-list", "--parents", "-n", "1", "HEAD").split(" ").slice(1);
-  if (parents.length === 2 && parents[1] === gitValue("rev-parse", ticketBranch)) return { head, kind: "merge" };
-  throw new MergeError(`HEAD is neither ${ticketBranch} nor its merge commit. Run finish right after merge.`);
+const merge = (ticketBranches) => {
+  if (!ticketBranches.length) return usage();
+  const branch = gitValue("symbolic-ref", "--short", "HEAD");
+  for (const ticketBranch of ticketBranches) {
+    if (!git("rev-parse", "--verify", "--quiet", `refs/heads/${ticketBranch}`).ok) throw new MergeError(`No branch ${ticketBranch}.`);
+    if (git("merge-base", "--is-ancestor", ticketBranch, "HEAD").ok) throw new MergeError(`${ticketBranch} is already in ${branch}.`);
+  }
+  let merged = 0;
+  for (const ticketBranch of ticketBranches) if (mergeOne(ticketBranch, branch, merged === 0)) merged++;
+  return merged === ticketBranches.length ? 0 : CONFLICT;
 };
 
-const runSuite = async (command, logFile, gateName) => {
-  mkdirSync(dirname(logFile), { recursive: true });
-  const release = await takeSlot({ name: gateName, slots: 2, label: command });
-  const fd = openSync(logFile, "w");
+const short = (sha) => sha.slice(0, 7);
+
+const mergesOf = (tickets) => {
+  let commit = gitValue("rev-parse", "HEAD");
+  const merges = [];
+  for (let k = tickets.length - 1; k >= 0; k--) {
+    const ticket = tickets[k];
+    const tip = gitValue("rev-parse", ticket.ticketBranch);
+    const parents = gitValue("rev-list", "--parents", "-n", "1", commit).split(" ").slice(1);
+    if (parents.length === 2 && parents[1] === tip) {
+      merges.unshift({ ...ticket, kind: "merge", sha: commit });
+      commit = parents[0];
+    } else if (k === 0 && commit === tip) {
+      merges.unshift({ ...ticket, kind: "fast-forward", sha: commit });
+    } else {
+      throw new MergeError(`${short(commit)} is neither ${ticket.ticketBranch} nor its merge commit. Run finish right after merge, with the batch in merge order.`);
+    }
+  }
+  return merges;
+};
+
+const logOf = (job, entry) => join(dirname(resolve(job.runLog)), "suite-logs", `${entry.ticket}-${short(entry.sha)}.log`);
+
+const runSuite = async (job, entry) => {
+  const log = logOf(job, entry);
+  mkdirSync(dirname(log), { recursive: true });
+  const release = await takeSlot({ cores: job.cores, label: job.suite });
+  const fd = openSync(log, "w");
   const started = Date.now();
-  const result = spawnSync(command, { shell: true, stdio: ["ignore", fd, fd] });
+  const result = spawnSync(job.suite, { shell: true, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   release();
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
-  return { passed: result.status === 0, minutes, suite: result.status === 0 ? "pass" : `fail (exit ${result.status ?? result.signal})` };
+  return { passed: result.status === 0, minutes, log, suite: result.status === 0 ? "pass" : `fail (exit ${result.status ?? result.signal})` };
 };
 
 const changedFiles = () => git("diff", "--name-only").out.split("\n").filter(Boolean);
@@ -105,48 +129,99 @@ const confirmFormal = (command, logFile, gateName, sha) => {
   return { note: `sync commits moved to ${sha} in ${gitValue("rev-parse", "--short=7", "HEAD")}` };
 };
 
+const settle = (job, merges, run) => {
+  const last = merges.at(-1);
+  const sha = short(last.sha);
+  const shared = run.passed ? [] : [`suite failed, log ${run.log}`];
+  const notes = [];
+  if (job.confirm !== "none") {
+    const confirmed = confirmFormal(job.confirm, run.log.replace(/\.log$/, "-confirm.log"), job.branch, sha);
+    if (confirmed.problem) shared.push(confirmed.problem);
+    else notes.push(confirmed.note);
+  }
+  const rows = merges.map((entry) => {
+    const [suite, minutes] = entry === last ? [run.suite, run.minutes] : [`pass (batch ${sha})`, "0"];
+    const recorded = node("run-log.mjs", job.runLog, "add-merge", entry.ticket, entry.ticketBranch, entry.kind, short(entry.sha), suite, minutes);
+    return { entry, suite, minutes, recorded: recorded.ok ? [] : [`run log not updated: ${recorded.out}`] };
+  });
+  const pushed = job.remote === "none" ? { ok: true } : git("push", job.remote, job.branch);
+  const pushProblems = pushed.ok ? [] : [`push to ${job.remote} failed: ${pushed.out}`];
+  const pushNote = job.remote === "none" ? "no remote" : `pushed to ${job.remote}`;
+  return rows.map(({ entry, suite, minutes, recorded }) => {
+    const cleaned = node("cleanup-worktree.mjs", entry.worktree, entry.ticketBranch);
+    const problems = [...shared, ...recorded, ...pushProblems, ...(cleaned.ok ? [] : [`worktree not removed: ${cleaned.out}`])];
+    const line = `${entry.ticket} ${entry.kind} ${short(entry.sha)}: suite ${suite} in ${minutes} min; ${[...notes, pushNote].join("; ")}`;
+    return { line: problems.length ? `${line}; ${problems.join("; ")}` : line, ok: !problems.length };
+  });
+};
+
+const baseBefore = (branch, first) => {
+  if (first.kind === "merge") return gitValue("rev-parse", `${first.sha}^1`);
+  const positions = gitValue("reflog", "show", "--format=%H", `refs/heads/${branch}`).split("\n");
+  const at = positions.indexOf(first.sha);
+  const before = at === -1 ? undefined : positions.slice(at).find((sha) => sha !== first.sha);
+  if (!before) throw new MergeError(`The reflog of ${branch} does not show where it was before the fast-forward to ${short(first.sha)}. Reset it by hand.`);
+  return before;
+};
+
+const bisect = async (job, merges, headRun) => {
+  let [good, goodRun] = [0, undefined];
+  let [bad, badRun] = [merges.length, headRun];
+  try {
+    while (bad - good > 1) {
+      const mid = Math.floor((good + bad) / 2);
+      gitValue("checkout", "-q", "--detach", merges[mid - 1].sha);
+      const run = await runSuite(job, merges[mid - 1]);
+      if (run.passed) [good, goodRun] = [mid, run];
+      else [bad, badRun] = [mid, run];
+    }
+  } finally {
+    gitValue("checkout", "-q", job.branch);
+  }
+  const culprit = merges[bad - 1];
+  const target = good ? merges[good - 1].sha : baseBefore(job.branch, merges[0]);
+  const reset = git("reset", "-q", "--keep", target);
+  if (!reset.ok) throw new MergeError(`${culprit.ticket} broke the suite, log ${badRun.log}; git reset --keep ${short(target)} failed, so nothing was recorded: ${reset.out}`);
+  const resetNote = `${job.branch} reset to ${short(target)}`;
+  return [
+    ...(good ? settle(job, merges.slice(0, good), goodRun) : []),
+    {
+      ok: false,
+      line: `${culprit.ticket} ${culprit.kind} ${short(culprit.sha)}: suite ${badRun.suite} in ${badRun.minutes} min, log ${badRun.log}; broke the suite; ${resetNote}, merge it again after a fix`,
+    },
+    ...merges.slice(bad).map((entry) => ({ ok: false, line: `${entry.ticket} ${entry.kind} ${short(entry.sha)}: not tested on its own; ${resetNote}, merge it again` })),
+  ];
+};
+
 const finish = async (args) => {
   const passedAt = args.indexOf("--passed");
   const passed = passedAt === -1 ? null : args.splice(passedAt, 2)[1];
-  const [runLog, ticket, ticketBranch, worktree] = args;
-  if (!runLog || !ticket || !ticketBranch || !worktree || (passedAt !== -1 && !passed)) return usage();
+  const [runLog, ...triples] = args;
+  if (!runLog || !triples.length || triples.length % 3 || (passedAt !== -1 && !passed)) return usage();
   const fact = facts(runLog);
-  const suiteCommand = fact("Suite command");
-  const remote = fact("Remote");
-  const branch = gitValue("symbolic-ref", "--short", "HEAD");
-  const { head, kind } = mergeKind(ticketBranch);
-  const sha = head.slice(0, 7);
-
-  const tested = passed !== null && git("rev-parse", `${passed}^{commit}`).out === head;
-  const logFile = join(dirname(resolve(runLog)), "suite-logs", `${ticket}-${sha}.log`);
-  const run = tested ? { passed: true, minutes: "0", suite: `skipped (passed at ${sha})` } : await runSuite(suiteCommand, logFile, branch);
-  const problems = run.passed ? [] : [`suite failed, log ${logFile}`];
-  const notes = [];
-  const confirmCommand = fact("Confirm command", "none");
-  if (confirmCommand !== "none") {
-    const confirmed = confirmFormal(confirmCommand, logFile.replace(/\.log$/, "-confirm.log"), branch, sha);
-    if (confirmed.problem) problems.push(confirmed.problem);
-    else notes.push(confirmed.note);
-  }
-
-  const recorded = node("run-log.mjs", runLog, "add-merge", ticket, ticketBranch, kind, sha, run.suite, run.minutes);
-  if (!recorded.ok) problems.push(`run log not updated: ${recorded.out}`);
-  if (remote !== "none") {
-    const pushed = git("push", remote, branch);
-    if (!pushed.ok) problems.push(`push to ${remote} failed: ${pushed.out}`);
-  }
-  const cleaned = node("cleanup-worktree.mjs", worktree, ticketBranch);
-  if (!cleaned.ok) problems.push(`worktree not removed: ${cleaned.out}`);
-
-  const pushNote = remote === "none" ? "no remote" : `pushed to ${remote}`;
-  console.log(`${ticket} ${kind} ${sha}: suite ${run.suite} in ${run.minutes} min; ${[...notes, pushNote].join("; ")}${problems.length ? `; ${problems.join("; ")}` : ""}`);
-  return problems.length ? 1 : 0;
+  const job = {
+    runLog,
+    suite: fact("Suite command"),
+    remote: fact("Remote"),
+    confirm: fact("Confirm command", "none"),
+    cores: Number(fact("Suite cores", "")),
+    branch: gitValue("symbolic-ref", "--short", "HEAD"),
+  };
+  const merges = mergesOf(
+    Array.from({ length: triples.length / 3 }, (_, i) => ({ ticket: triples[3 * i], ticketBranch: triples[3 * i + 1], worktree: triples[3 * i + 2] })),
+  );
+  const last = merges.at(-1);
+  const tested = passed !== null && git("rev-parse", `${passed}^{commit}`).out === last.sha;
+  const run = tested ? { passed: true, minutes: "0", log: logOf(job, last), suite: `skipped (passed at ${short(last.sha)})` } : await runSuite(job, last);
+  const results = run.passed || merges.length === 1 ? settle(job, merges, run) : await bisect(job, merges, run);
+  for (const { line } of results) console.log(line);
+  return results.every(({ ok }) => ok) ? 0 : 1;
 };
 
 const usage = () => {
   console.error(
-    "Usage: node merge-ticket.mjs merge <ticket-branch>\n" +
-      "       node merge-ticket.mjs finish <run-log.md> <ticket> <ticket-branch> <worktree> [--passed <sha>]",
+    "Usage: node merge-ticket.mjs merge <ticket-branch> [<ticket-branch> ...]\n" +
+      "       node merge-ticket.mjs finish <run-log.md> <ticket> <ticket-branch> <worktree> [<ticket> <ticket-branch> <worktree> ...] [--passed <sha>]",
   );
   return 2;
 };

@@ -1,14 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../heavy-gate.mjs", import.meta.url));
 const root = mkdtempSync(join(tmpdir(), "heavy-gate-"));
-const env = { ...process.env, TEMP: root, TMP: root, TMPDIR: root };
 
 const hold = join(root, "hold.mjs");
 writeFileSync(
@@ -21,9 +20,13 @@ setInterval(() => existsSync(join(dir, "release")) && process.exit(0), 50);
 `,
 );
 
-const startGate = (...args) => {
+const machine = () => {
+  const temp = mkdtempSync(join(root, "machine-"));
+  return { registry: join(temp, "pmatt-heavy-gate"), env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp, HEAVY_GATE_CORES: "4" } };
+};
+const startGate = (env, ...args) => {
   const child = spawn(process.execPath, [script, ...args], { env, encoding: "utf8" });
-  const run = { stderr: "" };
+  const run = { stderr: "", kill: () => child.kill() };
   child.stderr.on("data", (chunk) => (run.stderr += chunk));
   run.done = new Promise((resolve) => child.on("exit", (status) => resolve(status)));
   return run;
@@ -35,33 +38,86 @@ const until = async (condition, what) => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 };
+const startedIn = (dir) => readdirSync(dir).filter((file) => file.startsWith("started-")).length;
 
-test("two runs go at once, and a third waits until a slot frees", async () => {
+test("runs go at once while their cores fit the budget, and the next run waits until cores free", async () => {
+  const { env, registry } = machine();
   const dir = mkdtempSync(join(root, "runs-"));
-  const started = () => readdirSync(dir).filter((file) => file.startsWith("started-")).length;
-  const runs = [1, 2, 3].map(() => startGate("--name", "three", "--", process.execPath, hold, dir));
+  const runs = [1, 2].map(() => startGate(env, "--cores", "2", "--", process.execPath, hold, dir));
   try {
-    await until(() => started() === 2 && runs.some((run) => /busy, waiting/.test(run.stderr)), "two runs and one waiter");
-    assert.equal(started(), 2);
+    await until(() => startedIn(dir) === 2, "two runs");
+    runs.push(startGate(env, "--cores", "1", "--", process.execPath, hold, dir));
+    await until(() => /busy, waiting|took/.test(runs[2].stderr), "the third run to wait or take");
+    assert.match(runs[2].stderr, /busy, waiting/);
+    assert.equal(startedIn(dir), 2);
   } finally {
     writeFileSync(join(dir, "release"), "");
   }
   assert.deepEqual(await Promise.all(runs.map((run) => run.done)), [0, 0, 0]);
-  assert.equal(started(), 3);
-  assert.deepEqual(readdirSync(join(root, "three-gate")), []);
+  assert.equal(startedIn(dir), 3);
+  assert.deepEqual(readdirSync(registry), []);
 });
 
-test("a slot whose pid is dead is taken back, and the command's exit code passes through", () => {
-  const gate = join(root, "dead-gate");
-  mkdirSync(gate);
+test("a later run that would fit waits behind an earlier waiting run", async () => {
+  const { env } = machine();
+  const dir = mkdtempSync(join(root, "runs-"));
+  const holder = startGate(env, "--cores", "3", "--", process.execPath, hold, dir);
+  const waiters = [];
+  try {
+    await until(() => startedIn(dir) === 1, "the holder");
+    waiters.push(startGate(env, "--cores", "4", "--", process.execPath, hold, dir));
+    await until(() => /busy, waiting/.test(waiters[0].stderr), "the big run to wait");
+    waiters.push(startGate(env, "--cores", "1", "--", process.execPath, hold, dir));
+    await until(() => /busy, waiting|took/.test(waiters[1].stderr), "the small run to wait or take");
+    assert.match(waiters[1].stderr, /busy, waiting/);
+  } finally {
+    waiters.forEach((run) => run.kill());
+    writeFileSync(join(dir, "release"), "");
+  }
+  await Promise.all(waiters.map((run) => run.done));
+  assert.equal(await holder.done, 0);
+  assert.equal(startedIn(dir), 1);
+});
+
+test("a run takes the cores it asks for, half the HEAVY_GATE_CORES budget by default, and at most the budget", async (t) => {
+  for (const [name, args, took] of [
+    ["no request", [], "took 2 of 4 cores"],
+    ["a request", ["--cores", "3"], "took 3 of 4 cores"],
+    ["a request above the budget", ["--cores", "9"], "took 4 of 4 cores"],
+    ["the old --name and --slots form", ["--name", "int", "--slots", "2"], "took 2 of 4 cores"],
+  ]) {
+    await t.test(name, () => {
+      const { env } = machine();
+      const result = spawnSync(process.execPath, [script, ...args, "--", process.execPath, "-e", ""], { env, encoding: "utf8", timeout: 15000 });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, new RegExp(took));
+    });
+  }
+});
+
+test("an abandoned run or waiter is taken back, and the command's exit code passes through", async (t) => {
   const deadPid = spawnSync(process.execPath, ["-e", ""]).pid;
-  writeFileSync(join(gate, "slot-0"), `${deadPid} ${Date.now()} node old`);
-  const result = spawnSync(process.execPath, [script, "--name", "dead", "--slots", "1", "--", process.execPath, "-e", "process.exit(7)"], {
-    env,
-    encoding: "utf8",
-    timeout: 15000,
-  });
-  assert.equal(result.status, 7, result.stderr);
-  assert.match(result.stderr, /took .*slot-0 after 0 s/);
-  assert.equal(existsSync(join(gate, "slot-0")), false);
+  const sevenHoursAgo = Date.now() - 7 * 60 * 60 * 1000;
+  const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+  for (const [name, file, pid, started, touched] of [
+    ["a run whose pid is dead", `run-${deadPid}-1-x`, deadPid, Date.now(), new Date()],
+    ["a run older than six hours", `run-${process.pid}-1-x`, process.pid, sevenHoursAgo, new Date()],
+    ["a waiter whose pid is dead", `wait-1-${deadPid}-x`, deadPid, 1, new Date()],
+    ["a waiter that stopped polling a minute ago", `wait-1-${process.pid}-x`, process.pid, 1, twoMinutesAgo],
+  ]) {
+    await t.test(name, () => {
+      const { env, registry } = machine();
+      mkdirSync(registry);
+      writeFileSync(join(registry, file), JSON.stringify({ pid, started, cores: 4, label: "node old" }));
+      utimesSync(join(registry, file), touched, touched);
+      const result = spawnSync(process.execPath, [script, "--", process.execPath, "-e", "process.exit(7)"], {
+        env,
+        encoding: "utf8",
+        timeout: 15000,
+      });
+      assert.equal(result.status, 7, result.stderr);
+      assert.match(result.stderr, /took 2 of 4 cores after 0 s/);
+      assert.deepEqual(readdirSync(registry), []);
+    });
+  }
 });
