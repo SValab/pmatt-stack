@@ -37,8 +37,8 @@ const facts = (runLog) => {
     }),
   );
   const repo = repoName();
-  return (key) => {
-    const value = found.get(`${key} (${repo})`) ?? found.get(key);
+  return (key, fallback) => {
+    const value = found.get(`${key} (${repo})`) ?? found.get(key) ?? fallback;
     if (value === undefined) throw new MergeError(`The Facts block of ${runLog} has no "- ${key}:" line.`);
     return value;
   };
@@ -85,6 +85,26 @@ const runSuite = async (command, logFile, gateName) => {
   return { passed: result.status === 0, minutes, suite: result.status === 0 ? "pass" : `fail (exit ${result.status ?? result.signal})` };
 };
 
+const changedFiles = () => git("diff", "--name-only").out.split("\n").filter(Boolean);
+
+const confirmFormal = (command, logFile, gateName, sha) => {
+  const before = new Set(changedFiles());
+  mkdirSync(dirname(logFile), { recursive: true });
+  const fd = openSync(logFile, "w");
+  const result = spawnSync(command, {
+    shell: true,
+    stdio: ["ignore", fd, fd],
+    env: { ...process.env, HEAVY_GATE: join(here, "heavy-gate.mjs"), HEAVY_GATE_NAME: gateName },
+  });
+  closeSync(fd);
+  if (result.status !== 0) return { problem: `confirm command failed (exit ${result.status ?? result.signal}), log ${logFile}` };
+  const moved = changedFiles().filter((file) => !before.has(file));
+  if (!moved.length) return { note: "sync commits already current" };
+  const committed = git("commit", "-q", "-m", `Confirm formal checks at ${sha}`, "--", ...moved);
+  if (!committed.ok) return { problem: `confirm commit failed: ${committed.out}` };
+  return { note: `sync commits moved to ${sha} in ${gitValue("rev-parse", "--short=7", "HEAD")}` };
+};
+
 const finish = async (args) => {
   const passedAt = args.indexOf("--passed");
   const passed = passedAt === -1 ? null : args.splice(passedAt, 2)[1];
@@ -101,6 +121,13 @@ const finish = async (args) => {
   const logFile = join(dirname(resolve(runLog)), "suite-logs", `${ticket}-${sha}.log`);
   const run = tested ? { passed: true, minutes: "0", suite: `skipped (passed at ${sha})` } : await runSuite(suiteCommand, logFile, branch);
   const problems = run.passed ? [] : [`suite failed, log ${logFile}`];
+  const notes = [];
+  const confirmCommand = fact("Confirm command", "none");
+  if (confirmCommand !== "none") {
+    const confirmed = confirmFormal(confirmCommand, logFile.replace(/\.log$/, "-confirm.log"), branch, sha);
+    if (confirmed.problem) problems.push(confirmed.problem);
+    else notes.push(confirmed.note);
+  }
 
   const recorded = node("run-log.mjs", runLog, "add-merge", ticket, ticketBranch, kind, sha, run.suite, run.minutes);
   if (!recorded.ok) problems.push(`run log not updated: ${recorded.out}`);
@@ -112,7 +139,7 @@ const finish = async (args) => {
   if (!cleaned.ok) problems.push(`worktree not removed: ${cleaned.out}`);
 
   const pushNote = remote === "none" ? "no remote" : `pushed to ${remote}`;
-  console.log(`${ticket} ${kind} ${sha}: suite ${run.suite} in ${run.minutes} min; ${pushNote}${problems.length ? `; ${problems.join("; ")}` : ""}`);
+  console.log(`${ticket} ${kind} ${sha}: suite ${run.suite} in ${run.minutes} min; ${[...notes, pushNote].join("; ")}${problems.length ? `; ${problems.join("; ")}` : ""}`);
   return problems.length ? 1 : 0;
 };
 

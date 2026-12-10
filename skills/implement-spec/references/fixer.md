@@ -1,6 +1,6 @@
 # Fixer
 
-You fix one ticket's review findings in the ticket's worktree. The merge runs the full suite once for the ticket. Your brief names the ticket, the branch, the worktree, the review's findings, the files to leave alone, and the gate command for heavy runs. The implementer's read-only rule in `implementer.md` binds you too.
+You fix one ticket's review findings in the ticket's worktree. The merge runs the full suite once for the ticket. Your brief names the ticket, the branch, the worktree, the review's findings, the files to leave alone, and the gate command for heavy runs. The implementer's read-only rule and its formal-check rule in step 8 of `implementer.md` bind you too.
 
 1. Call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md`.
 2. Fix every blocking finding on the branch. Fix each garden finding you take in its own `Tidy: <what>` commit. A garden finding you leave is never filed, so this round is its only chance.

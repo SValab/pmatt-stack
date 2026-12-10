@@ -102,6 +102,43 @@ test("a merge commit runs the suite once, logs its output, and records its minut
   assert.equal(git(bare, "rev-parse", "int"), before);
 });
 
+const confirmScript = join(root, "confirm.mjs");
+writeFileSync(
+  confirmScript,
+  `import { existsSync, writeFileSync } from "node:fs";
+if (process.argv[2] === "fail") process.exit(1);
+writeFileSync("skill.md", "Last confirmed at gate " + process.env.HEAVY_GATE_NAME + " " + existsSync(process.env.HEAVY_GATE) + "\\n");
+`,
+);
+
+test("finish runs the confirm command through the gate and commits only the files it moved", async (t) => {
+  for (const [name, argument] of [["moves", ""], ["fails", " fail"]]) {
+    await t.test(name, () => {
+      const { repo, bare, worktree, runLog } = setup();
+      commit(repo, "skill.md", "Last confirmed at old\n");
+      writeFileSync(runLog, LOG(`- Remote: origin\n- Suite command: node "${passSuite}"\n- Confirm command: node "${confirmScript}"${argument}`));
+      const tip = commit(worktree, "b.txt", "b\n");
+      run(repo, "merge", "int-01-x");
+      const merged = git(repo, "rev-parse", "HEAD");
+      writeFileSync(join(repo, "a.txt"), "unrelated edit\n");
+      const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree, "--passed", tip);
+      assert.equal(git(repo, "status", "--porcelain", "a.txt"), "M a.txt");
+      if (argument) {
+        assert.equal(finished.status, 1);
+        assert.match(finished.stdout, /confirm command failed \(exit 1\)/);
+        assert.equal(git(repo, "rev-parse", "HEAD"), merged);
+        return;
+      }
+      assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+      assert.match(finished.stdout, /sync commits moved to [0-9a-f]{7}/);
+      assert.equal(git(repo, "log", "-1", "--format=%s"), `Confirm formal checks at ${merged.slice(0, 7)}`);
+      assert.equal(git(repo, "rev-parse", "HEAD^"), merged);
+      assert.equal(git(repo, "show", "HEAD:skill.md"), "Last confirmed at gate int true");
+      assert.equal(git(bare, "rev-parse", "int"), git(repo, "rev-parse", "HEAD"));
+    });
+  }
+});
+
 test("a failing suite records the failure, still cleans up, and exits 1", () => {
   const { repo, worktree, runLog } = setup({ suite: failSuite, remote: false });
   commit(worktree, "b.txt", "b\n");

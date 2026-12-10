@@ -12,6 +12,7 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 - Suite command: `<the repo's full test command>`
 - Suite minutes: <minutes of one full run on the base>
 - Slow command: `<the test plan's Slow run, or none>`
+- Confirm command: `<the command that rechecks every formal skill and moves its sync commit, such as its check command with --confirm, or none>`
 - <each other fact that overrides a default of the skill, such as ports already taken>
 
 ## Uncovered patterns
