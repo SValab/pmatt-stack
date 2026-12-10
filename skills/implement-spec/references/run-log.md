@@ -11,8 +11,10 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 - Integration branch: <branch>, cut from <base> at <sha>
 - Suite command: `<the repo's full test command>`
 - Suite minutes: <minutes of one full run on the base>
+- Suite cores: <the suite's worker count, which finish passes to the gate>
 - Slow command: `<the test plan's Slow run, or none>`
-- Confirm command: `<the command that rechecks every formal skill and moves its sync commit, such as its check command with --confirm, or none>`
+- Confirm command: `<the command that runs every formal skill's merge tier and moves its sync commit, such as its check command with --confirm, or none>`
+- Deep formal command: `<the command that runs every formal skill's deep tier, such as its check command with --deep, or none>`
 - <each other fact that overrides a default of the skill, such as ports already taken>
 
 ## Uncovered patterns
@@ -39,7 +41,7 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 |---|---|
 ```
 
-`merge-ticket.mjs finish` reads `Remote:` and `Suite command:` from the Facts block, and refuses to run without them. In a hub, write one of each per code repo, as `- Remote (<repo folder>): ...`. A scoped line wins over the plain one.
+`merge-ticket.mjs finish` reads `Remote:` and `Suite command:` from the Facts block, and refuses to run without them. It reads `Suite cores:` and `Confirm command:` when present. In a hub, write one of each per code repo, as `- Remote (<repo folder>): ...`. A scoped line wins over the plain one.
 
 Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`.
 

@@ -27,7 +27,7 @@ The user gives you the scratch folder that holds the tickets, such as `.scratch/
 
    **Turn a repeated breach into a check** (the `encode-lessons-in-structure` principle). Track the rules each report lists under `Rules cited`. When a rule appears in a second report and a script could decide it, spawn a subagent with step 2's settings, before the next ticket. Brief it to add a check for the rule to the repo's check command, creating that command if none exists. Tell it to prefer a linter rule the repo already runs, then a test, then a script. Tell it to fix every existing breach in the check's commit, run the full suite once so the check lands green, commit to the work branch, and report either the check or that no script can decide the rule. A rule that needs judgment stays with the reviewer.
 
-4. When two or more tickets are done, spawn one subagent with step 2's settings, briefed to call the Skill tool with `pmatt-stack:consolidate-tests` with the diff since the work branch left the default branch as the scope, commit to the work branch, and report. When `CODING_STANDARDS.md` names a Slow run in its test plan, brief it to run that once at the end too.
+4. When two or more tickets are done, spawn one subagent with step 2's settings, briefed to call the Skill tool with `pmatt-stack:consolidate-tests` with the diff since the work branch left the default branch as the scope, commit to the work branch, and report. When `CODING_STANDARDS.md` names a Slow run in its test plan, brief it to run that once at the end too, and the `deep` tier of each `formal-*` skill whose model the work changed.
 
 5. Outside a hub, when any ticket is done and the repo has a remote, push the work branch. If the branch has no PR, open one with `pmatt-stack:pr`.
 

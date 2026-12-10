@@ -24,7 +24,7 @@ Then call the Skill tool with `pmatt-stack:code-review`, with the pre-ticket com
 - Make each garden finding you take in its own `Tidy: <what>` commit. Leave the rest unfiled.
 - File each spec-bug, spec-gap, and follow-up finding where `garden-within-the-diff` puts its kind.
 
-Follow the `formal-*` row in `pmatt-rules` for each `formal-*` skill in `.claude/skills/` whose coverage record names a file in `git diff --name-only <pre-ticket commit>`. Then run the full suite once, and the test plan's Slow run when `CODING_STANDARDS.md` names one.
+Follow the `formal-*` row in `pmatt-rules` for each `formal-*` skill in `.claude/skills/` whose coverage record names a file in `git diff --name-only <pre-ticket commit>`. Then run the full suite once, the test plan's Slow run when `CODING_STANDARDS.md` names one, and each such skill's `deep` tier when its model changed since the last `deep` pass.
 
 Shape the commits as the `pr` skill's Commits step says. Then verify each criterion only the running app can show, as [references/app-criteria.md](references/app-criteria.md) says. Do not rebase afterward.
 

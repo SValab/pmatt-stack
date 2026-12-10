@@ -47,6 +47,7 @@ On top of whatever the repo documents, the Standards axis always carries the **s
 Every finding on either axis gets one of the five kinds in the `garden-within-the-diff` principle: blocking, garden, spec bug, spec gap, or follow-up. Call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md` now, because the implementer reads the same limits. Sort each Standards finding this way:
 
 - A breach of a documented standard is blocking. When `CODING_STANDARDS.md` has a `## Test plan`, a test at a seam the plan does not give for its behaviour, and a second test of a behaviour an existing test already covers, are breaches.
+- A finding that asks for a test names the break it would catch: a concrete edit to the diff's code that every current test still passes. A finding with no such break is dropped, because a test for a case that cannot happen adds suite minutes and catches nothing.
 - A baseline smell inside the diff's area whose fix is one of the allowed kinds is garden.
 - Any other smell is a follow-up, even in code the spec changed. A follow-up that fails the filing bar stays in the report, unfiled.
 
@@ -64,6 +65,8 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
+
+When the test plan names a Mutation run, run it on the diff's changed lines now. Each mutant that survives on a line the diff added is a blocking finding for the Standards axis, unless the mutant changes no behaviour a caller can see.
 
 When `docs/agents/scope.md` exists, read it. This file, the scope record, names who uses the project, how many processes run it, where it runs, and what is out of scope. Drop from the report any finding about a case that the scope record rules out.
 
