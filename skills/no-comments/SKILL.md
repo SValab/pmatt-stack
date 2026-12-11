@@ -15,7 +15,7 @@ Use the caller's files or diff. Otherwise use the current diff against the base 
 
 ## Shortcut markers
 
-A shortcut marker is a one-line comment that records a deliberate shortcut, its ceiling, and the upgrade path, per the `principles` skill's `laziness-protocol`. The ceiling is the point where the shortcut stops being good enough. Legacy `ponytail:` comments are shortcut markers. Every shortcut marker is a keep and never counts as a finding. If Comment Sicko deleted one, restore it.
+A shortcut marker is a one-line comment that records a deliberate shortcut, its ceiling, and the upgrade path, per the `principles` skill's `laziness-protocol`. The ceiling is the point where the shortcut stops being good enough. Legacy `ponytail:` comments are shortcut markers. Every shortcut marker is a keep and never counts as a finding. If Comment Sicko deleted one, restore it. The one exception is a moved marker that steps 4 to 6 made false: step 7 deletes or corrects it.
 
 ## Moved comments
 
@@ -39,5 +39,10 @@ The change did not write a moved comment, so a moved comment is a keep and never
 4. Fix trivial accepted flags directly by deleting a dead path, dropping a parameter, or using the real API. If any fix needs a shape, run the `architect` skill once for the accepted set and surrounding code. Stop at the sketch. Architect shapes. Step 5 implements.
 5. Implement the smallest root-cause fix in scope. Remove every named workaround. If the root cause is out of scope, land the smallest in-scope fix and report the rest open. The `principles` skill's `fix-root-causes` and `redesign-from-first-principles` guide intent only. Neither authorizes widening the fence nor fixing instances outside it. Never bolt on symptom guards.
 6. Constraint comments say `do not remove`, `do not change wording`, or `talk to X before changing`. Leave keeps about things we cannot change. Offer the cheapest in-scope type, runtime, test, or CI lint, and wait for the user's approval. A headless run does not stop for this offer, because the deletion is reversible and the report carries the offer. A headless run encodes only when the caller's prompt approves encodings in advance. If approved, encode then delete. Otherwise delete, report the constraint open, and sketch out-of-scope work.
-7. Check each remaining moved comment against every condition again, because steps 4 to 6 can change the code that the comment describes. If steps 4 to 6 made a comment false, delete that comment. If a comment fails any other condition, leave the comment in place and report the condition as open work.
-8. Report the deletion count, moved comments, refuted moved comments, restored comments, reruns, architect sketch, fixes, encoding offers, encodings, unenforced constraints, and other open work.
+7. Check each remaining moved comment against every condition again, because steps 4 to 6 can change the code that the comment describes. If steps 4 to 6 made a comment false, delete that comment. For a moved shortcut marker, these rules win over its keep:
+   - When steps 4 to 6 removed the marker's shortcut, the marker is false. Delete it.
+   - When the shortcut remains but its ceiling or upgrade path changed, correct the marker to match the code.
+   - Leave every other marker as it is.
+
+   If a comment fails any other condition, leave the comment in place and report the condition as open work.
+8. Report the deletion count, moved comments, refuted moved comments, deleted and corrected shortcut markers, restored comments, reruns, architect sketch, fixes, encoding offers, encodings, unenforced constraints, and other open work.
