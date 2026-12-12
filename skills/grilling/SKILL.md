@@ -23,7 +23,7 @@ Classify each question as the classify row in **pmatt-rules** says. Grilling add
 
 Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Each round has two parts.
 
-**Decisions I made.** For each Decide question in the frontier, show the question, every option you weighed, the option you took, and your full reasoning. Give each decision the same detail you would give if you asked the user that question. The user overrides a decision by naming it.
+**Decisions I made.** For each Decide question in the frontier, show the question, every option you weighed, the option you took, and your full reasoning with regards to this decision. Give each decision the same detail you would give if you asked the user that question. The user overrides a decision by naming it.
 
 **Questions.** Ask every Ask question in the frontier in one round, as plain text in the reply. Number each question and give your recommended answer. Then wait for the user's answers before the next round.
 
@@ -35,7 +35,7 @@ Format a round like so:
 **D1** - **<decision title>**: <the question>
 - Options: <every option you weighed>
 - Took: <the option you took>
-- Why: <your full reasoning>
+- Why: <your full reasoning with regards to this decision>
 
 ---
 
