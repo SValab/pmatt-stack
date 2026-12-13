@@ -42,7 +42,7 @@ For a run with nobody at the keyboard, such as a factory or a script, start `cla
 - Bun, for the PR watcher that the babysit and shipping playbooks run.
 - `gh` signed in to GitHub, or `glab` for GitLab. The PR watcher covers GitHub only.
 - Java 11 or later and TLC (`tla2tools.jar`), for `statechart` and the `formal-*` skills. With mise installed, the first `statechart` run installs both.
-- The `feature-map` skill and its `fmap` CLI, installed in each product repo. The build skills, `create-verification-skill`, and `maintain-verification-skill` call it there.
+- The [`feature-map`](https://github.com/SValab/feature-map) skill and its `fmap` CLI, installed in each product repo. This plugin needs a version whose map schema is 0.2 or later. The build skills, `create-verification-skill`, and `maintain-verification-skill` call it there.
 
 ## Layout
 

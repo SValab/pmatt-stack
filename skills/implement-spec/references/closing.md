@@ -14,4 +14,4 @@ Tell the user:
 - each **Needs** line from every ticket, as "Not checked here: <claim>. Needs <place>." Needs lines never block a ticket or the PR;
 - each change to a live system that the run log records, as "Live system touched: <system>: <what changed>".
 
-When the PR is ready, tell the user that, on request, the `pmatt-mode` babysit playbook gets it to merge-ready and the shipping playbook lands it. Tell them that `/pmatt-stack:maintain-verification-skill` keeps the `verify-<app>` skill and the feature map current, and that `.feature-map/views/` holds the pages a stakeholder reads.
+When the PR is ready, tell the user that, on request, the `pmatt-mode` babysit playbook gets it to merge-ready and the shipping playbook lands it. Tell them that `/pmatt-stack:maintain-verification-skill` keeps the `verify-<app>` skill and the feature map current, and that `fmap manual` builds the pages a stakeholder reads, under `.feature-map/manual/`.

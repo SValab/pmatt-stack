@@ -12,7 +12,7 @@ When the work has no surface a user drives, brief it with only the Synchronize b
 - Run every action in the map with `fmap action run`, and import each run with `fmap import`, so the runs also check the old features for regressions. Import a failed run only when the product caused the failure, not when the environment did.
 - For each unticked criterion that only the running app can show, use the imported run of the action whose `outcome` the criterion names. When no action has that `outcome`, drive the criterion through the `verify-<app>` skill.
 - Skip each ticket's **Needs** lines and report neither `PASS` nor `FAIL` for them, because they are claims only the full system can prove.
-- Run `fmap validate` until it reports no errors, then run `fmap views` and commit the map's changes.
+- Run `fmap validate` until it reports no errors, then commit the map's changes. Unless a revision is still open or a task is in progress, run `fmap compact` and commit the map again.
 - Report one verdict for each feature and criterion, with the run folder or evidence path:
   - `PASS`: an imported run passed, or the verifier exercised it and it held.
   - `COVERED-BY-TESTS`: the verifier did not exercise it, and a named test result is the only evidence.
