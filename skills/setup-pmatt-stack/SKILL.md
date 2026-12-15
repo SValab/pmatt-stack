@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Setup pmatt-stack
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Scaffold the per-repo configuration that the planning, triage, and building skills read at run time:
 
 - **Issue tracker**: where specs and tickets live. Local markdown under `.scratch/`, GitHub, or GitLab.

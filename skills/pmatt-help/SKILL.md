@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # pmatt help
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Answer the user's question about pmatt-stack, hand them a prompt they can send, and name the file the answer came from. Never start the work. The user asked which way to go, and a run spends real tokens, so let them send the prompt.
 
 A message that asks for work, such as "use pmatt-stack to fix this bug", is still not yours to do. Give them the prompt to send with `/pmatt-stack:pmatt-mode` in front, and stop.

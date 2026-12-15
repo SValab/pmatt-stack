@@ -5,6 +5,8 @@ description: "Keeps a reviewable decision trail for long or unattended work: an 
 
 # Show me your work
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Keep one canonical log.
 
 ## The format

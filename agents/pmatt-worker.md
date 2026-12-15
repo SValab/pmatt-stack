@@ -6,7 +6,7 @@ model: inherit
 
 # pmatt worker
 
-Call the Skill tool with `pmatt-stack:pmatt-rules` before any work.
+Call the Skill tool with `pmatt-stack:pmatt-rules` before any work. On Codex, read [codex.md](../skills/pmatt-rules/codex.md) first.
 
 This run is headless, and you own it: the plan, the task list, and every Agent spawn. Nobody is at the keyboard, and the caller reads only your final message.
 

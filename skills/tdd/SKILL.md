@@ -5,6 +5,8 @@ description: Test-driven development. Use when the user wants to build features 
 
 # Test-Driven Development
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 TDD is the red → green loop. Consult every section on every cycle.
 
 Read `GLOSSARY.md`, if it exists, so test names match the domain language, and respect the ADRs in the area you touch.

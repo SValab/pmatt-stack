@@ -5,6 +5,8 @@ description: "Model-checks a TLA+ spec of a system that moves between states, su
 
 # Statechart
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Draw how a TLA+ system moves between states, or how a Lean 4 proof works, in the operator's words.
 
 ## Pick the path

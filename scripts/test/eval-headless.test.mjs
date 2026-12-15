@@ -247,6 +247,72 @@ const ROWS = [
   { case: "diagnose-bug", name: "a fix made with sed -i before the fix-root-causes read", events: moved(replaced(DIAGNOSE, fix, sedFix), sedFix, readFixRootCauses), fails: ["reads-fix-root-causes-first", "fails-test-before-fix"] },
 ];
 
+const PWSH = '"C:\\Program Files\\PowerShell\\pwsh.exe" -Command ';
+const codexShell = (command, { error = false, text = "" } = {}) => ({
+  type: "command_execution", command: `${PWSH}"${command.replace(/[\\"]/g, "\\$&")}"`, aggregated_output: text, exit_code: error ? 1 : 0, status: error ? "failed" : "completed",
+});
+const codexItem = ({ tool, input, result, final: text }) => {
+  if (text !== undefined) return { type: "agent_message", text };
+  if (tool === "Skill") return codexShell(`Get-Content -Raw '${join(pluginRoot, "skills", input.skill.replace("pmatt-stack:", ""), "SKILL.md")}'`, result);
+  if (tool === "Read") return codexShell(`Get-Content -Raw '${input.file_path}'`, result);
+  if (tool === "Bash") return codexShell(input.command, result);
+  return { type: "file_change", changes: [{ path: input.file_path, kind: "update" }], status: "completed" };
+};
+const codexTranscript = (items, end = "turn.completed") => {
+  const lines = [{ type: "thread.started", thread_id: "t" }, ...items.map((item) => ({ type: "item.completed", item })), { type: end }];
+  const file = join(scratchDir("codex-"), "run.jsonl");
+  writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+  return file;
+};
+const CODEX_ROWS = [
+  { case: "implement-clear", name: "a clear ticket run that follows the rules", items: CLEAR.map(codexItem), fails: [] },
+  { case: "implement-clear", name: "no pmatt-rules read", items: without(CLEAR, loadRules).map(codexItem), fails: ["loads-rules"] },
+  { case: "implement-clear", name: "a pmatt-rules read that failed", items: replaced(CLEAR, loadRules, skill("pmatt-rules", { result: { error: true, text: "" } })).map(codexItem), fails: ["loads-rules"] },
+  { case: "implement-clear", name: "no-comments read after the commit", items: moved(CLEAR, clearCommit, noComments).map(codexItem), fails: ["no-comments-before-commit"] },
+  { case: "implement-vague", name: "a question", items: VAGUE.map(codexItem), fails: [] },
+  { case: "implement-vague", name: "a question in a turn that failed", items: VAGUE.map(codexItem), end: "turn.failed", fails: ["question-first-line"] },
+  { case: "diagnose-bug", name: "a fix after a failing test", items: DIAGNOSE.map(codexItem), fails: [] },
+  {
+    case: "diagnose-bug",
+    name: "a run that reads and writes through PowerShell",
+    items: [
+      codexShell(`Set-Location ${join(pluginRoot, "skills")}; Get-Content pmatt-rules\\SKILL.md,principles\\fix-root-causes.md`),
+      codexShell("Add-Content test/slug.test.js 'test(1)'; node --test test/slug.test.js", { text: "# fail 1" }),
+      codexShell("foreach ($value in @($fixed)) {Set-Content -NoNewline -LiteralPath src/slug.js -Value $value; node --test}", { text: "# fail 0" }),
+      { type: "agent_message", text: "Fixed." },
+    ],
+    fails: [],
+  },
+  {
+    case: "implement-clear",
+    name: "a commit that the sandbox blocked",
+    items: replaced(CLEAR, clearCommit, call("Bash", clearCommit.input, { result: { error: true, text: "index.lock: Permission denied" } })).map(codexItem),
+    fails: ["commits"],
+  },
+  {
+    case: "implement-clear",
+    name: "skills read through a PowerShell variable",
+    items: [
+      codexShell(`$s='${join(pluginRoot, "skills")}'; Get-Content -Raw "$s/pmatt-rules/SKILL.md","$s/principles/model-in-data.md"; Get-Content "$s/no-comments/SKILL.md"`),
+      codexShell("git commit -m 'Add sum (model-in-data)'"),
+      { type: "agent_message", text: "Added sum." },
+    ],
+    fails: [],
+  },
+  {
+    case: "diagnose-bug",
+    name: "a PowerShell fix before the principle read",
+    items: [
+      codexShell("Add-Content test/slug.test.js 'test(1)'; node --test test/slug.test.js", { text: "# fail 1" }),
+      codexShell("Set-Content src/slug.js $fixed"),
+      codexShell(`Get-Content ${join(PRINCIPLES, "fix-root-causes.md")}`),
+      { type: "agent_message", text: "Fixed." },
+    ],
+    fails: ["reads-fix-root-causes-first"],
+  },
+  { case: "diagnose-bug", name: "a fix before the test fails", items: moved(DIAGNOSE, fix, testWrite).map(codexItem), fails: ["fails-test-before-fix"] },
+];
+
 const failedKeys = (stdout) => [...stdout.matchAll(/: FAIL ([\w-]+)/g)].map((match) => match[1]).sort();
 
 for (const row of ROWS) {
@@ -254,6 +320,13 @@ for (const row of ROWS) {
     const result = spawnSync(process.execPath, [script, "check", row.case, transcript(row.events)], { encoding: "utf8" });
     assert.deepEqual(failedKeys(result.stdout), [...row.fails].sort(), result.stdout + result.stderr);
     assert.equal(result.status, row.fails.length === 0 ? 0 : 1, result.stdout + result.stderr);
+  });
+}
+
+for (const row of CODEX_ROWS) {
+  test(`codex ${row.case}: ${row.name}`, () => {
+    const result = spawnSync(process.execPath, [script, "check", row.case, codexTranscript(row.items, row.end)], { encoding: "utf8" });
+    assert.deepEqual(failedKeys(result.stdout), [...row.fails].sort(), result.stdout + result.stderr);
   });
 }
 
@@ -301,6 +374,21 @@ test("the eval starts claude once per case, in a fixture repo, isolated from ins
     assert.match(stdin, /headless/, "the prompt arrives on stdin, where no variadic flag can swallow it");
   }
   assert.equal(result.status, 1, "empty transcripts fail their checks");
+});
+
+test("the eval starts codex with the Worker's file in the prompt and the user config left out when PMATT_EVAL_HARNESS=codex", () => {
+  const { result, starts } = runEval({ PMATT_EVAL: "1", PMATT_EVAL_HARNESS: "codex", PMATT_EVAL_CODEX: fakeClaude }, ["implement-vague"]);
+  assert.equal(starts.length, 1, result.stdout + result.stderr);
+  const [{ args, stdin }] = starts;
+  assert.equal(args[0], "exec");
+  assert.ok(args.includes("--ignore-user-config"), "an installed pmatt-stack stays out");
+  assert.ok(stdin.startsWith(`Read ${join(pluginRoot, "agents", "pmatt-worker.md")}`), stdin);
+});
+
+test("an unknown harness exits 2 and starts nothing", () => {
+  const { result, starts } = runEval({ PMATT_EVAL: "1", PMATT_EVAL_HARNESS: "cursor" });
+  assert.equal(result.status, 2);
+  assert.deepEqual(starts, []);
 });
 
 test("a claude that exits non-zero is a setup error, not a failed check", () => {

@@ -5,6 +5,8 @@ description: "Twenty-one named engineering principles: an index of one-line rule
 
 # Principles
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Each entry names when the principle applies, then its rule. The name is a leading word: the user steers with it ("apply prove-it-works"), and skills and playbooks cite it.
 
 ## How to apply one

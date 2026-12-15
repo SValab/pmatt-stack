@@ -29,7 +29,6 @@ const STALE = [
   [/\bprinciple-[a-z]/, "principle skill: use the principles skill"],
   [/\bgrok\b|\bhaiku\b/i, "model name: use opus or sonnet"],
   [/~\/\.cursor|\.cursor\/|\.mdc\b|\bBugbot\b|Cursor/, "Cursor path or feature"],
-  [/agents\/openai\.yaml/, "Codex metadata"],
 ];
 
 // STALE rows checked only in agent files.
@@ -78,6 +77,7 @@ const REQUIRED = [
   ".claude-plugin/plugin.json",
   "agents/pmatt-worker.md",
   "skills/pmatt-rules/SKILL.md",
+  "skills/pmatt-rules/codex.md",
   "skills/writing-files/SKILL.md",
 ];
 
@@ -114,6 +114,11 @@ const CODE_SPAWNS = tables.CODE_SPAWNS ?? {
   "implement-tickets-sequentially": { "SKILL.md": [/Spawn one subagent/] },
   interrogate: { "SKILL.md": [/Spawn each adversary/] },
 };
+
+const CLAUDE_TERMS = /Skill tool|[Ss]ub-?agent|Agent tool|AskUserQuestion|Monitor tool|\.claude\/|claude -p|background Bash|`\/clear|`\/compact|\/pmatt-stack:|\b(?:opus|sonnet)\b/;
+const CODEX_POINTER = /On Codex, read \[[^\]]*\]\([^)]*codex\.md\)/;
+// Codex ignores disable-model-invocation and reads this policy instead.
+const CODEX_USER_ONLY = /^policy:\r?\n  allow_implicit_invocation: false$/m;
 
 // A Skill tool call names a plugin skill as pmatt-stack:<name>. These find each quoted name the call passes.
 const SKILL_CALL = /Skill tool(?: (?:with|for|twice, for|three times, for|on))?((?:[ ,]*(?:and |or )?["`][a-z0-9:-]+["`])+)/g;
@@ -163,11 +168,26 @@ function walk(dir) {
   });
 }
 
+function firstStep(file) {
+  const body = readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---/, "");
+  return body.split(/\r?\n/).find((l) => l.trim() && !l.startsWith("#")) ?? "";
+}
+
 function checkFirstStep(file) {
   if (!existsSync(file)) return fail(file, 0, "missing, and its first step must load pmatt-rules");
-  const body = readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---/, "");
-  const step = body.split(/\r?\n/).find((l) => l.trim() && !l.startsWith("#")) ?? "";
+  const step = firstStep(file);
   if (!LOAD.test(step)) fail(file, 0, `first step must load pmatt-rules: ${step.trim().slice(0, 90)}`);
+}
+
+function checkCodex(dir, skill, fm, texts) {
+  const policy = join(dir, "agents", "openai.yaml");
+  const hidden = existsSync(policy) && CODEX_USER_ONLY.test(readFileSync(policy, "utf8"));
+  const userInvoked = fm["disable-model-invocation"] === "true";
+  if (userInvoked && !hidden) fail(skill, 1, "user-invoked skill needs agents/openai.yaml with allow_implicit_invocation: false under policy:");
+  if (!userInvoked && hidden) fail(policy, 0, "hides a model-invoked skill from Codex");
+  const step = firstStep(skill);
+  if (texts.some((t) => CLAUDE_TERMS.test(t)) && !LOAD.test(step) && !CODEX_POINTER.test(step))
+    fail(skill, 0, "uses Claude Code terms: the first step must load pmatt-rules or say to read pmatt-rules/codex.md on Codex");
 }
 
 function checkSpawns(dir) {
@@ -198,7 +218,7 @@ function checkSkill(dir) {
   if (!fm) return fail(skill, 1, "no frontmatter");
   if (fm.name !== basename(dir)) fail(skill, 1, `name "${fm.name}" differs from folder "${basename(dir)}"`);
   if (!fm.description) fail(skill, 1, "no description");
-  for (const f of walk(dir)) if (f.endsWith(".md")) checkText(f);
+  checkCodex(dir, skill, fm, walk(dir).filter((f) => f.endsWith(".md")).map((f) => checkText(f)));
   for (const f of MUST_LOAD[basename(dir)] ?? []) checkFirstStep(join(dir, f));
   checkSpawns(dir);
 }

@@ -54,6 +54,14 @@ const CASES = [
   { case: "a Skill tool call that names a plugin skill without its plugin", args: [fixture("bare-name/grill-me")], expect: /bare skill name: use `pmatt-stack:grilling`/ },
   { case: "Skill tool calls that qualify plugin skills and leave other skills bare", args: [fixture("qualified-name/grill-me")], expect: null },
   { case: "implement-tickets-sequentially whose ticket spawn is general-purpose", args: [fixture("spawn-general/implement-tickets-sequentially")], expect: /must be typed pmatt-stack:pmatt-agent: \/Spawn one subagent\// },
+  { case: "a skill that uses a Claude Code term and points a Codex reader to codex.md first", args: [fixture("codex/pointer")], expect: null },
+  { case: "a skill that uses a Claude Code term with no Codex pointer", args: [fixture("codex/no-pointer")], expect: /uses Claude Code terms/ },
+  { case: "a skill whose Codex pointer comes after its first step", args: [fixture("codex/late-pointer")], expect: /uses Claude Code terms/ },
+  { case: "a skill whose reference file uses a Claude Code term", args: [fixture("codex/term-in-reference")], expect: /uses Claude Code terms/ },
+  { case: "a skill with no Claude Code term and no Codex pointer", args: [fixture("codex/no-terms")], expect: null },
+  { case: "a user-invoked skill that Codex hides from its model", args: [fixture("codex/user-hidden")], expect: null },
+  { case: "a user-invoked skill that Codex lists for its model", args: [fixture("codex/user-listed")], expect: /user-invoked skill needs agents\/openai\.yaml/ },
+  { case: "a model-invoked skill that Codex hides", args: [fixture("codex/model-hidden")], expect: /hides a model-invoked skill from Codex/ },
 ];
 
 for (const c of CASES) {

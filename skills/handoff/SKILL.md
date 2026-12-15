@@ -5,6 +5,8 @@ argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save it to `.scratch/handoff.md` in the repo root, creating `.scratch/` if it does not exist, and overwrite any earlier handoff there. Tell the user the path, and to start the next session by pointing it at that file.
 
 Start the document with the date and time you wrote it, and tell the next agent that every claim was true then but may have moved on: check any state (branches, PRs, issues) before acting on it.

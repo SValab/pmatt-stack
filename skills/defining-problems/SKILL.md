@@ -3,6 +3,8 @@ name: defining-problems
 description: Interviews the user about a problem, before any solution, until they confirm a problem statement backed by evidence. Use when the user asks what problem some work solves, or asks to define or frame a problem.
 ---
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 Ask "what problem are we solving?" and keep asking until two people would build toward the same outcome. The interview stays in the **problem space** and ends in a problem statement the user confirms. Solutions wait for whatever runs next.
 
 Call the Skill tool with `pmatt-stack:grilling` first. It supplies the rounds, the frontier, the question format, and the classifier that sorts each question into fact, experiment, or decision. This skill narrows grilling in three ways:

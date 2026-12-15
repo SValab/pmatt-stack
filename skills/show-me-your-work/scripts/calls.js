@@ -5,6 +5,15 @@ const fs = require("fs");
 
 const INPUT_WIDTH = 110;
 
+function toolCalls(record) {
+  if (record?.type === "assistant" && Array.isArray(record.message?.content))
+    return record.message.content.filter((block) => block?.type === "tool_use").map(({ name, input }) => ({ name, input: JSON.stringify(input ?? {}) }));
+  const payload = record?.type === "response_item" ? record.payload : null;
+  if (payload?.type === "custom_tool_call") return [{ name: payload.name, input: JSON.stringify(payload.input ?? "") }];
+  if (payload?.type === "function_call") return [{ name: payload.name, input: (payload.arguments ?? "{}").replace(/\s*[\r\n]+\s*/g, " ") }];
+  return [];
+}
+
 function calls(text) {
   const rows = [];
   for (const line of text.split("\n")) {
@@ -12,17 +21,14 @@ function calls(text) {
     try {
       record = JSON.parse(line);
     } catch {
-      // Claude Code appends to a live transcript, so its last line can be half written.
+      // The harness appends to a live transcript, so its last line can be half written.
       continue;
     }
-    if (record?.type !== "assistant" || !Array.isArray(record.message?.content)) continue;
-    for (const block of record.message.content) {
-      if (block?.type !== "tool_use") continue;
-      const input = JSON.stringify(block.input ?? {});
+    for (const { name, input } of toolCalls(record)) {
       rows.push([
         record.timestamp ?? "?",
         `#${rows.length + 1}`,
-        block.name,
+        name,
         input.length > INPUT_WIDTH ? `${input.slice(0, INPUT_WIDTH)}...` : input,
       ]);
     }

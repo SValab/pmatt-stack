@@ -6,7 +6,7 @@
 2. Run `node scripts/check-skills.mjs` and fix each finding. Run it over the whole plugin, not one folder, because a change to one skill can break a rule that another file checks.
 3. If the change alters a skill's source, mode, or purpose, update its row in [docs/catalog.md](docs/catalog.md). If the source changed, also update its row in [CREDITS.md](CREDITS.md).
 4. If the change alters what a skill or agent does, raise `version` in [.claude-plugin/plugin.json](.claude-plugin/plugin.json).
-5. Run `/reload-plugins` in an open session, or start a new one.
+5. Run `/reload-plugins` in an open session, or start a new one. Codex runs an installed copy of the plugin. To update that copy from a marketplace added as this local folder, run `codex plugin add pmatt-stack@pmatt-stack` again and start a new session. For a marketplace added from GitHub, push first, then run `codex plugin marketplace upgrade` before the `add`.
 
 To add a skill, also add a catalog row and a CREDITS row. Name the folder in kebab-case. The folder name is the skill name.
 
@@ -44,15 +44,23 @@ The checks count only the Worker's own tool calls, not a subagent's, and count a
 
 The eval is a script and not a `claude plugin eval` suite, because a suite cannot choose the agent that a run starts.
 
-Each run passes `--setting-sources project,local`, so your user `settings.json` stays out, along with its hooks and the plugins it enables. It also disables `pmatt-stack@pmatt-stack` with `--settings`, so an installed copy cannot shadow the one under test. Your login still works. Managed settings and their hooks still load, and so can your user `CLAUDE.md`, your skills and agents under `~/.claude/`, and your MCP servers. Any of them can change how the Worker behaves, so read a failure with them in mind.
+Each Claude Code run passes `--setting-sources project,local`, so your user `settings.json` stays out, along with its hooks and the plugins it enables. It also disables `pmatt-stack@pmatt-stack` with `--settings`, so an installed copy cannot shadow the one under test. Your login still works. Managed settings and their hooks still load, and so can your user `CLAUDE.md`, your skills and agents under `~/.claude/`, and your MCP servers. Any of them can change how the Worker behaves, so read a failure with them in mind.
 
-Before you merge a change to `pmatt-rules`, to an agent under `agents/`, or to the first step of a flow skill, run the eval. Each case costs a real Claude run, so the eval runs only when `PMATT_EVAL=1` is set:
+Before you merge a change to `pmatt-rules`, to an agent under `agents/`, or to the first step of a flow skill, run the eval. Each case costs a real model run, so the eval runs only when `PMATT_EVAL=1` is set:
 
 ```bash
 PMATT_EVAL=1 node scripts/eval-headless.mjs
 ```
 
-To run some cases, name them after the script. To recheck a saved transcript, run `node scripts/eval-headless.mjs check <case> <transcript.jsonl>`. Without `PMATT_EVAL=1`, the script exits 0 without starting `claude`.
+To run the same cases on Codex, set `PMATT_EVAL_HARNESS=codex`. Run the Codex eval before you merge a change to `skills/pmatt-rules/codex.md`:
+
+```bash
+PMATT_EVAL=1 PMATT_EVAL_HARNESS=codex node scripts/eval-headless.mjs
+```
+
+Each Codex run starts `codex exec --ignore-user-config`, so an installed copy of the plugin stays out, and the prompt names this repo's `agents/pmatt-worker.md`. Codex has no Skill tool, so a whole-file read of a skill's `SKILL.md` counts as the skill call. The checks read PowerShell commands by their text. Before you act on a failure, read the transcript for a command form that the checks do not know.
+
+To run some cases, name them after the script. To recheck a saved transcript, run `node scripts/eval-headless.mjs check <case> <transcript.jsonl>`. Without `PMATT_EVAL=1`, the script exits 0 without starting Claude Code or Codex.
 
 ## Pull in upstream changes
 

@@ -46,6 +46,22 @@ test("calls.js prints one line per tool call with its time, number, tool, and in
   ]);
 });
 
+test("calls.js prints one line per tool call in a Codex transcript", () => {
+  const item = (timestamp, payload) => JSON.stringify({ timestamp, ordinal: 1, type: "response_item", payload });
+  const result = runCalls([
+    JSON.stringify({ timestamp: "2026-12-14T21:39:49.928Z", type: "session_meta", payload: { cwd: "C:\\repo" } }),
+    item("2026-12-14T21:39:50.000Z", { type: "message", role: "assistant", content: [] }),
+    item("2026-12-14T21:39:55.860Z", { type: "custom_tool_call", call_id: "a", name: "exec", input: "one\ntwo" }),
+    item("2026-12-14T21:40:06.214Z", { type: "custom_tool_call_output", call_id: "a", output: [] }),
+    item("2026-12-14T21:40:07.981Z", { type: "function_call", call_id: "b", name: "spawn_agent", arguments: '{\n  "task_name": "x"\n}' }),
+  ].join("\n"));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trimEnd().split("\n"), [
+    '2026-12-14T21:39:55.860Z\t#1\texec\t"one\\ntwo"',
+    '2026-12-14T21:40:07.981Z\t#2\tspawn_agent\t{ "task_name": "x" }',
+  ]);
+});
+
 test("calls.js cuts a long input to 110 characters and keeps it on one line", () => {
   const result = runCalls(assistant("2026-11-14T20:20:10Z", toolUse("Bash", { command: `echo a\n${"x".repeat(300)}` })));
   const [line] = result.stdout.trimEnd().split("\n");

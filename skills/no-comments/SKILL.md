@@ -5,6 +5,8 @@ description: "Strips comments from a diff with the comment-sicko agent and fixes
 
 # No comments
 
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
 List the added comments with a script. When there are any, spawn Comment Sicko and act on accepted findings.
 
 Defer to Comment Sicko's fresh perspective.

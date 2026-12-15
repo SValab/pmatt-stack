@@ -5,6 +5,8 @@ description: The rules every pmatt-stack run follows. Use when a skill or agent'
 
 # pmatt rules
 
+On Codex, read [codex.md](codex.md) before the next step. It gives the Codex equivalent of each Claude Code term in these skills.
+
 - A **bold** skill name is a model-invoked skill in this plugin. Call the Skill tool with `pmatt-stack:<name>`.
 - A user-invoked skill refuses the Skill tool. Tell the user to type `/pmatt-stack:<name>`, and stop that branch of work until they do. The user-invoked skills: `pmatt-mode`, `pmatt-help`, `setup-pmatt-stack`, `wayfinder`, `to-spec`, `to-tickets`, `implement`, `implement-spec`, `implement-tickets-sequentially`, `triage`, `grill-me`, `grill-with-docs`, `improve-codebase-architecture`, `wait-what`, `handoff`, `retro`, `create-formal-verification-skill`, `maintain-formal-verification-skill`.
 

@@ -11,11 +11,13 @@ The tables use these keys:
 - `B:` path in [bostonaholic/skills](https://github.com/bostonaholic/skills) at commit `0d9d286`, with no copy in `upstream/`
 - **user** means `disable-model-invocation: true`: only a person types it. **model** means the agent and other skills can reach it with the Skill tool.
 
-Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
+Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>` in Claude Code and `$pmatt-stack:<skill>` in Codex.
 
 ## Scope rules
 
-- Claude Code on Windows only. Scripts run in Git Bash. Drop every Cursor and Codex branch, and every `agents/openai.yaml`.
+- Claude Code and Codex, on Windows only. Scripts run in Git Bash. Drop every Cursor branch.
+- Write each skill in Claude Code's terms. `skills/pmatt-rules/codex.md` is the one place that translates those terms for Codex. When a skill uses a Claude Code feature that `codex.md` does not translate, add the Codex equivalent there, and keep Codex branches out of the skill.
+- Give each **user** skill an `agents/openai.yaml` that sets `allow_implicit_invocation: false`, because Codex ignores `disable-model-invocation`. Drop `agents/openai.yaml` from every **model** skill.
 - Stable skills only. Matt's `in-progress/` and `misc/` buckets are out. pstack's `orchestrate` playbook is out.
 - Models: `opus` or `sonnet`, with an effort. Never `haiku`.
 - `writing-files` is the user's own skill, moved here from `~/.claude/skills/` so a headless run can load it. Keep no second copy there.
@@ -31,7 +33,7 @@ Plugin name: `pmatt-stack`. A person types `/pmatt-stack:<skill>`.
 | Skill | Mode | Sources | Changes |
 |---|---|---|---|
 | `pmatt-mode` | user | P:poteto-mode, P:in-your-own-words, M:engineering/ask-matt | The router. See [Router](#router). Its first step loads `pmatt-rules`. |
-| `pmatt-rules` | model | P:poteto-mode, P:in-your-own-words, the "No AI slop" section of `~/.claude/CLAUDE.md` | The rules every run shares, as one short list: how to reach another skill, the restate rule, the triggers that apply outside a playbook, the citation contract, Autonomy with the headless rule, and the comments rule. A trigger whose skill's own description already says when to call it has no entry. The `writing-files` entry follows the user's global list: one pass per commit, and working files get none. `check-skills` fails a listed skill whose first step does not load `pmatt-rules`, and a skill outside `pmatt-rules` that holds one of its rule sentences. |
+| `pmatt-rules` | model | P:poteto-mode, P:in-your-own-words, the "No AI slop" section of `~/.claude/CLAUDE.md` | The rules every run shares, as one short list: how to reach another skill, the restate rule, the triggers that apply outside a playbook, the citation contract, Autonomy with the headless rule, and the comments rule. A trigger whose skill's own description already says when to call it has no entry. The `writing-files` entry follows the user's global list: one pass per commit, and working files get none. `check-skills` fails a listed skill whose first step does not load `pmatt-rules`, a skill that uses a Claude Code term and never leads a Codex reader to `codex.md`, and a skill outside `pmatt-rules` that holds one of its rule sentences. |
 | `pmatt-help` | user | M:engineering/ask-matt, P:poteto-help | One help skill that names the next skill and never starts work. Matt's flow map plus pstack's close-calls table. It opens the SKILL.md of any skill it recommends before it describes it. It says that user-invoked skills are installed even though the agent cannot call them. It names `feature-map` for questions about what the product does. |
 | `setup-pmatt-stack` | user | M:engineering/setup-matt-pocock-skills, P:setup-pstack | Keep the tracker, labels, and domain docs from Matt's setup. Drop pstack's model-rule writer (the router's `references/models.md` holds the roles). Keep the offer to run `create-verification-skill`. Replace every heredoc in the tracker templates with "write the body to a file, then `--body-file`". If the repo has no app that starts yet, skip the offer and say that `implement-spec` creates the `verify-<app>` skill once the app first starts. Exploration checks for the `feature-map` skill. The offer to run `create-verification-skill` needs that skill. Section D asks whether the repo is a hub. In a hub, it writes `docs/agents/workspace.md` from the skill's seed template and adds `.worktrees/` to the hub's `.gitignore`. It writes nothing into a code repo. Section E asks for a scope record and writes `docs/agents/scope.md` from the skill's seed template. |
 ### Planning and building (Matt's chain)
