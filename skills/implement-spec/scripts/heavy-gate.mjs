@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,9 @@ const LOCK_RETRY_MS = 25;
 const LOCK_STALE_MS = 30 * 1000;
 const RUN_STALE_MS = 6 * 60 * 60 * 1000;
 const WAIT_STALE_MS = 12 * POLL_MS;
-const USAGE = "usage: node heavy-gate.mjs [--cores N] [--name <ignored>] [--slots <ignored>] -- <command> [args...]";
+export const DEFAULT_TIMEOUT_MINUTES = 60;
+const USAGE =
+  "usage: node heavy-gate.mjs [--cores N | --exclusive] [--timeout <minutes>] [--name <ignored>] [--slots <ignored>] -- <command> [args...]";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const remove = (file) => {
@@ -73,11 +75,11 @@ const liveEntries = (dir) =>
     return [];
   });
 
-export const takeSlot = async ({ cores, label = "" } = {}) => {
+export const takeSlot = async ({ cores, exclusive = false, label = "" } = {}) => {
   const dir = join(tmpdir(), "pmatt-heavy-gate");
   mkdirSync(dir, { recursive: true });
   const total = budget();
-  const want = Math.min(total, Number.isInteger(cores) && cores > 0 ? cores : Math.ceil(total / 2));
+  const want = exclusive ? total : Math.min(total, Number.isInteger(cores) && cores > 0 ? cores : Math.ceil(total / 2));
   const waitStart = Date.now();
   const waitName = `wait-${waitStart}-${process.pid}-${tag()}`;
   const waitFile = join(dir, waitName);
@@ -109,37 +111,80 @@ export const takeSlot = async ({ cores, label = "" } = {}) => {
 
 const quote = (arg) => (/^[\w./:=@,+-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`);
 
+const spawnTree = (argv, stdio) => {
+  const isShellLine = argv.length === 1;
+  // Node spawns a .cmd shim such as pnpm.cmd only through a shell (CVE-2024-27980), and the shell takes one command line.
+  const throughShell = process.platform === "win32" || isShellLine;
+  const line = isShellLine ? argv[0] : argv.map(quote).join(" ");
+  return throughShell
+    ? spawn(line, { stdio, shell: true, detached: process.platform !== "win32" })
+    : spawn(argv[0], argv.slice(1), { stdio, detached: true });
+};
+
+const killTree = (child) => {
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  else {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {}
+  }
+};
+
+export const runGated = async ({ argv, cores, exclusive = false, timeoutMinutes = DEFAULT_TIMEOUT_MINUTES, stdio = "inherit" }) => {
+  const release = await takeSlot({ cores, exclusive, label: argv.join(" ") });
+  const child = spawnTree(argv, stdio);
+  const interrupt = () => {
+    killTree(child);
+    release();
+    process.exit(130);
+  };
+  const signals = ["SIGINT", "SIGTERM", "SIGBREAK"];
+  for (const signal of signals) process.on(signal, interrupt);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    console.error(`heavy-gate: killed after ${timeoutMinutes} min, the run's --timeout; find the hang or raise the timeout`);
+    killTree(child);
+  }, timeoutMinutes * 60 * 1000);
+  return new Promise((resolve) => {
+    const done = (status) => {
+      clearTimeout(timer);
+      for (const signal of signals) process.off(signal, interrupt);
+      release();
+      resolve({ status: timedOut ? 124 : status, timedOut });
+    };
+    child.on("exit", (code) => done(code ?? 1));
+    child.on("error", (error) => {
+      console.error(`heavy-gate: ${error.message}`);
+      done(1);
+    });
+  });
+};
+
 const main = async (argv) => {
   const dash = argv.indexOf("--");
-  const [command, ...args] = dash === -1 ? [] : argv.slice(dash + 1);
+  const command = dash === -1 ? [] : argv.slice(dash + 1);
   let values;
   try {
     ({ values } = parseArgs({
       args: argv.slice(0, dash === -1 ? argv.length : dash),
-      options: { cores: { type: "string" }, name: { type: "string" }, slots: { type: "string" } },
+      options: {
+        cores: { type: "string" },
+        exclusive: { type: "boolean" },
+        timeout: { type: "string" },
+        name: { type: "string" },
+        slots: { type: "string" },
+      },
     }));
   } catch {}
   const cores = values?.cores === undefined ? undefined : Number(values.cores);
-  if (!values || !command || (cores !== undefined && !(Number.isInteger(cores) && cores > 0))) {
+  const timeoutMinutes = values?.timeout === undefined ? DEFAULT_TIMEOUT_MINUTES : Number(values.timeout);
+  if (!values || !command.length || (cores !== undefined && !(Number.isInteger(cores) && cores > 0)) || !(timeoutMinutes > 0)) {
     console.error(USAGE);
     process.exit(2);
   }
-  const release = await takeSlot({ cores, label: [command, ...args].join(" ") });
-  // Node spawns a .cmd shim such as pnpm.cmd only through a shell (CVE-2024-27980), and the shell takes one command line.
-  const child =
-    process.platform === "win32"
-      ? spawn([command, ...args].map(quote).join(" "), { stdio: "inherit", shell: true })
-      : spawn(command, args, { stdio: "inherit" });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.on(signal, () => child.kill());
-  child.on("exit", (code) => {
-    release();
-    process.exit(code ?? 1);
-  });
-  child.on("error", (error) => {
-    release();
-    console.error(`heavy-gate: ${error.message}`);
-    process.exit(1);
-  });
+  const { status } = await runGated({ argv: command, cores, exclusive: values.exclusive, timeoutMinutes });
+  process.exit(status);
 };
 
 if (import.meta.main) await main(process.argv.slice(2));

@@ -21,8 +21,9 @@ A repo's test plan is the `## Test plan` section of its `CODING_STANDARDS.md`. I
 
 ### Runs
 
+- Static: `<command that runs the checks with no tests, such as typecheck, lint, and format>`, while you build.
 - Affected: `<command that runs only the tests a change reaches>`, while you build.
-- Full: `<command>`, once per ticket. Budget: <minutes>.
+- Full: `<command>`, once per merge. Budget: <minutes>.
 - Slow: `<command>`, once per spec and before a PR is marked ready, or "none".
 - Mutation: `<command that mutates only the lines a diff changed>`, once per ticket in review, or "none".
 
@@ -49,7 +50,7 @@ Until a repo has a test plan, use these:
 
 When the full run goes over its budget, fix the cause before you add tests. Start with the slowest files in the runner's timing report.
 
-- **Start expensive setup once per file or worker.** A server, a browser, a spawned process, or a restored database starts once, not per test. Between tests, use the cheapest reset that isolates them, such as a rolled-back transaction, truncated tables, or a fresh temp folder.
+- **Start a shared service once per run.** A database or broker in a container starts once, in the runner's global setup, and each test file gets its own database or schema copied from a template. A container per test file multiplies start time and memory by the file count. A server, a browser, or a spawned process starts once per file or worker, not per test. Between tests, use the cheapest reset that isolates them, such as a rolled-back transaction, truncated tables, or a fresh temp folder.
 - **Build a read-only fixture once per run.** Build a fixture that tests only read or copy, such as a seeded git repo or a database image, once on disk in the runner's global setup. Each test then copies it. Copying a folder costs far less than replaying the commands that built it. A module-level cache lasts only one file when the runner gives each file its own process.
 - **Run files in parallel** with the runner's own workers. Give each worker its own database, port, and temp folder.
 - **Move a rule down a level.** A rule tested through a spawned process, real git, or the running app moves to a function test, and one wiring test stays at the outer seam.

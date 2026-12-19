@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { takeSlot } from "./heavy-gate.mjs";
+import { DEFAULT_TIMEOUT_MINUTES, runGated } from "./heavy-gate.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CONFLICT = 3;
@@ -99,14 +99,19 @@ const logOf = (job, entry) => join(dirname(resolve(job.runLog)), "suite-logs", `
 const runSuite = async (job, entry) => {
   const log = logOf(job, entry);
   mkdirSync(dirname(log), { recursive: true });
-  const release = await takeSlot({ cores: job.cores, label: job.suite });
   const fd = openSync(log, "w");
   const started = Date.now();
-  const result = spawnSync(job.suite, { shell: true, stdio: ["ignore", fd, fd] });
+  const { status, timedOut } = await runGated({
+    argv: [job.suite],
+    cores: job.cores,
+    exclusive: job.exclusive,
+    timeoutMinutes: job.timeoutMinutes,
+    stdio: ["ignore", fd, fd],
+  });
   closeSync(fd);
-  release();
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
-  return { passed: result.status === 0, minutes, log, suite: result.status === 0 ? "pass" : `fail (exit ${result.status ?? result.signal})` };
+  const suite = status === 0 ? "pass" : timedOut ? `fail (timed out after ${job.timeoutMinutes} min)` : `fail (exit ${status})`;
+  return { passed: status === 0, minutes, log, suite };
 };
 
 const changedFiles = () => git("diff", "--name-only").out.split("\n").filter(Boolean);
@@ -205,6 +210,8 @@ const finish = async (args) => {
     remote: fact("Remote"),
     confirm: fact("Confirm command", "none"),
     cores: Number(fact("Suite cores", "")),
+    exclusive: fact("Suite cores", "") === "exclusive",
+    timeoutMinutes: Number(fact("Suite timeout", "")) || DEFAULT_TIMEOUT_MINUTES,
     branch: gitValue("symbolic-ref", "--short", "HEAD"),
   };
   const merges = mergesOf(

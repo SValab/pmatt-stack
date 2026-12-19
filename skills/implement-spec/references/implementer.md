@@ -6,7 +6,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
 2. Read the ticket, the exploration notes, `CODING_STANDARDS.md`, and only the spec sections the ticket names. The main checkout's tracker and `.scratch/` files are read-only. Put ticket text in your report's `## Comments`. When a tool call is denied, stop and report the denial. Never redo the action through another tool.
 3. Before you write logic, call the Skill tool with `pmatt-stack:principles` and read `model-in-data.md`, `laziness-protocol.md`, and `garden-within-the-diff.md`. In the commit message, name each of the three that changed a choice, and the choice.
 4. Call the Skill tool with `pmatt-stack:tdd` to build the ticket at the seams the ticket or spec agrees on.
-5. While you build, run only the ticket's test files and the repo's static checks, such as typecheck and lint. Leave the full suite to the merge, which runs it once. Start each full-suite run and each TLC or statechart run, here and in later steps, through the gate command your brief names. Start each run that may take over a minute in the background, and wait for its completion notice. Report a skipped test as a failure. The worktree lacks gitignored fixtures, credentials, and `.env` files.
+5. While you build, run the Static and Affected commands your brief names, as often as you like and outside the gate. Those are your only test runs: the merge runs the full suite once, and the slow run waits for the end of the spec. Start each TLC or statechart run, here and in later steps, through the gate command your brief names. Start each run that may take over a minute in the background, and wait for its completion notice. Report a skipped test as a failure. The worktree lacks gitignored fixtures, credentials, and `.env` files.
 6. Leave to the parent each criterion that only the running app can show, including one that asks for a `verify-<app>` skill, and list it under `## Comments`. Build and test without launching the app, because parallel worktrees that each launch it compete for the same ports.
 7. When you replace or rewrite an existing test, observation, or check, fill the report's [strength table](../../implement/references/strength-table.md).
 8. For each `formal-*` skill in `.claude/skills/` whose coverage record names a file that `git diff --name-only <integration branch tip>` lists, follow the `formal-*` row in `pmatt-rules`. When the skill names a single check command, run that command, which runs the `merge` tier, and write no wrapper script around it. Leave the `deep` tier to the end of the spec. Update the model and the coverage record when your change needs it. Never move the skill's sync commit, and put no note on its line: the integration branch moves it after the merge. List each check's outcome under `## Comments`: in sync, updated, bug fixed, or blocked.
@@ -20,8 +20,8 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
     Worktree: <absolute path>
     Sha: <commit>
     Result: done | blocked
-    Checks: <ticket tests and static checks: pass, or the failures>
-    Full suite: <not run, or the result and the commit it ran on>
+    Checks: <Static and Affected: pass, or the failures>
+    Full suite: <not run, or the fresh-clone run's result and the commit it ran on>
 
     ## Done
     - <each criterion your work meets, copied word for word from the ticket>

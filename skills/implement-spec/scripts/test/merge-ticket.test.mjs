@@ -114,6 +114,26 @@ test("a merge commit runs the suite once, logs its output, and records its minut
   assert.equal(git(bare, "rev-parse", "int"), before);
 });
 
+test("an exclusive suite takes the whole gate, and a suite past its timeout is recorded as a timed-out failure", async (t) => {
+  const hangSuite = join(root, "hang.mjs");
+  writeFileSync(hangSuite, "setInterval(() => {}, 1000);\n");
+  for (const [name, suite, facts, stderr, row] of [
+    ["exclusive", passSuite, "\n- Suite cores: exclusive", /heavy-gate: took 4 of 4 cores/, /\| pass \|/],
+    ["timeout", hangSuite, "\n- Suite timeout: 0.02", /heavy-gate: killed after 0\.02 min/, /\| fail \(timed out after 0\.02 min\) \|/],
+  ]) {
+    await t.test(name, () => {
+      const { repo, worktree, runLog } = setup({ suite, remote: false, facts });
+      commit(worktree, "b.txt", "b\n");
+      commit(repo, "c.txt", "c\n");
+      run(repo, "merge", "int-01-x");
+      const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree);
+      assert.match(finished.stderr, stderr, finished.stdout + finished.stderr);
+      assert.match(mergesRows(runLog)[0], row);
+      assert.deepEqual(readdirSync(join(root, "pmatt-heavy-gate")), []);
+    });
+  }
+});
+
 test("a batch whose suite passes runs it once at the last merge, records every ticket, and pushes once", () => {
   const { dir, repo, bare, worktrees, batch, runLog } = setup({ tickets: 3 });
   git(bare, "config", "core.logAllRefUpdates", "true");

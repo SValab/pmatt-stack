@@ -85,6 +85,7 @@ test("a run takes the cores it asks for, half the HEAVY_GATE_CORES budget by def
     ["a request", ["--cores", "3"], "took 3 of 4 cores"],
     ["a request above the budget", ["--cores", "9"], "took 4 of 4 cores"],
     ["the old --name and --slots form", ["--name", "int", "--slots", "2"], "took 2 of 4 cores"],
+    ["an exclusive run", ["--exclusive"], "took 4 of 4 cores"],
   ]) {
     await t.test(name, () => {
       const { env } = machine();
@@ -93,6 +94,32 @@ test("a run takes the cores it asks for, half the HEAVY_GATE_CORES budget by def
       assert.match(result.stderr, new RegExp(took));
     });
   }
+});
+
+test("a run that outlives --timeout is killed with its child processes, frees its cores, and exits 124", async () => {
+  const { env, registry } = machine();
+  const dir = mkdtempSync(join(root, "hang-"));
+  const parent = join(root, "spawns-a-holder.mjs");
+  writeFileSync(
+    parent,
+    `import { spawn } from "node:child_process";
+spawn(process.execPath, [${JSON.stringify(hold)}, process.argv[2]], { stdio: "ignore" });
+setInterval(() => {}, 1000);
+`,
+  );
+  const run = startGate(env, "--timeout", "0.02", "--", process.execPath, parent, dir);
+  assert.equal(await run.done, 124, run.stderr);
+  assert.match(run.stderr, /heavy-gate: killed after 0\.02 min/);
+  assert.deepEqual(readdirSync(registry), []);
+  const holderPid = Number(readdirSync(dir).find((file) => file.startsWith("started-")).slice("started-".length));
+  await until(() => {
+    try {
+      process.kill(holderPid, 0);
+      return false;
+    } catch {
+      return true;
+    }
+  }, "the grandchild to die");
 });
 
 test("an abandoned run or waiter is taken back, and the command's exit code passes through", async (t) => {

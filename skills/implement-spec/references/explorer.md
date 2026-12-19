@@ -8,4 +8,4 @@ Before any ticket starts, you explore the code and external docs that a spec's t
 4. Name each piece that two or more tickets share, and the ticket that should build it. Shared pieces include a helper, a wrapper every route uses, and one error shape.
 5. When `CODING_STANDARDS.md` has no `## Test plan`, write one as `../../tdd/test-plan.md` from this file's folder says, from the tests the repo already has.
 6. Time one full run on the base branch, with the plan's Full command.
-7. Report the notes folder, the uncovered patterns, the shared pieces with their tickets, the plan's Full and Slow commands, and the full run's minutes.
+7. Report the notes folder, the uncovered patterns, the shared pieces with their tickets, and the plan's Static, Affected, Full, and Slow commands, each marked "none" when the plan lacks it. Give the full run's minutes, and for the Full and Slow runs, their worker count, or `exclusive` when the run holds fixed names or ports, such as containers or a local stack another run would collide with.
