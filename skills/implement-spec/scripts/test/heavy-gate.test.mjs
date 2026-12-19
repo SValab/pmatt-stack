@@ -58,25 +58,33 @@ test("runs go at once while their cores fit the budget, and the next run waits u
   assert.deepEqual(readdirSync(registry), []);
 });
 
-test("a later run that would fit waits behind an earlier waiting run", async () => {
-  const { env } = machine();
-  const dir = mkdtempSync(join(root, "runs-"));
-  const holder = startGate(env, "--cores", "3", "--", process.execPath, hold, dir);
-  const waiters = [];
-  try {
-    await until(() => startedIn(dir) === 1, "the holder");
-    waiters.push(startGate(env, "--cores", "4", "--", process.execPath, hold, dir));
-    await until(() => /busy, waiting/.test(waiters[0].stderr), "the big run to wait");
-    waiters.push(startGate(env, "--cores", "1", "--", process.execPath, hold, dir));
-    await until(() => /busy, waiting|took/.test(waiters[1].stderr), "the small run to wait or take");
-    assert.match(waiters[1].stderr, /busy, waiting/);
-  } finally {
-    waiters.forEach((run) => run.kill());
-    writeFileSync(join(dir, "release"), "");
+test("a later run that fits the free cores starts ahead of a waiting run, until that run has waited the backfill window", async (t) => {
+  for (const [name, backfillMinutes, smallRun, started] of [
+    ["inside the window, it backfills", "10", /took 1 of 4 cores/, 2],
+    ["past the window, it waits its turn", "0", /busy, waiting/, 1],
+  ]) {
+    await t.test(name, async () => {
+      const { env } = machine();
+      const gateEnv = { ...env, HEAVY_GATE_BACKFILL_MINUTES: backfillMinutes };
+      const dir = mkdtempSync(join(root, "runs-"));
+      const holder = startGate(gateEnv, "--cores", "3", "--", process.execPath, hold, dir);
+      const waiters = [];
+      try {
+        await until(() => startedIn(dir) === 1, "the holder");
+        waiters.push(startGate(gateEnv, "--cores", "4", "--", process.execPath, hold, dir));
+        await until(() => /busy, waiting/.test(waiters[0].stderr), "the big run to wait");
+        waiters.push(startGate(gateEnv, "--cores", "1", "--", process.execPath, hold, dir));
+        await until(() => /busy, waiting|took/.test(waiters[1].stderr), "the small run to wait or take");
+        assert.match(waiters[1].stderr, smallRun);
+        await until(() => startedIn(dir) === started, `${started} runs started`);
+      } finally {
+        waiters.forEach((run) => run.kill());
+        writeFileSync(join(dir, "release"), "");
+      }
+      await Promise.all(waiters.map((run) => run.done));
+      assert.equal(await holder.done, 0);
+    });
   }
-  await Promise.all(waiters.map((run) => run.done));
-  assert.equal(await holder.done, 0);
-  assert.equal(startedIn(dir), 1);
 });
 
 test("a run takes the cores it asks for, half the HEAVY_GATE_CORES budget by default, and at most the budget", async (t) => {

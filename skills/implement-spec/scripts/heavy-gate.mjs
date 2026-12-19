@@ -10,6 +10,7 @@ const LOCK_STALE_MS = 30 * 1000;
 const RUN_STALE_MS = 6 * 60 * 60 * 1000;
 const WAIT_STALE_MS = 12 * POLL_MS;
 export const DEFAULT_TIMEOUT_MINUTES = 60;
+const DEFAULT_BACKFILL_MINUTES = 10;
 const USAGE =
   "usage: node heavy-gate.mjs [--cores N | --exclusive] [--timeout <minutes>] [--name <ignored>] [--slots <ignored>] -- <command> [args...]";
 
@@ -24,6 +25,11 @@ const tag = () => Math.random().toString(36).slice(2, 8);
 const budget = () => {
   const set = Number(process.env.HEAVY_GATE_CORES);
   return Math.max(1, Number.isInteger(set) && set > 0 ? set : availableParallelism() - 2);
+};
+
+const backfillWindowMs = () => {
+  const set = Number(process.env.HEAVY_GATE_BACKFILL_MINUTES);
+  return (Number.isFinite(set) && set >= 0 ? set : DEFAULT_BACKFILL_MINUTES) * 60 * 1000;
 };
 
 const locked = async (dir, decide) => {
@@ -91,8 +97,10 @@ export const takeSlot = async ({ cores, exclusive = false, label = "" } = {}) =>
     const busy = await locked(dir, () => {
       const live = liveEntries(dir);
       const used = live.filter(({ file }) => file.startsWith("run-")).reduce((sum, run) => sum + run.cores, 0);
-      const ahead = live.filter(isAhead).length;
-      if (used + want > total || ahead) {
+      const waitingAhead = live.filter(isAhead);
+      const ahead = waitingAhead.length;
+      const mayBackfill = waitingAhead.every(({ started }) => Date.now() - started < backfillWindowMs());
+      if (used + want > total || !mayBackfill) {
         writeFileSync(waitFile, JSON.stringify({ pid: process.pid, started: waitStart, cores: want, label }));
         return { used, ahead };
       }
