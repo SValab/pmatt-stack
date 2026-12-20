@@ -75,8 +75,17 @@ const merge = (ticketBranches) => {
 
 const short = (sha) => sha.slice(0, 7);
 
-const mergesOf = (tickets) => {
-  let commit = gitValue("rev-parse", "HEAD");
+const belowMergersFixes = (head, ticketBranch) => {
+  let commit = head;
+  for (;;) {
+    const parents = gitValue("rev-list", "--parents", "-n", "1", commit).split(" ").slice(1);
+    if (parents.length !== 1 || !git("merge-base", "--is-ancestor", ticketBranch, parents[0]).ok) return commit;
+    commit = parents[0];
+  }
+};
+
+const mergesOf = (tickets, head) => {
+  let commit = tickets.length === 1 ? belowMergersFixes(head, tickets[0].ticketBranch) : head;
   const merges = [];
   for (let k = tickets.length - 1; k >= 0; k--) {
     const ticket = tickets[k];
@@ -214,12 +223,14 @@ const finish = async (args) => {
     timeoutMinutes: Number(fact("Suite timeout", "")) || DEFAULT_TIMEOUT_MINUTES,
     branch: gitValue("symbolic-ref", "--short", "HEAD"),
   };
+  const head = gitValue("rev-parse", "HEAD");
   const merges = mergesOf(
     Array.from({ length: triples.length / 3 }, (_, i) => ({ ticket: triples[3 * i], ticketBranch: triples[3 * i + 1], worktree: triples[3 * i + 2] })),
+    head,
   );
   const last = merges.at(-1);
-  const tested = passed !== null && git("rev-parse", `${passed}^{commit}`).out === last.sha;
-  const run = tested ? { passed: true, minutes: "0", log: logOf(job, last), suite: `skipped (passed at ${short(last.sha)})` } : await runSuite(job, last);
+  const tested = passed !== null && git("rev-parse", `${passed}^{commit}`).out === head;
+  const run = tested ? { passed: true, minutes: "0", log: logOf(job, last), suite: `skipped (passed at ${short(head)})` } : await runSuite(job, last);
   const results = run.passed || merges.length === 1 ? settle(job, merges, run) : await bisect(job, merges, run);
   for (const { line } of results) console.log(line);
   return results.every(({ ok }) => ok) ? 0 : 1;

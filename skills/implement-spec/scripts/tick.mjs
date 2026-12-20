@@ -6,6 +6,7 @@ class TickError extends Error {}
 const normalize = (text) => text.replace(/\s+/g, " ").trim();
 const CRITERION = /^(\s*[-*] \[)( |x|X)(\] )(.*)$/;
 const ITEM = /^\s*[-*] (.*)$/;
+const CHECKBOX = /^\[( |x|X)\] /;
 
 const read = (file) => {
   try {
@@ -54,10 +55,15 @@ try {
   const criterionLine = new Map(
     lines.flatMap((line, i) => {
       const match = line.match(CRITERION);
-      return match ? [[normalize(match[4]), i]] : [];
+      if (!match) return [];
+      const criterion = normalize(match[4]);
+      const claim = criterion.split(" Fails when:")[0];
+      return [[criterion, i], [claim, i]];
     }),
   );
-  const lastReportDone = listItems(section(reports.at(-1).lines, "Done")).map(normalize).filter((item) => item !== "none");
+  const lastReportDone = listItems(section(reports.at(-1).lines, "Done"))
+    .map((item) => normalize(item).replace(CHECKBOX, ""))
+    .filter((item) => item !== "none");
   const unmatched = lastReportDone.filter((item) => !criterionLine.has(item));
   if (unmatched.length) {
     throw new TickError(`No criterion in ${ticketFile} reads, word for word:\n${unmatched.map((item) => `- ${item}`).join("\n")}\n`);

@@ -270,10 +270,22 @@ test("a facts line scoped to the repo's folder wins over the general line", () =
   assert.equal(run(repo, "finish", runLog, "01", "int-01-x", worktree).status, 0);
 });
 
-test("finish refuses when HEAD is not the ticket's merge", () => {
+test("a merger's fix commits on top of its merge pass with --passed at the tip, and the merge is recorded", () => {
+  const { repo, worktree, runLog } = setup({ suite: failSuite, remote: false });
+  commit(worktree, "b.txt", "b\n");
+  commit(repo, "c.txt", "c\n");
+  run(repo, "merge", "int-01-x");
+  const merge = git(repo, "rev-parse", "HEAD");
+  commit(repo, "d.txt", "d\n");
+  const tip = commit(repo, "e.txt", "e\n");
+  const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree, "--passed", tip);
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  assert.deepEqual(mergesRows(runLog), [`| 01 | int-01-x | merge | ${merge.slice(0, 7)} | skipped (passed at ${tip.slice(0, 7)}) | 0 |`]);
+});
+
+test("finish refuses when HEAD does not hold the ticket's branch", () => {
   const { repo, worktree, runLog } = setup();
   commit(worktree, "b.txt", "b\n");
-  run(repo, "merge", "int-01-x");
   commit(repo, "c.txt", "c\n");
   const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree);
   assert.equal(finished.status, 1);

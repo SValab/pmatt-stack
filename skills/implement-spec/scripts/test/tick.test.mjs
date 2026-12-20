@@ -54,6 +54,15 @@ test("ticks each criterion the last report's Done list copies, and appends every
   assert.match(result.stdout, /ticked 1 of 2 done, appended 2 comment/);
 });
 
+test("a Done item may keep the criterion's checkbox, or copy only the part before Fails when", () => {
+  const dir = folder();
+  const ticket = write(dir, "05.md", TICKET);
+  const report = write(dir, "r.md", "## Done\n\n- [ ] Each row shows progress.\n- [x] Counts still add up. Fails when: `npm test` fails.\n");
+  const result = run(ticket, report);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(ticket, "utf8"), TICKET.replace("- [ ] Each row", "- [x] Each row").replace("- [ ] Counts", "- [x] Counts"));
+});
+
 test("a Done item that copies no criterion word for word exits 1 and changes nothing", () => {
   const dir = folder();
   const ticket = write(dir, "05.md", TICKET);
