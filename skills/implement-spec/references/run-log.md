@@ -11,7 +11,7 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 - Integration branch: <branch>, cut from <base> at <sha>
 - Static command: `<the test plan's Static run: the checks with no tests>`
 - Affected command: `<the test plan's Affected run: only the tests a change reaches>`
-- Suite command: `<the test plan's Full run>`
+- Suite command: `<the test plan's Full run, after the lockfile's dependency install, such as npm ci, so a merge that adds a dependency installs it>`
 - Suite minutes: <minutes of one full run on the base>
 - Suite cores: <the suite's worker count, or exclusive when the run holds fixed names or ports; finish passes it to the gate>
 - Suite timeout: <minutes after which the gate kills a hung suite, about three times Suite minutes>

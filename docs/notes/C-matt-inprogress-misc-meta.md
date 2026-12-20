@@ -1,6 +1,6 @@
 # C: Matt Pocock skills: in-progress/, misc/, repo meta
 
-Source: `.scratch/src/mattpocock` (shallow clone, single commit `4ae2317`, 2026-10-31, "software-factory: glossary skill for designing a factory (#1316)"). Package version 1.3.2. Three unreleased changesets pending (chief-of-staff wiki/procedures, implement-spec fresh implementer per ticket, software-factory added).
+Source: `github.com/mattpocock/skills` (shallow clone, single commit `4ae2317`, 2026-10-31, "software-factory: glossary skill for designing a factory (#1316)"). Package version 1.3.2. Three unreleased changesets pending (chief-of-staff wiki/procedures, implement-spec fresh implementer per ticket, software-factory added).
 
 Flags key: **UI** = user-invoked (`disable-model-invocation: true` in SKILL.md + `policy.allow_implicit_invocation: false` in `agents/openai.yaml`). **MI** = model-invoked (neither flag).
 

@@ -1,6 +1,6 @@
 # F — pstack task skills (slice notes)
 
-Source: `.scratch/src/cursor-plugins/pstack/` (skills/ listed below + automations/benny/). Compared against `.scratch/src/mattpocock/skills/`.
+Source: `github.com/cursor/plugins/pstack/` (skills/ listed below + automations/benny/). Compared against `github.com/mattpocock/skills/skills/`.
 
 ## Cross-cutting facts (apply to every skill below)
 

@@ -1,6 +1,6 @@
 # B — Matt Pocock: design, debugging, testing and productivity skills
 
-Source: `.scratch/src/mattpocock/skills/engineering/{tdd,diagnosing-bugs,prototype,research,codebase-design,improve-codebase-architecture,domain-modeling,grill-with-docs,wizard}`, `skills/productivity/*` (plus README), and matching `docs/engineering/*.md` and `docs/productivity/*.md`. All files read in full.
+Source: `github.com/mattpocock/skills/skills/engineering/{tdd,diagnosing-bugs,prototype,research,codebase-design,improve-codebase-architecture,domain-modeling,grill-with-docs,wizard}`, `skills/productivity/*` (plus README), and matching `docs/engineering/*.md` and `docs/productivity/*.md`. All files read in full.
 
 ## Packaging conventions common to every skill
 

@@ -28,7 +28,7 @@ Look at the repo's starting state. Read what exists rather than assuming. Check 
 - `GLOSSARY.md` and `GLOSSARY-MAP.md` at the repo root, and the legacy `CONTEXT.md` and `CONTEXT-MAP.md`. If a legacy file exists, offer to `git mv` it to its `GLOSSARY` name and use the new name in `docs/agents/domain.md`.
 - `docs/adr/` and any `src/*/docs/adr/` folders.
 - `docs/agents/`: does this skill's earlier output already exist?
-- `.scratch/`: a sign that local-markdown tickets are already in use. Check whether `.gitignore` excludes it.
+- `.scratch/`: a sign that local-markdown tickets are already in use. When `.gitignore` does not exclude it, add `.scratch/` there: it holds temporary files only, per `pmatt-rules`.
 - A `verify-*` skill in `.claude/skills/`, or another harness that drives the real app.
 - The `feature-map` skill at `.claude/skills/feature-map/`, and a map at `.feature-map/`.
 - [Bounded contexts](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense. Almost every repo has just one.
@@ -44,7 +44,7 @@ Summarise what is present and what is missing. Then take the sections in order. 
 
 Recommend **Local markdown** unless the user says otherwise:
 
-- **Local markdown**: tickets live as files under `.scratch/<feature>/` in this repo. When `.gitignore` excludes `.scratch/`, the tickets stay in this checkout only, and a worktree does not see them. Say so, and ask whether to keep it ignored.
+- **Local markdown**: tickets live as files under `.scratch/<feature>/` in this repo. `.gitignore` excludes `.scratch/`, so the tickets stay in this checkout only, and a worktree does not see them. Say so.
 - **GitHub**: tickets live in the repo's GitHub Issues, through the `gh` CLI.
 - **GitLab**: tickets live in the repo's GitLab Issues, through the [`glab`](https://gitlab.com/gitlab-org/cli) CLI.
 - **Other** (Azure DevOps, Jira, Linear): ask the user to describe the workflow in one paragraph, and record it as prose.

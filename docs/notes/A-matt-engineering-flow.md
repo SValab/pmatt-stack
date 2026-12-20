@@ -1,6 +1,6 @@
 # A: Matt Pocock engineering workflow skills
 
-Source: `.scratch/src/mattpocock` (plugin `mattpocock-skills` v1.3.2, `.claude-plugin/plugin.json` lists 27 skills).
+Source: `github.com/mattpocock/skills` (plugin `mattpocock-skills` v1.3.2, `.claude-plugin/plugin.json` lists 27 skills).
 Files read: `skills/engineering/{ask-matt,wayfinder,to-spec,to-tickets,implement,implement-spec,triage,code-review,pr,retro,setup-matt-pocock-skills}/**` (SKILL.md, siblings, `agents/openai.yaml`), `skills/engineering/README.md`, `docs/engineering/<same>.md`.
 
 Each skill directory has `SKILL.md` + `agents/openai.yaml` (Codex metadata: `display_name`, `short_description`, and `policy.allow_implicit_invocation: false` for every skill that sets `disable-model-invocation: true` in Claude Code). The `docs/engineering/*.md` pages are user-facing companions. They contain a lot of field-report knowledge (known bugs, workarounds) that is **not** in the SKILL.md. Several docs pages contradict the current SKILL.md (noted per skill).

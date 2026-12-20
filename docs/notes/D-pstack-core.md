@@ -1,6 +1,6 @@
 # D. pstack core: poteto-mode router, playbooks, scripts, meta
 
-Source: `.scratch/src/cursor-plugins/pstack/` (version 0.15.36, MIT, Lauren Tan). Paths below are relative to that folder unless noted.
+Source: `github.com/cursor/plugins/pstack/` (version 0.15.36, MIT, Lauren Tan). Paths below are relative to that folder unless noted.
 
 ---
 
