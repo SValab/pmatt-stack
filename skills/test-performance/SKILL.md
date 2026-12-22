@@ -1,6 +1,6 @@
 ---
 name: test-performance
-description: "Guide to making a test suite or check command fast and steady, with measured results from past work. Use when the user asks to speed up or optimize tests, when a suite is slow or over its budget, when tests time out or fail only under load, or before you raise a test timeout or worker count."
+description: "Guide to making a test suite or check command fast and steady, with measured results from past work. Use when the user asks to speed up or optimize tests, when a suite is slow or over its budget, when tests time out, fail only under load, or fill the temp folder, or before you raise a test timeout or worker count."
 ---
 
 # Test performance
@@ -18,7 +18,7 @@ Find the symptom, then read the page before you change anything.
 | Tests wait on a database, a container, or a job queue, or loading fixtures takes seconds | [databases.md](references/databases.md) |
 | A test sits until its timeout, more often with more workers | [databases.md](references/databases.md), "Connections that hang" |
 | Tests sleep, poll, or use a pretend clock (fake timers, a test clock), or such a test fails only now and then | [clocks.md](references/clocks.md) |
-| Tests start git, node, a shell, or whole tools, or copy a workspace | [processes.md](references/processes.md) |
+| Tests start git, node, a shell, or whole tools, copy a workspace, or fill the temp folder | [processes.md](references/processes.md) |
 | One slow file ends the run, workers sit idle, or a check command runs its steps in turn | [runner.md](references/runner.md) |
 | You are about to try an idea and want to know how it went before | [results.md](references/results.md) |
 
