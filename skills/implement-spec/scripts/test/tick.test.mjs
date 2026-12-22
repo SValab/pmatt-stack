@@ -63,7 +63,20 @@ test("a Done item may keep the criterion's checkbox, or copy only the part befor
   assert.equal(readFileSync(ticket, "utf8"), TICKET.replace("- [ ] Each row", "- [x] Each row").replace("- [ ] Counts", "- [x] Counts"));
 });
 
-test("a Done item that copies no criterion word for word exits 1 and changes nothing", () => {
+test("a numbered Done list ticks its criteria, and indented sub-points are not Done items", () => {
+  const dir = folder();
+  const ticket = write(dir, "05.md", TICKET);
+  const report = write(
+    dir,
+    "r.md",
+    "## Done\n\n1. Each row shows progress. Fails when:\n   a row lacks \"N of M confirmed\".\n   - Also proven at the API,\n     with a second row.\n2. Counts still add up.\n   * Also proven in the app.\n",
+  );
+  const result = run(ticket, report);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(ticket, "utf8"), TICKET.replace("- [ ] Each row", "- [x] Each row").replace("- [ ] Counts", "- [x] Counts"));
+});
+
+test("a Done item that copies no criterion word for word exits 1 and is listed, and the rest is still ticked and appended", () => {
   const dir = folder();
   const ticket = write(dir, "05.md", TICKET);
   const report = write(dir, "r.md", "## Done\n\n- Each row shows its progress.\n- Counts still add up. Fails when: `npm test` fails.\n\n## Comments\n\nx\n");
@@ -71,7 +84,11 @@ test("a Done item that copies no criterion word for word exits 1 and changes not
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Each row shows its progress\./);
   assert.doesNotMatch(result.stderr, /Counts still add up/);
-  assert.equal(readFileSync(ticket, "utf8"), TICKET);
+  assert.match(result.stdout, /ticked 1 of 2 done, appended 1 comment/);
+  assert.equal(
+    readFileSync(ticket, "utf8"),
+    TICKET.replace("- [ ] Counts", "- [x] Counts").replace("Earlier note.\n", `Earlier note.\n\n${today()}. r: x\n`),
+  );
 });
 
 test("a ticket with no Comments heading gets one at the end", () => {

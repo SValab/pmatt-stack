@@ -5,7 +5,7 @@ class TickError extends Error {}
 
 const normalize = (text) => text.replace(/\s+/g, " ").trim();
 const CRITERION = /^(\s*[-*] \[)( |x|X)(\] )(.*)$/;
-const ITEM = /^\s*[-*] (.*)$/;
+const ITEM = /^(\s*)(?:[-*]|\d+\.) (.*)$/;
 const CHECKBOX = /^\[( |x|X)\] /;
 
 const read = (file) => {
@@ -29,13 +29,22 @@ const section = (lines, heading) => {
   return bounds ? lines.slice(bounds.start + 1, bounds.end) : [];
 };
 
-const listItems = (lines) =>
-  lines.reduce((items, line) => {
-    const item = line.match(ITEM);
-    if (item) return [...items, item[1]];
-    if (items.length && /^\s+\S/.test(line)) return [...items.slice(0, -1), `${items.at(-1)} ${line.trim()}`];
-    return items;
-  }, []);
+const listItems = (lines) => {
+  const items = [];
+  let itemIndent;
+  let inSubPoint = false;
+  for (const line of lines) {
+    const [, indent, text] = line.match(ITEM) ?? [];
+    if (text !== undefined) {
+      itemIndent ??= indent.length;
+      inSubPoint = indent.length > itemIndent;
+      if (!inSubPoint) items.push(text);
+    } else if (items.length && !inSubPoint && /^\s+\S/.test(line)) {
+      items.push(`${items.pop()} ${line.trim()}`);
+    }
+  }
+  return items;
+};
 
 const localDate = (date = new Date()) =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
@@ -65,10 +74,7 @@ try {
     .map((item) => normalize(item).replace(CHECKBOX, ""))
     .filter((item) => item !== "none");
   const unmatched = lastReportDone.filter((item) => !criterionLine.has(item));
-  if (unmatched.length) {
-    throw new TickError(`No criterion in ${ticketFile} reads, word for word:\n${unmatched.map((item) => `- ${item}`).join("\n")}\n`);
-  }
-  const ticked = lastReportDone.filter((item) => lines[criterionLine.get(item)].match(CRITERION)[2] === " ");
+  const ticked = lastReportDone.filter((item) => criterionLine.has(item) && lines[criterionLine.get(item)].match(CRITERION)[2] === " ");
   for (const item of ticked) lines[criterionLine.get(item)] = lines[criterionLine.get(item)].replace(CRITERION, "$1x$3$4");
 
   const notes = reports.flatMap(({ file, lines: report }) => {
@@ -95,6 +101,10 @@ try {
     renameSync(`${ticketFile}.tmp`, ticketFile);
   }
   console.log(`${ticketFile}: ticked ${ticked.length} of ${lastReportDone.length} done, appended ${notes.length} comment(s).`);
+  if (unmatched.length) {
+    console.error(`No criterion in ${ticketFile} reads, word for word:\n${unmatched.map((item) => `- ${item}`).join("\n")}\nTick these by hand. A rerun would append the comments again.`);
+    process.exitCode = 1;
+  }
 } catch (error) {
   if (!(error instanceof TickError)) throw error;
   console.error(`${error.message} Nothing changed in ${ticketFile}.`);
