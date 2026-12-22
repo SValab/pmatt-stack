@@ -18,13 +18,13 @@ A failure that comes back on a rerun is a bug, never load. Brief every subagent 
 
 | Role | Runs |
 |---|---|
-| Implementer or fixer on a ticket branch | Static and Affected, as often as needed, outside the gate |
+| Implementer or fixer on a ticket branch | Static and Affected, as often as needed, through the gate with `--cores 2` |
 | Implementer of the ticket that sets up the check command | also Full once, from a fresh clone |
 | Merger; check subagent; fixer on the integration branch after a failed suite | Full once |
 | `merge-ticket.mjs finish` | Full once per batch |
 | Consolidation subagent, and you at step 9 | Full and Slow, as step 9 says |
 
-One Full run per merge batch is the safety net, so a ticket's Full run before the merge buys nothing but queue time.
+One Full run per merge batch is the safety net, so a ticket's Full run before the merge buys nothing but queue time. Static and Affected runs share the gate because lint and tests from several agents, run beside a full suite, make its tests time out. Write both commands into the brief with the gate command in front, and cap the test runner at the same two workers, such as with `VITEST_MAX_WORKERS=2`.
 
 When the repo has `docs/agents/workspace.md`, it is a hub: read `<dir>/references/hub.md` before step 1.
 
@@ -60,7 +60,7 @@ When the repo has `docs/agents/workspace.md`, it is a hub: read `<dir>/reference
 
    **Create the verification skill when the app first starts**, through one subagent with `subagent_type: "pmatt-stack:pmatt-agent"`, as `<dir>/references/verification-skill.md` says.
 
-7. **Tick the ticket.** On the local Markdown tracker, run `node <dir>/scripts/tick.mjs <ticket> <report>...` with the ticket's reports in order: it ticks each criterion the last report's `## Done` list copies, and appends every report's `## Comments`. On exit 1, tick by hand only a Done item whose meaning matches its criterion. On another tracker, tick and comment the way the tracker doc says. When reports list spec-bug, spec-gap, or follow-up findings, spawn one subagent with `subagent_type: "pmatt-stack:pmatt-agent"`, for one or several tickets, to file each where `garden-within-the-diff` puts its kind and link it in a ticket comment. A finding about a shape two tickets duplicate goes under the run log's Duplicate shapes instead.
+7. **Tick the ticket.** On the local Markdown tracker, run `node <dir>/scripts/tick.mjs <ticket> <report>...` with the ticket's reports in order: it ticks each criterion the last report's `## Done` list copies, and appends every report's `## Comments`. On exit 1 it has still ticked every match and appended the comments, and it lists the Done items that match no criterion: tick by hand only those whose meaning matches one. Do not rerun it. On another tracker, tick and comment the way the tracker doc says. When reports list spec-bug, spec-gap, or follow-up findings, spawn one subagent with `subagent_type: "pmatt-stack:pmatt-agent"`, for one or several tickets, to file each where `garden-within-the-diff` puts its kind and link it in a ticket comment. A finding about a shape two tickets duplicate goes under the run log's Duplicate shapes instead.
 
 8. When the merge changed the **frontier**, start implementers on the new tickets, up to the cap. A spec-bug ticket labelled `ready-for-agent` joins the frontier. Never build a ticket labelled `needs-info` or `ready-for-human`, or a backlog item.
 
