@@ -51,6 +51,7 @@ Each **M**, **P**, and **B** path is relative to its repo's `skills/` folder. An
 | `statechart` | P `statechart` |
 | `tdd` | M `engineering/tdd`, P `tdd`, P `principle-test-behavior-not-implementation` |
 | `consolidate-tests` | new |
+| `test-performance` | new, S `fast-test-suites` |
 | `to-spec` | M `engineering/to-spec` |
 | `to-tickets` | M `engineering/to-tickets` |
 | `triage` | M `engineering/triage` |

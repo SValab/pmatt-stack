@@ -59,6 +59,7 @@ Route these tasks straight to the skills that own them:
 |---|---|
 | Reviewing someone else's PR or branch | **code-review**. Add **interrogate** for a contested design and **blast-radius** for what the change could break outside its diff. Post to the PR only when the user asks. |
 | Writing or editing docs | **writing-files**, plus **writing-for-agents** for `CLAUDE.md` or `AGENTS.md`. A glossary or an ADR goes to **domain-modeling**. |
+| A test suite or check command that is slow, times out, or fails only under load, or "optimize the tests" | **test-performance**. Its steps replace the Perf issue and Hillclimb playbooks for tests. |
 | A question whose answer lives outside this repo | **research**. |
 
 ## Planned multi-session work

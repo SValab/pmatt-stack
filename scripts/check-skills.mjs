@@ -62,6 +62,7 @@ const MUST_LOAD = tables.MUST_LOAD ?? {
   "research": ["SKILL.md"],
   "to-spec": ["SKILL.md"],
   "to-tickets": ["SKILL.md"],
+  "test-performance": ["SKILL.md"],
   "triage": ["SKILL.md"],
   "wayfinder": ["SKILL.md"],
   "why": ["SKILL.md"],

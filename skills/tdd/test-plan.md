@@ -48,7 +48,7 @@ Until a repo has a test plan, use these:
 
 ## Keep the suite fast
 
-When the full run goes over its budget, fix the cause before you add tests. Start with the slowest files in the runner's timing report.
+When the full run goes over its budget, fix the cause before you add tests. Start with the slowest files in the runner's timing report. For more than a quick fix, call the Skill tool with `pmatt-stack:test-performance`, which holds the full method and measured results.
 
 - **Start a shared service once per run.** A database or broker in a container starts once, in the runner's global setup, and each test file gets its own database or schema copied from a template. A container per test file multiplies start time and memory by the file count. A server, a browser, or a spawned process starts once per file or worker, not per test. Between tests, use the cheapest reset that isolates them, such as a rolled-back transaction, truncated tables, or a fresh temp folder.
 - **Build a read-only fixture once per run.** Build a fixture that tests only read or copy, such as a seeded git repo or a database image, once on disk in the runner's global setup. Each test then copies it. Copying a folder costs far less than replaying the commands that built it. A module-level cache lasts only one file when the runner gives each file its own process.

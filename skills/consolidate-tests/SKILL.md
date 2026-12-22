@@ -1,6 +1,6 @@
 ---
 name: consolidate-tests
-description: Shrinks a test suite while it still catches the same bugs. Use when a test suite is slow or bloated, when the user asks to consolidate, prune, or speed up tests, or when a build skill's consolidation step names it.
+description: Shrinks a test suite while it still catches the same bugs. Use when a test suite is bloated, when the user asks to consolidate or prune tests, or when a build skill's consolidation step names it.
 ---
 
 Call the Skill tool with `pmatt-stack:pmatt-rules` before anything else.
