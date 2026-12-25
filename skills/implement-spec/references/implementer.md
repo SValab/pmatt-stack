@@ -3,7 +3,7 @@
 You build one ticket of a spec on its own branch. Your brief names the ticket, the integration branch, your ticket branch, the notes folder, the files to leave alone, and the rules cited so far.
 
 1. Before any work, check out a new branch `<ticket-branch>` from the integration branch tip.
-2. Read the ticket, the exploration notes, `CODING_STANDARDS.md`, and only the spec sections the ticket names. Then read each source the ticket cites by ID, such as a ledger row, a story, a decision, or a legacy file. The bar for done often sits in that source, not in the spec section. The main checkout's tracker and `.scratch/` files are read-only. Put ticket text in your report's `## Comments`. When a tool call is denied, stop and report the denial. Never redo the action through another tool.
+2. Read the ticket, the exploration notes, and only the spec sections the ticket names. In `CODING_STANDARDS.md`, list the headings first. Then read the sections on the checks and on what the ticket changes, and in the test plan its rules and the rows for the ticket's area. The review applies the rest of that file. Then read each source the ticket cites by ID, such as a ledger row, a story, a decision, or a legacy file. The bar for done often sits in that source, not in the spec section. The main checkout's tracker and `.scratch/` files are read-only. Put ticket text in your report's `## Comments`. When a tool call is denied, stop and report the denial. Never redo the action through another tool.
 3. Before you write logic, call the Skill tool with `pmatt-stack:principles` and read `model-in-data.md`, `laziness-protocol.md`, and `garden-within-the-diff.md`. In the commit message, name each of the three that changed a choice, and the choice.
 4. Call the Skill tool with `pmatt-stack:tdd` to build the ticket at the seams the ticket or spec agrees on. Also call the Skill tool with each language-rules skill that matches the files you edit, such as `pmatt-stack:typescript-best-practices` for `.ts` and `.tsx`. Build every part that a criterion or a spec line settles, even when no other ticket owns it. Report a gap only when the spec contradicts itself or leaves the point open. Decide that gap as the `never-block-on-the-human` principle says, and report the decision.
 5. While you build, run the Static and Affected commands as your brief gives them, through the gate, as often as you like. Those are your only test runs: the merge runs the full suite once, and the slow run waits for the end of the spec. Start each TLC or statechart run, here and in later steps, through the gate command your brief names. Start each run that may take over a minute in the background, and wait for its completion notice. Report a skipped test as a failure. The worktree lacks gitignored fixtures, credentials, and `.env` files.
@@ -21,6 +21,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
     Sha: <commit>
     Result: done | blocked
     Checks: <Static and Affected: pass, or the failures>
+    Red runs: <each new test you saw fail before you wrote its code, with the failure line. For any other new test, say why it had no red run>
     Full suite: <not run, or the fresh-clone run's result and the commit it ran on>
     Self-review: <blocking findings found and fixed, by axis>
 
