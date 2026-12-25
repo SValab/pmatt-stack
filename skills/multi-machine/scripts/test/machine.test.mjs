@@ -1,0 +1,193 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
+const FAKE_SSH = `import { spawnSync } from "node:child_process";
+const run = spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" });
+process.exit(run.status ?? 1);
+`;
+const FAKE_CLAUDE = `import { execSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+const brief = readFileSync(0, "utf8");
+const worktree = /Worktree: \`([^\`]+)\`/.exec(brief)?.[1];
+const report = /Report: \`([^\`]+)\`/.exec(brief)[1];
+if (brief.includes("CRASH")) process.exit(3);
+if (worktree) {
+  writeFileSync(worktree + "/made.txt", readFileSync(worktree + "/prepared.txt", "utf8"));
+  execSync("git add made.txt && git commit -qm made", { cwd: worktree });
+}
+mkdirSync("evidence", { recursive: true });
+writeFileSync("evidence/log.txt", "seen with stack " + process.env.STACK);
+writeFileSync(report, "the report");
+console.log(JSON.stringify({ type: "result", is_error: false, result: "final", permission_denials: [] }));
+`;
+
+const sh = (args, cwd) => {
+  const run = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout.trim();
+};
+const setUp = (t, machine = {}) => {
+  const root = mkdtempSync(join(tmpdir(), "machine-")).replaceAll("\\", "/");
+  t.after(() => rmSync(root, { recursive: true, maxRetries: 5 }));
+  const [lead, worker] = [`${root}/lead`, `${root}/worker`];
+  mkdirSync(`${lead}/docs/agents`, { recursive: true });
+  mkdirSync(`${lead}/app`);
+  mkdirSync(worker);
+  writeFileSync(`${root}/ssh.mjs`, FAKE_SSH);
+  writeFileSync(`${root}/claude.mjs`, FAKE_CLAUDE);
+  const facts = {
+    jobs: ".setup/jobs",
+    claude: [process.execPath, `${root}/claude.mjs`],
+    repos: { app: { prepare: "echo ready > prepared.txt" } },
+    env: { STACK: "none" },
+    machines: { LEAD: { maxJobs: 1 }, BOX: { ssh: "box", hub: worker, maxJobs: 2, slots: { stack: 1 }, ...machine } },
+  };
+  writeFileSync(`${lead}/docs/agents/machines.md`, `# Machines\n\n\`\`\`json\n${JSON.stringify(facts, null, 1)}\n\`\`\`\n`);
+  writeFileSync(`${lead}/brief.md`, "Do the work.");
+  sh(["init", "-q", "-b", "main"], `${lead}/app`);
+  sh(["config", "user.name", "t"], `${lead}/app`);
+  sh(["config", "user.email", "t@example.com"], `${lead}/app`);
+  writeFileSync(`${lead}/app/.gitignore`, "prepared.txt\n");
+  sh(["add", "."], `${lead}/app`);
+  sh(["commit", "-qm", "first"], `${lead}/app`);
+  cpSync(`${lead}/app`, `${worker}/app`, { recursive: true });
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: lead, encoding: "utf8", env: { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]) } });
+  return { lead, worker, run };
+};
+const commitOn = (lead, branch, file) => {
+  sh(["checkout", "-q", "-B", branch], `${lead}/app`);
+  writeFileSync(`${lead}/app/${file}`, file);
+  sh(["add", "."], `${lead}/app`);
+  sh(["commit", "-qm", file], `${lead}/app`);
+  sh(["checkout", "-q", "main"], `${lead}/app`);
+};
+
+test("run sends a branch the worker lacks, and brings back its commit, report, and files", (t) => {
+  const { lead, worker, run } = setUp(t);
+  commitOn(lead, "ticket", "from-lead.txt");
+  const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--collect", "evidence", "--report", "reports/1.md");
+  assert.equal(status, 0, stdout + stderr);
+  const back = `${lead}/.worktrees/app/ticket`;
+  assert.equal(readFileSync(`${back}/made.txt`, "utf8").trim(), "ready");
+  assert.ok(existsSync(`${back}/from-lead.txt`));
+  assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
+  assert.equal(readFileSync(`${lead}/reports/1.md`, "utf8"), "the report");
+  assert.match(stdout, /1-build on BOX: done/);
+  assert.ok(existsSync(`${worker}/docs/agents/machines.md`));
+  assert.equal(sh(["for-each-ref", "refs/transfer", "refs/fetched"], `${lead}/app`), "");
+
+  const again = run("run", "BOX", "1-build", "--brief", "brief.md");
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /Give each job a new name/);
+
+  writeFileSync(`${back}/review.txt`, "x");
+  sh(["add", "."], back);
+  sh(["commit", "-qm", "lead's own fix"], back);
+  const refused = run("clean", "BOX", "1-build", "--worktree");
+  assert.equal(refused.status, 0, refused.stderr);
+  assert.ok(!existsSync(`${worker}/.worktrees/app/ticket`));
+  assert.ok(!existsSync(`${worker}/.setup/jobs/1-build`));
+});
+
+test("a second job on the same branch moves the worker's worktree forward", (t) => {
+  const { lead, worker, run } = setUp(t);
+  assert.equal(run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main").status, 0);
+  const back = `${lead}/.worktrees/app/ticket`;
+  writeFileSync(`${back}/lead.txt`, "x");
+  sh(["add", "lead.txt"], back);
+  sh(["rm", "-q", "made.txt"], back);
+  sh(["commit", "-qm", "lead"], back);
+  const second = run("run", "BOX", "2-fix", "--brief", "brief.md", "--repo", "app", "--branch", "ticket");
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.ok(existsSync(`${worker}/.worktrees/app/ticket/lead.txt`));
+  assert.equal(sh(["rev-list", "--count", "main..ticket"], `${lead}/app`), "3");
+
+  const old = run("clean", "BOX", "1-build", "--worktree");
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /Bring the newer work back first/);
+  assert.ok(existsSync(`${worker}/.worktrees/app/ticket`));
+});
+
+test("a job whose claude dies comes back as failed", (t) => {
+  const { lead, run } = setUp(t);
+  writeFileSync(`${lead}/brief.md`, "CRASH");
+  const { stdout, status } = run("run", "BOX", "1-crash", "--brief", "brief.md");
+  assert.equal(status, 1);
+  assert.match(stdout, /1-crash on BOX: FAILED/);
+  assert.match(stdout, /claude ended with 3 and no result/);
+});
+
+test("a relay machine gets a message to send, and wait brings the work back", (t) => {
+  const { worker, run } = setUp(t, { session: "box-session" });
+  const sent = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main");
+  assert.match(sent.stdout, /name starts with "box-session"/);
+  const command = /^node (.*run-job\.mjs)$/m.exec(sent.stdout)[1];
+  assert.equal(command, `${worker}/.setup/jobs/1-build/run-job.mjs`);
+  assert.equal(spawnSync(process.execPath, [command]).status, 0);
+  assert.match(run("wait", "BOX", "1-build").stdout, /the report/);
+});
+
+test("clean on a relay machine deletes nothing itself, and its message deletes the job there", (t) => {
+  const { worker, run } = setUp(t, { session: "box-session" });
+  const sent = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main");
+  spawnSync(process.execPath, [/^node (.*run-job\.mjs)$/m.exec(sent.stdout)[1]]);
+  run("wait", "BOX", "1-build");
+  const asked = run("clean", "BOX", "1-build", "--worktree");
+  assert.match(asked.stdout, /name starts with "box-session"/);
+  assert.match(asked.stdout, new RegExp(`deletes the worktree ${worker}/.worktrees/app/ticket`));
+  assert.ok(existsSync(`${worker}/.worktrees/app/ticket/made.txt`));
+  const [, script, request] = /^node (\S+) (\S+)$/m.exec(asked.stdout);
+  assert.equal(spawnSync(process.execPath, [script, request], { encoding: "utf8" }).stdout.trim(), '{"state":"removed"}');
+  assert.ok(!existsSync(`${worker}/.worktrees/app/ticket`));
+  assert.ok(!existsSync(`${worker}/.setup/jobs/1-build`));
+});
+
+test("wait reports a job that died, check lists it, and clean removes it", (t) => {
+  const { worker, run } = setUp(t);
+  run("run", "BOX", "1-dead", "--brief", "brief.md");
+  rmSync(`${worker}/.setup/jobs/1-dead/out`, { recursive: true });
+  writeFileSync(`${worker}/.setup/jobs/1-dead/started.json`, JSON.stringify({ pid: 2 ** 22 + 1 }));
+  const waited = run("wait", "BOX", "1-dead");
+  assert.equal(waited.status, 1);
+  assert.match(waited.stderr, /1-dead on BOX: died/);
+  assert.match(run("check", "BOX").stdout, /BOX: \d+ cores[\s\S]*job 1-dead: died[\s\S]*app at \w+/);
+  assert.equal(run("clean", "BOX", "1-dead").status, 0);
+  assert.ok(!existsSync(`${worker}/.setup/jobs/1-dead`));
+});
+
+test("a slot whose holder's runner died goes to the next job", (t) => {
+  const { worker, run } = setUp(t, { session: "box-session" });
+  for (const job of ["1-dead", "2-b"]) run("run", "BOX", job, "--brief", "brief.md");
+  const slot = (job, ...args) => spawnSync(process.execPath, [`${worker}/.setup/jobs/${job}/slot.mjs`, ...args], { encoding: "utf8", timeout: 8000 });
+  assert.match(slot("2-b", "status").stdout, /stack 1: free/);
+  assert.equal(slot("1-dead", "acquire", "stack").stdout.trim(), "1");
+  writeFileSync(`${worker}/.setup/jobs/1-dead/started.json`, JSON.stringify({ pid: 2 ** 22 + 1 }));
+  assert.match(slot("2-b", "status").stdout, /stack 1: 1-dead, which died/);
+  const next = slot("2-b", "acquire", "stack");
+  assert.equal(next.stdout.trim(), "1");
+  assert.match(next.stderr, /1-dead died with stack 1. Remove what it left there first/);
+});
+
+test("slots go to one job at a time, in the order asked, and come back when the holder's job ends", async (t) => {
+  const { worker, run } = setUp(t, { session: "box-session" });
+  for (const job of ["1-a", "2-b"]) run("run", "BOX", job, "--brief", "brief.md");
+  const slot = (job, ...args) => [`${worker}/.setup/jobs/${job}/slot.mjs`, ...args];
+  assert.equal(spawnSync(process.execPath, slot("1-a", "acquire", "stack"), { encoding: "utf8" }).stdout.trim(), "1");
+  assert.equal(spawnSync(process.execPath, slot("2-b", "release", "stack")).status, 1);
+  const second = spawn(process.execPath, slot("2-b", "acquire", "stack"));
+  let got = "";
+  second.stdout.on("data", (data) => { got += data; });
+  const ended = new Promise((resolve) => second.on("close", resolve));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(got, "");
+  assert.equal(spawnSync(process.execPath, [`${worker}/.setup/jobs/1-a/run-job.mjs`]).status, 0);
+  await ended;
+  assert.equal(got.trim(), "1");
+  assert.equal(spawnSync(process.execPath, slot("2-b", "acquire", "other"), { encoding: "utf8" }).status, 2);
+});

@@ -1,0 +1,260 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { parseArgs } from "node:util";
+
+const USAGE = `usage: node machine.mjs <command>
+  check [machine...]        cores, memory, running jobs, held slots, and each repo's commit
+  run <machine> <job> --brief <file> [--repo <repo> --branch <branch> [--from <ref>]]
+      [--file <hub path>]... [--collect <hub path>]... [--report <file>]
+                            sends the job and starts it. Over SSH it also waits and brings the work back.
+                            For a relay machine it prints the message to send, and "wait" brings the work back.
+  wait <machine> <job> [--quiet <minutes>]
+                            waits until the job ends, then brings back its branch, report, and files
+  clean <machine> <job> [--worktree]
+                            deletes a job folder there, and with --worktree the branch and worktree that came back
+Run "run" and "wait" as background commands: their exit is the wake-up.`;
+const DEFAULT_QUIET_MINUTES = 90;
+
+const scripts = import.meta.dirname;
+const fail = (message) => {
+  console.error(message);
+  process.exit(1);
+};
+const home = process.cwd().replaceAll("\\", "/");
+const doc = join(home, "docs/agents/machines.md");
+if (!existsSync(doc)) fail(`no docs/agents/machines.md in ${home}`);
+const block = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(doc, "utf8"));
+if (!block) fail("docs/agents/machines.md has no json block");
+const facts = JSON.parse(block[1]);
+
+const machineNamed = (name) => {
+  const found = Object.keys(facts.machines).find((key) => key.toLowerCase() === String(name).toLowerCase());
+  if (!found) fail(`unknown machine ${name}. Known: ${Object.keys(facts.machines).join(", ")}`);
+  const machine = { hub: home, slots: {}, ...facts.machines[found], name: found };
+  return { ...machine, jobs: `${machine.hub}/${facts.jobs}` };
+};
+const git = (args, cwd, input) => {
+  const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
+  if (run.status !== 0) throw new Error(`git ${args.slice(0, 4).join(" ")}: ${run.stderr || run.error?.message}`);
+  return run.stdout.trim();
+};
+const gitOk = (args, cwd) => spawnSync("git", args, { cwd, stdio: "ignore", windowsHide: true }).status === 0;
+
+const [sshCommand, ...sshArgs] = JSON.parse(process.env.MULTI_MACHINE_SSH ?? '["ssh","-o","ConnectTimeout=15","-o","ServerAliveInterval=30","-o","LogLevel=ERROR"]');
+const ssh = (machine, command, input) => {
+  const run = spawnSync(sshCommand, [...sshArgs, machine.ssh, command], { input, windowsHide: true, maxBuffer: 1 << 30 });
+  return { status: run.status, out: run.stdout ?? Buffer.alloc(0), error: `${run.stderr ?? ""}${run.error?.message ?? ""}`.trim() };
+};
+const ask = (machine, request) => {
+  const argument = Buffer.from(JSON.stringify(request)).toString("base64");
+  const program = readFileSync(join(scripts, "remote.mjs"));
+  const run = machine.ssh
+    ? ssh(machine, `node --input-type=module - ${argument}`, program)
+    : (() => { const local = spawnSync(process.execPath, ["--input-type=module", "-", argument], { input: program, windowsHide: true }); return { out: local.stdout, error: `${local.stderr}` }; })();
+  try {
+    return JSON.parse(run.out.toString("utf8"));
+  } catch {
+    return { error: `no answer from ${machine.name}: ${run.error || run.out}` };
+  }
+};
+
+const check = (names) => {
+  const repos = facts.repos ?? {};
+  for (const name of names.length ? names : Object.keys(facts.machines)) {
+    const machine = machineNamed(name);
+    const answer = ask(machine, { action: "check", jobs: machine.jobs, repos: Object.fromEntries(Object.keys(repos).map((repo) => [repo, `${machine.hub}/${repo}`])) });
+    if (answer.error) {
+      console.log(`${machine.name}: ${answer.error}`);
+      process.exitCode = 1;
+      continue;
+    }
+    console.log(`${machine.name}: ${answer.cores} cores, ${answer.freeGB} of ${answer.memoryGB} GB memory free, ${answer.diskGB} GB disk free, up to ${machine.maxJobs} jobs`);
+    for (const job of answer.jobs) console.log(`  job ${job.name}: ${job.state}, last output ${job.quiet} min ago`);
+    for (const slot of answer.slots) console.log(`  slot ${slot}`);
+    for (const [repo, tip] of Object.entries(answer.repos)) console.log(`  ${repo} at ${tip}`);
+  }
+};
+
+const bundleFor = (machine, repo, sha, job, file) => {
+  const there = ssh(machine, `git -C ${machine.hub}/${repo} show-ref`);
+  if (there.status !== 0) throw new Error(`cannot read ${repo} on ${machine.name}: ${there.error}`);
+  const refs = [...new Set(there.out.toString("utf8").split("\n").map((line) => line.split(" ")[0].trim()).filter(Boolean))];
+  const known = git(["cat-file", "--batch-check"], `${home}/${repo}`, `${refs.join("\n")}\n`).split("\n").filter((line) => / commit /.test(line)).map((line) => line.split(" ")[0]);
+  const without = known.map((commit) => `^${commit}`).join("\n");
+  if (!git(["rev-list", "--max-count=1", "--stdin"], `${home}/${repo}`, `${sha}\n${without}\n`)) return;
+  const ref = `refs/transfer/${job}`;
+  git(["update-ref", ref, sha], `${home}/${repo}`);
+  try {
+    git(["bundle", "create", "-q", file, "--stdin"], `${home}/${repo}`, `${ref}\n${without}\n`);
+  } finally {
+    git(["update-ref", "-d", ref], `${home}/${repo}`);
+  }
+};
+
+const hubPath = (path) => {
+  const inside = (isAbsolute(path) ? relative(home, path) : path).replaceAll("\\", "/");
+  if (inside.startsWith("..") || isAbsolute(inside)) fail(`${path} is outside ${home}`);
+  return inside;
+};
+
+const ship = (machine, paths) => {
+  const pack = spawnSync("tar", ["-cf", "-", ...paths], { cwd: home, maxBuffer: 1 << 30, windowsHide: true });
+  if (pack.status !== 0) throw new Error(`tar: ${pack.stderr}`);
+  const unpack = ssh(machine, `tar -xf - -C ${machine.hub}`, pack.stdout);
+  if (unpack.status !== 0) throw new Error(`cannot unpack on ${machine.name}: ${unpack.error}`);
+};
+
+const send = (machine, name, options) => {
+  if (!/^[\w.-]+$/.test(name ?? "")) fail("a job name holds only letters, digits, dots, dashes, and underscores");
+  if (!options.brief) fail(USAGE);
+  const folder = `${home}/${facts.jobs}/${name}`;
+  if (existsSync(folder)) fail(`${folder} exists. Give each job a new name.`);
+  const there = `${machine.jobs}/${name}`;
+  const collect = (options.collect ?? []).map(hubPath);
+  const files = ["docs/agents/machines.md", ...(options.file ?? [])].map(hubPath);
+  const absent = files.find((path) => !existsSync(join(home, path)));
+  if (absent) fail(`${absent} does not exist`);
+  let code;
+  if (options.repo) {
+    const repo = facts.repos?.[options.repo];
+    if (!repo || !options.branch) fail(`--repo needs --branch and one of: ${Object.keys(facts.repos ?? {}).join(", ")}`);
+    code = {
+      repo: `${machine.hub}/${options.repo}`,
+      branch: options.branch,
+      worktree: `${machine.hub}/.worktrees/${options.repo}/${options.branch}`,
+      sha: git(["rev-parse", "--verify", `${options.from ?? options.branch}^{commit}`], `${home}/${options.repo}`),
+      prepare: repo.prepare,
+    };
+  }
+  mkdirSync(folder, { recursive: true });
+  if (code) bundleFor(machine, options.repo, code.sha, name, `${folder}/send.bundle`);
+  for (const script of ["run-job.mjs", "slot.mjs"]) copyFileSync(join(scripts, script), join(folder, script));
+  const job = { name, hub: machine.hub, claude: facts.claude, collect, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
+  writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
+  const brief = [
+    readFileSync(join(scripts, "..", "references", "worker.md"), "utf8").trim(),
+    "## This job",
+    [
+      `- Machine: ${machine.name}. Job: \`${name}\`. Lead: ${hostname()}.`,
+      code ? `- Worktree: \`${code.worktree}\`, on branch \`${code.branch}\`, which starts at ${code.sha.slice(0, 10)}. Its packages are installed.` : "- This job has no worktree of its own.",
+      `- Report: \`${there}/report.md\``,
+      ...Object.entries(machine.slots).map(([resource, count]) => `- Shared here: ${count} \`${resource}\`. Take one with \`node ${there}/slot.mjs acquire ${resource}\`, and give it back with \`release\`.`),
+      ...(collect.length ? [`- Also brought back to the lead: ${collect.map((path) => `\`${machine.hub}/${path}\``).join(", ")}`] : []),
+    ].join("\n"),
+    readFileSync(options.brief, "utf8").trim(),
+  ].join("\n\n");
+  writeFileSync(join(folder, "brief.md"), `${brief}\n`);
+  ship(machine, [`${facts.jobs}/${name}`, ...files]);
+  return `node ${there}/run-job.mjs`;
+};
+
+const takeBranch = (job, folder, head) => {
+  const repo = `${home}/${job.lead.repo}`;
+  const { branch } = job.code;
+  const worktree = `${home}/.worktrees/${job.lead.repo}/${branch}`;
+  if (existsSync(`${folder}/out/back.bundle`)) git(["fetch", "-q", `${folder}/out/back.bundle`, `+refs/heads/${branch}:refs/fetched/${job.name}`], repo);
+  if (existsSync(worktree)) git(["merge", "-q", "--ff-only", head], worktree);
+  else if (!gitOk(["show-ref", "--verify", "-q", `refs/heads/${branch}`], repo)) git(["worktree", "add", "-q", "-b", branch, worktree, head], repo);
+  else {
+    git(["worktree", "add", "-q", worktree, branch], repo);
+    git(["merge", "-q", "--ff-only", head], worktree);
+  }
+  if (gitOk(["show-ref", "--verify", "-q", `refs/fetched/${job.name}`], repo)) git(["update-ref", "-d", `refs/fetched/${job.name}`], repo);
+  return `${git(["log", "--oneline", `${job.code.sha}..${head}`], repo) || "no new commits"}\nin ${worktree}`;
+};
+
+const bringBack = (machine, name) => {
+  const folder = `${home}/${facts.jobs}/${name}`;
+  const job = JSON.parse(readFileSync(`${folder}/job.json`, "utf8"));
+  const pack = ssh(machine, `tar -cf - -C ${machine.hub} ${facts.jobs}/${name}/out`);
+  if (pack.status !== 0) throw new Error(`cannot fetch ${name} from ${machine.name}: ${pack.error}`);
+  const unpack = spawnSync("tar", ["-xf", "-"], { cwd: home, input: pack.out, windowsHide: true });
+  if (unpack.status !== 0) throw new Error(`tar: ${unpack.stderr}`);
+  const result = JSON.parse(readFileSync(`${folder}/out/result.json`, "utf8"));
+  for (const path of job.collect) if (existsSync(`${folder}/out/files/${path}`)) cpSync(`${folder}/out/files/${path}`, join(home, path), { recursive: true });
+  const report = existsSync(`${folder}/out/report.md`) ? readFileSync(`${folder}/out/report.md`, "utf8") : result.text;
+  if (job.lead.report) {
+    mkdirSync(dirname(job.lead.report), { recursive: true });
+    writeFileSync(job.lead.report, report);
+  }
+  console.log(`${name} on ${machine.name}: ${result.ok ? "done" : "FAILED"} in ${result.minutes} min`);
+  for (const denial of result.denied) console.log(`DENIED ${denial}`);
+  if (result.uncommitted) console.log(`UNCOMMITTED on ${machine.name}:\n${result.uncommitted}`);
+  if (job.code && result.head) console.log(`branch ${job.code.branch}:\n${takeBranch(job, folder, result.head)}`);
+  console.log(`\n${report}`);
+  if (!result.ok) process.exitCode = 1;
+};
+
+const wait = (machine, name, quietMinutes) => {
+  const folder = `${machine.jobs}/${name}`;
+  let lost = 0;
+  for (;;) {
+    const answer = ask(machine, { action: "wait", folder, quietMinutes });
+    if (answer.state === "ended") return bringBack(machine, name);
+    if (answer.state) {
+      const reason = answer.quiet >= quietMinutes ? `, and has written nothing for ${answer.quiet} min` : "";
+      fail(`${name} on ${machine.name}: ${answer.state}${reason}. Look at ${folder} there.`);
+    }
+    lost += 1;
+    if (lost > 5) fail(answer.error);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
+  }
+};
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    brief: { type: "string" }, repo: { type: "string" }, branch: { type: "string" }, from: { type: "string" }, report: { type: "string" },
+    file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
+  },
+});
+const [command, target, name] = positionals;
+const quiet = Number(values.quiet ?? DEFAULT_QUIET_MINUTES);
+try {
+  if (command === "check") check(positionals.slice(1));
+  else if (command === "run" && name) {
+    const machine = machineNamed(target);
+    if (!machine.ssh) fail(`${machine.name} is the lead: run its jobs as subagents`);
+    const start = send(machine, name, values);
+    if (machine.session) {
+      console.log(`Sent. Now send this to the session on ${machine.name} whose name starts with "${machine.session}", then run "wait ${machine.name} ${name}":\n`);
+      console.log(`Start job ${name}. Run this as a background command, and send me one line when it ends or when you cannot run it:\n\n${start}\n\nIts brief is ${basename(name)}/brief.md in ${machine.jobs}. Do nothing else for it: the job is a new headless session, and I fetch its work myself.`);
+    } else {
+      const run = ssh(machine, start);
+      if (run.status === 255) console.log(`lost the connection: ${run.error}`);
+      wait(machine, name, quiet);
+    }
+  } else if (command === "wait" && name) wait(machineNamed(target), name, quiet);
+  else if (command === "clean" && name) {
+    const machine = machineNamed(target);
+    const folder = `${home}/${facts.jobs}/${name}`;
+    const { code } = JSON.parse(readFileSync(`${folder}/job.json`, "utf8"));
+    let tree = {};
+    if (values.worktree && code) {
+      if (!existsSync(`${folder}/out/result.json`)) fail(`${name} has not come back, so its worktree stays. Send a new job on ${code.branch}, or leave out --worktree.`);
+      const { head } = JSON.parse(readFileSync(`${folder}/out/result.json`, "utf8"));
+      tree = { repo: code.repo, worktree: code.worktree, branch: code.branch, head };
+    }
+    const there = `${machine.jobs}/${name}`;
+    const request = { action: "clean", folder: there, ...tree };
+    if (machine.session) {
+      copyFileSync(join(scripts, "remote.mjs"), join(folder, "remote.mjs"));
+      writeFileSync(join(folder, "clean.json"), JSON.stringify(request, null, 1));
+      ship(machine, ["remote.mjs", "clean.json"].map((file) => `${facts.jobs}/${name}/${file}`));
+      const deletes = [...(tree.worktree ? [`the worktree ${tree.worktree}`, `its branch ${tree.branch}`] : []), `the job folder ${there}`].join(", ");
+      console.log(`Nothing is deleted yet. The account that ran the job deletes it, so send this to the session on ${machine.name} whose name starts with "${machine.session}":\n`);
+      console.log(`Clean up job ${name}, which has ended. Run this, and send me what it prints:\n\nnode ${there}/remote.mjs ${there}/clean.json\n\nIt deletes ${deletes}.${tree.worktree ? ` It stops when the worktree is not at ${tree.head.slice(0, 10)}, the commit I have, or holds uncommitted work.` : ""}`);
+    } else {
+      const answer = ask(machine, request);
+      if (answer.error) fail(answer.error);
+      console.log(`${name}: removed from ${machine.name}`);
+    }
+  } else {
+    console.error(USAGE);
+    process.exitCode = 2;
+  }
+} catch (error) {
+  fail(error.message);
+}

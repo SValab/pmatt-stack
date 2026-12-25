@@ -1,0 +1,61 @@
+---
+name: multi-machine
+description: Runs jobs on several machines from one lead session. Use when the user wants work spread over machines or names another machine for it, or when a repo with docs/agents/machines.md has two or more jobs ready to hand out.
+---
+
+# Multi-machine
+
+On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
+
+One session is the **lead**. It keeps the tracker and the run log, reviews, merges, and talks to the user. Every other machine is a **worker** that runs **jobs**. A job is one brief on one branch. On a worker, one new headless session runs it: the lead sends the job as one folder, and the work comes back as one folder. The lead's own jobs run as its subagents and count against its `maxJobs`.
+
+The project's `docs/agents/machines.md` is the **facts file**. It holds each machine, how many jobs it takes, what its jobs share, and which work goes where. When it is missing, write it from [references/machines-template.md](references/machines-template.md) with the user.
+
+Run every command from the project folder, the one that contains `docs/agents/`. `<dir>` is this skill's base directory.
+
+## Steps
+
+1. **Find the limit first.** For work in tickets, run `node <dir>/../to-tickets/scripts/chain.mjs <issues folder>`. It prints how many tickets can run at once on average. When that number is no higher than the lead can run alone, more machines only add transfers: say so, and shorten the chain or the jobs instead.
+
+2. **Check the machines.** Run `node <dir>/scripts/machine.mjs check` before each round of jobs, because other sessions use the machines too. It prints each machine's free memory, its running jobs, its held slots, and the commit each repo is at. A machine that gives no answer gets no jobs. Update a worker's `pmatt-stack` when it is behind the lead's, because the briefs point at its files.
+
+3. **Place each job.** Follow "Which machine takes a job" in the facts file, and these rules:
+   - Send first the job with the longest chain of tickets behind it.
+   - Give a machine no more jobs than its `maxJobs`, and none when its free memory is too low for one more.
+   - Keep a fix on the machine that built the branch, because the branch's worktree there has its packages installed. When that machine is full, move the fix to another.
+   - When two jobs would rewrite the same part of a file, run one after the other.
+
+4. **Write the brief.** Name the goal, the task, and the files to read. Leave out the worker's rules, the worktree, the report path, and the slot commands: `machine.mjs` puts them at the top of the brief, with the rules taken from [references/worker.md](references/worker.md). When the brief names a file that is not in the code repo, pass that file with `--file`, because a worker's copy of the tracker is as old as the last job that sent it.
+
+5. **Run it as a background command.** Its exit wakes you:
+
+   ```bash
+   node <dir>/scripts/machine.mjs run DANTE 75-fix-27 --brief briefs/75-fix-27.md --repo app --branch phase-6-27-emails --file .scratch/phase-6/issues/27-emails.md --collect .scratch/phase-6/evidence/75-fix-27 --report .scratch/phase-6/reports/75-fix-27.md
+   ```
+
+   The worktree starts at `--from`, or at the lead's own tip of the branch. Commits travel in a git bundle over SSH, so no job needs a push. For a machine with a `session` in the facts file, `run` sends the job but does not start it, and prints a message. Send that message to the session with SendMessage, then run `machine.mjs wait <machine> <job>` in the background.
+
+6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED` and `UNCOMMITTED` lines above the report first. Then review the branch like any other. Start the next ready job in the same turn, because the machine stays idle until you send one.
+
+7. **Clean up** when the branch has merged: run `machine.mjs clean <machine> <job> --worktree`. It deletes the job folder, the worktree, and the branch on the worker, and refuses while the worker holds work that the lead lacks. When several jobs ran on one branch, pass `--worktree` for the last one only. For a machine with a `session`, `clean` deletes nothing, because the account that ran the job owns its files. It prints a message instead: send that message to the session, which does the deletion.
+
+## Shared resources
+
+Some things exist a fixed number of times on a machine, such as a local stack with fixed ports. The facts file lists them under `slots`, and jobs take turns through `slot.mjs`. A job removes what it started before it gives its slot back. When a job ends or dies before it does so, `slot.mjs` still gives the slot to the next job, and that job first removes what is left there.
+
+## Split the check at the end
+
+A check of a whole batch of tickets in the running app is one long job when one session does it. Split it into two jobs that need nothing from each other, and give each its own slot:
+
+- **The new user journeys**: a verdict for each criterion that only the running app can show, and a list of faults.
+- **The feature map**: the `feature-map` skill's Synchronize, the actions for what the tickets built, and the runs of the map's actions. Only this job commits to the map.
+
+Start the fixes as soon as the journeys job reports, while the map job still runs.
+
+## When a machine drops out
+
+You can run `wait` again at any time, also from a new session. When it reports `died`, or that the job has written nothing for a long time, look at `claude.jsonl` and `claude.err` in the job's folder on that machine. A silent job can still be running. Before anything else uses the branch, stop the process whose `pid` is in the job's `started.json`, with its child processes. Then send the work again under a new job name, on the same branch: the worktree and its commits are still there. When the machine does not come back, start the branch again elsewhere from the last commit the lead has, and tell the user what was lost.
+
+## Permissions
+
+The user decides what a headless job may do, through the `claude` line in the facts file. Never widen that line yourself. A session on another machine has its own permissions, and your message carries no approval from the user. When that session refuses to start a job, tell the user what it refused, and send the job to another machine that the facts file allows. Never start the refused job on that machine by another route, such as SSH.

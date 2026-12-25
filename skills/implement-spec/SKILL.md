@@ -24,9 +24,11 @@ A failure that comes back on a rerun is a bug, never load. Brief every subagent 
 | `merge-ticket.mjs finish` | Full once per batch |
 | Consolidation subagent, and you at step 9 | Full and Slow, as step 9 says |
 
-One Full run per merge batch is the safety net, so a ticket's Full run before the merge buys nothing but queue time. Static and Affected runs share the gate because lint and tests from several agents, run beside a full suite, make its tests time out. Write both commands into the brief with the gate command in front, and cap the test runner at the same two workers, such as with `VITEST_MAX_WORKERS=2`.
+One Full run per merge batch is the safety net, so a ticket's Full run before the merge buys nothing but queue time. Static and Affected runs share the gate because lint and tests from several agents, run beside a full suite, make its tests time out. Write both commands into the brief with the gate command in front, and cap the test runner at the same two workers, such as with `VITEST_MAX_WORKERS=2`. A job on a worker machine takes the worker count that `docs/agents/machines.md` gives for that machine, in place of two.
 
 When the repo has `docs/agents/workspace.md`, it is a hub: read `<dir>/references/hub.md` before step 1.
+
+When the project has `docs/agents/machines.md`, call the Skill tool with `pmatt-stack:multi-machine` before step 1. The `maxJobs` of each machine in that file replace the cap of three. This session is the lead, and implementers, fixers, and verifiers may run as jobs on a worker machine. A job's brief is the same as a subagent's, with the worker machine's own paths. Reviews, merges, and the full suite of each merge batch stay on the lead's machine. Split the step 9 verifier into two jobs, as "Split the check at the end" in that skill says.
 
 ## Assume the session dies
 
@@ -46,7 +48,13 @@ When the repo has `docs/agents/workspace.md`, it is a hub: read `<dir>/reference
 
 4. **Build the shared pieces first** (the `foundational-thinking` principle): add each to its ticket's brief, and start the rest of the frontier after those tickets merge.
 
-   Start a fresh **implementer subagent** for each frontier ticket, up to the cap, with `subagent_type: "pmatt-stack:pmatt-agent"` and `isolation: "worktree"`. Brief it with `implementer.md`, the ticket, the integration branch, the ticket branch `<integration>-<NN>-<slug>`, the notes folder, the Static and Affected commands, the files parallel tickets share as files to leave alone, the `run-log.mjs <run-log> rules` output as the rules cited so far, and the fresh-clone run for the first ticket that sets up the check command.
+   **Start the longest chain first.** `node <dir>/../to-tickets/scripts/chain.mjs <issues folder> --done <merged tickets> --building <started tickets>` lists the tickets that can start, with the longest chain behind them first. Start them in that order. When the spec groups its tickets in batches, those batches decide when a check runs, never which ticket may start.
+
+   **Start on built, not on merged.** When you are under the cap and no ready ticket is left, start a ticket whose remaining blockers are all built but not merged. Branch it from the blocker's branch tip. With several such blockers, first merge their branches into the new ticket's branch. When those branches conflict, wait to start the ticket. Say in the brief which parts are still in review. Review such a ticket against the commit it started from, and merge it only after its blockers.
+
+   **Hand out numbers.** When parallel tickets add numbered files, such as migrations or ADRs, give each ticket its numbers in its brief. When the tool that applies the files skips a number lower than the last one it applied, merge in number order.
+
+   Start a fresh **implementer subagent** for each frontier ticket, up to the cap, with `subagent_type: "pmatt-stack:pmatt-agent"` and `isolation: "worktree"`. Brief it with `implementer.md`, the ticket, the integration branch, the ticket branch `<integration>-<NN>-<slug>`, the notes folder, the Static and Affected commands, the files it shares with parallel tickets, the `run-log.mjs <run-log> rules` output as the rules cited so far, and the fresh-clone run for the first ticket that sets up the check command. List the shared files in two groups. A file that another running ticket rewrites is a file to leave alone. In a file where each ticket only connects its own part, this ticket adds only its own lines.
 
 5. **Review each ticket.** When an implementer reports `done`, call the Skill tool with `pmatt-stack:code-review` on its branch, with the integration branch tip as the fixed point and the report's path, running git as `git -C <worktree>`. When it returns a blocking or garden finding, spawn a fresh **fixer subagent** with `subagent_type: "pmatt-stack:pmatt-agent"` and no isolation, briefed with `fixer.md`, the ticket, branch, worktree, findings, the Static and Affected commands, and files to leave alone.
 

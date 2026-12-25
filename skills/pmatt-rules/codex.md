@@ -33,6 +33,7 @@ A step that says to spawn a subagent is the explicit instruction that Codex requ
 | `effort` | Pass the same value as `reasoning_effort`. |
 | Run it in the background and wait for its notice | Call `wait_agent` until its final answer arrives. Ending your turn stops the wait. |
 | Send a message to an existing subagent | `followup_task` |
+| `SendMessage` to a session on another machine | Give the user the message to paste into that session. |
 | Stop a subagent | `interrupt_agent` |
 
 In every report, name the model that ran, where the skill asks for `opus` or `sonnet`.

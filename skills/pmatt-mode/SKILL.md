@@ -61,6 +61,7 @@ Route these tasks straight to the skills that own them:
 | Writing or editing docs | **writing-files**, plus **writing-for-agents** for `CLAUDE.md` or `AGENTS.md`. A glossary or an ADR goes to **domain-modeling**. |
 | A test suite or check command that is slow, times out, or fails only under load, or "optimize the tests" | **test-performance**. Its steps replace the Perf issue and Hillclimb playbooks for tests. |
 | A question whose answer lives outside this repo | **research**. |
+| Work that should run on another machine | **multi-machine**. |
 
 ## Planned multi-session work
 

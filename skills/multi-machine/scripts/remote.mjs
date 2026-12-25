@@ -1,0 +1,85 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, statfsSync } from "node:fs";
+import { availableParallelism, freemem, totalmem } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const given = process.argv[2];
+const request = JSON.parse(given.endsWith(".json") ? readFileSync(given, "utf8") : Buffer.from(given, "base64").toString("utf8"));
+const read = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+};
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+const quietFor = (folder) => {
+  const times = ["claude.jsonl", "started.json", "job.json"].filter((file) => existsSync(join(folder, file))).map((file) => statSync(join(folder, file)).mtimeMs);
+  return Math.round((Date.now() - Math.max(...times)) / 60_000);
+};
+const stateOf = (folder) => {
+  if (existsSync(join(folder, "out", "result.json"))) return "ended";
+  const start = read(join(folder, "started.json"));
+  if (!start) return "not started";
+  return alive(start.pid) ? "running" : "died";
+};
+const git = (args, cwd) => {
+  const run = spawnSync("git", ["-c", "core.longpaths=true", ...args], { cwd, encoding: "utf8", windowsHide: true });
+  if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr || run.error?.message}`);
+  return run.stdout.trim();
+};
+const GB = (bytes) => Math.round(bytes / 2 ** 30);
+
+const actions = {
+  check: ({ jobs, repos }) => {
+    const folders = existsSync(jobs) ? readdirSync(jobs).filter((name) => existsSync(join(jobs, name, "job.json"))) : [];
+    const disk = statfsSync(jobs.slice(0, 3));
+    return {
+      cores: availableParallelism(),
+      freeGB: GB(freemem()),
+      memoryGB: GB(totalmem()),
+      diskGB: GB(disk.bavail * disk.bsize),
+      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)) })).filter((job) => job.state !== "ended"),
+      slots: existsSync(join(jobs, ".slots")) ? readdirSync(join(jobs, ".slots")).map((slot) => `${slot}: ${read(join(jobs, ".slots", slot, "owner.json"))?.job ?? "waiting"}`) : [],
+      repos: Object.fromEntries(Object.entries(repos).map(([name, path]) => [name, existsSync(path) ? git(["log", "-1", "--format=%h %D"], path) : "missing"])),
+    };
+  },
+  wait: async ({ folder, quietMinutes }) => {
+    if (!existsSync(join(folder, "job.json"))) return { state: "never sent" };
+    for (;;) {
+      const state = stateOf(folder);
+      const quiet = quietFor(folder);
+      if (state === "ended" || state === "died" || quiet >= quietMinutes) return { state, quiet };
+      await sleep(5000);
+    }
+  },
+  clean: ({ folder, repo, worktree, branch, head }) => {
+    if (stateOf(folder) === "running") throw new Error("the job is still running");
+    if (worktree && existsSync(worktree)) {
+      const now = git(["rev-parse", "HEAD"], worktree);
+      if (now !== head) throw new Error(`${worktree} is at ${now}, and the lead has ${head}. Bring the newer work back first.`);
+      const work = git(["status", "--porcelain"], worktree);
+      if (work) throw new Error(`${worktree} has uncommitted work:\n${work}`);
+      // Not `git worktree remove`: git 2.56 on Windows exits 0 but leaves a worktree that holds a junction on disk.
+      rmSync(worktree, { recursive: true, maxRetries: 5, retryDelay: 1000 });
+      git(["worktree", "prune"], repo);
+      git(["branch", "-q", "-D", branch], repo);
+    }
+    rmSync(folder, { recursive: true });
+    return { state: "removed" };
+  },
+};
+
+try {
+  console.log(JSON.stringify(await actions[request.action](request)));
+} catch (error) {
+  console.log(JSON.stringify({ error: error.message }));
+}

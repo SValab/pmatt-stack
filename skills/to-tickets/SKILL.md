@@ -41,6 +41,12 @@ Break the work into **tracer bullet** tickets.
 
 Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
+**Keep the longest chain short.** The longest chain of blocking edges sets the shortest possible build time, however many agents or machines run it. For each edge on that chain, ask what the later ticket needs from the earlier one:
+
+- **Its running behaviour:** keep the edge.
+- **Only its shape**, such as a table, a type, or an API: split the earlier ticket. Its first part is the thinnest vertical slice that carries the shape through every layer, such as one field from the page to the database and back. Both the rest of the earlier ticket and the later ticket depend on that slice. A ticket that holds only the table, the type, or the API is a horizontal slice, and breaks the slice rules above.
+- **Nothing it needs to run:** the two tickets only touch the same files, or the spec only describes them in that order. Drop the edge, and name the shared files in both tickets.
+
 Give each ticket **falsifiable** acceptance criteria. Each criterion names the command, test, or observation that would fail it: "`npm test -- invoice` fails while a zero-quantity line is accepted", not "invoices are validated". A criterion breaks this rule when it is already true on the base branch, when another ticket owns it, or when it restates the request. When only the running app can show a criterion, name the user journey that fails it: "Fails when: driving the app, a todo added in one tab is missing after a reload". When the repo has a `.feature-map/`, also name the outcome the journey proves: either an existing outcome id that `fmap find` returns, such as `outcome.todo.saved`, or a new outcome in business words for the build to create. The action that proves the criterion then checks that outcome.
 
 **Prove only what this repo can reach.** When a criterion depends on a component outside this repo, such as another team's service, write the criterion against our side of the seam. Either drive our app with that component faked at its seam, or test against the agreed contract. For each claim that only the full system can prove, add a **Needs** line to the ticket that names the place that can prove it: "Needs: staging with the billing service, to show that a paid todo list unlocks." A Needs line is not a criterion. It never blocks the ticket, and no run here marks it passed. When our code cannot run at all without the real component, the seam is missing, so add a prefactor ticket that creates the seam.
@@ -64,11 +70,14 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 
 Below the list, name the first drivable ticket, for example: "Nothing can be checked in the running app until ticket 6." If other tickets must come before it, name them.
 
+Then show the longest chain. Write one line `<NN>: <blockers>` per ticket to a file under `.scratch/`, run `node <dir>/scripts/chain.mjs <file>` with `<dir>` as this skill's base directory, and copy the two lines it prints. When fewer tickets can run at once than the user has agents for, apply "Keep the longest chain short" in step 3 again before you ask.
+
 Ask the user:
 
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
+- Can any blocking edge on the longest chain be dropped?
 
 Iterate until the user approves the breakdown. This loop needs a person. In a headless run, return the breakdown and these questions to the caller and stop.
 
