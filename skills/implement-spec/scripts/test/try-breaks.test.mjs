@@ -40,7 +40,7 @@ const tryBreaks = (dir, breaks, options) => {
   return { status, output: stdout + stderr };
 };
 
-const tryUnbroken = (dir, breaks, options) => {
+const tryAndCheckRestored = (dir, breaks, options) => {
   const result = tryBreaks(dir, breaks, options);
   assert.deepEqual(readFileSync(join(dir, "price.mjs")), Buffer.from(PRICE));
   return result;
@@ -56,7 +56,7 @@ test("an unbroken run that does not pass stops the script before any file change
       const dir = worktree();
       writeFileSync(join(dir, "red.mjs"), `console.error("no database");\nprocess.exit(1);\n`);
       writeFileSync(join(dir, "hang.mjs"), "setTimeout(() => {}, 60000);\n");
-      const { status, output } = tryUnbroken(dir, breaks, options);
+      const { status, output } = tryAndCheckRestored(dir, breaks, options);
       assert.match(output, printed);
       assert.doesNotMatch(output, /: a break$/m);
       assert.equal(status, 1);
@@ -67,7 +67,7 @@ test("an unbroken run that does not pass stops the script before any file change
 test("a break whose original cannot be saved is never applied", () => {
   const dir = worktree();
   mkdirSync(join(dir, ".git", "try-breaks", "original"), { recursive: true });
-  const { status, output } = tryUnbroken(dir, [breakOf()]);
+  const { status, output } = tryAndCheckRestored(dir, [breakOf()]);
   assert.match(output, /EISDIR|EPERM|EACCES/);
   assert.equal(status, 1);
 });
@@ -75,7 +75,7 @@ test("a break whose original cannot be saved is never applied", () => {
 test("a command that runs no test proves nothing, and the last lines of its output show why", () => {
   const dir = worktree();
   writeFileSync(join(dir, "skip.mjs"), `console.log("5 tests skipped");\n`);
-  const { status, output } = tryUnbroken(dir, [breakOf()], { command: ["node", "skip.mjs"] });
+  const { status, output } = tryAndCheckRestored(dir, [breakOf()], { command: ["node", "skip.mjs"] });
   assert.match(output, /^survived: a break$/m);
   assert.match(output, /^no break was caught, so this run proves nothing: the tests may not have run\n +5 tests skipped$/m);
   assert.equal(status, 1);
@@ -88,7 +88,7 @@ test("a break whose text is missing or repeated is an error, and the next break 
     ["missing file", { file: "gone.mjs" }, /^error: a break\n +there is no file gone\.mjs$/m],
   ]) {
     await t.test(name, () => {
-      const { status, output } = tryUnbroken(worktree(), [breakOf(fields), breakOf({ name: "the next" })]);
+      const { status, output } = tryAndCheckRestored(worktree(), [breakOf(fields), breakOf({ name: "the next" })]);
       assert.match(output, printed);
       assert.doesNotMatch(output, /^(caught|survived): a break$/m);
       assert.match(output, /^caught: the next$/m);
@@ -96,14 +96,14 @@ test("a break whose text is missing or repeated is an error, and the next break 
     });
   }
   await t.test("no break applies", () => {
-    const { status, output } = tryUnbroken(worktree(), [breakOf({ find: "n * 9" })]);
+    const { status, output } = tryAndCheckRestored(worktree(), [breakOf({ find: "n * 9" })]);
     assert.match(output, /^no break was caught, so this run proves nothing: the tests may not have run\n +checking prices$/m);
     assert.equal(status, 1);
   });
 });
 
 test("a failure text that the unbroken run also prints is a wrong failure", () => {
-  const { status, output } = tryUnbroken(worktree(), [breakOf({ expect: "checking prices" })]);
+  const { status, output } = tryAndCheckRestored(worktree(), [breakOf({ expect: "checking prices" })]);
   assert.match(output, /^wrong failure: a break\n +the unbroken run also prints the expected text$/m);
   assert.equal(status, 1);
 });
@@ -130,7 +130,7 @@ if (text !== "SELECT 1\\r\\nWHERE 1 = 1\\r\\n") {
     expect: String.raw`report.sql reads "SELECT 1\r\nWHERE 1 = 2\r\n"`,
     command: "node check-sql.mjs",
   };
-  const { status, output } = tryUnbroken(dir, [breakOf(), sqlBreak]);
+  const { status, output } = tryAndCheckRestored(dir, [breakOf(), sqlBreak]);
   assert.match(output, /^caught: no filter$/m);
   assert.equal(status, 0, output);
   assert.deepEqual(readFileSync(join(dir, "report.sql")), sql);
@@ -145,7 +145,7 @@ test("a call or a break list with a missing part is refused with the usage", asy
     ["a time limit that is not a number", [breakOf()], { timeout: "soon" }],
   ]) {
     await t.test(name, () => {
-      const { status, output } = tryUnbroken(worktree(), breaks, options);
+      const { status, output } = tryAndCheckRestored(worktree(), breaks, options);
       assert.match(output, /^usage: node try-breaks\.mjs/m);
       assert.equal(status, 2);
     });
@@ -187,7 +187,7 @@ const killedRun = async () => {
 test("the start after a killed run restores the file, says so, and goes on", async () => {
   const dir = await killedRun();
   assert.equal(priceIn(dir), BROKEN);
-  const { status, output } = tryUnbroken(dir, [breakOf()]);
+  const { status, output } = tryAndCheckRestored(dir, [breakOf()]);
   assert.match(output, /^restored .*price\.mjs, which a killed run left with the break "a break"$/m);
   assert.match(output, /^caught: a break$/m);
   assert.equal(status, 0);
@@ -205,7 +205,7 @@ test("a file edited after the kill is left alone and named, until the developer 
     assert.equal(priceIn(dir), edited);
   }
   writeFileSync(join(dir, "price.mjs"), PRICE);
-  assert.equal(tryUnbroken(dir, [breakOf()]).status, 0);
+  assert.equal(tryAndCheckRestored(dir, [breakOf()]).status, 0);
 });
 
 test("a file that the test command itself changes while a break is live is left alone and named", () => {
@@ -234,7 +234,7 @@ test("while a run is active, a second is refused from any folder in its worktree
     const linked = join(mkdtempSync(join(root, "linked-")), "tree");
     spawnSync("git", ["worktree", "add", "-q", "--orphan", "-b", "other", linked], { cwd: dir });
     writeSource(linked);
-    assert.equal(tryUnbroken(linked, [breakOf()]).status, 0);
+    assert.equal(tryAndCheckRestored(linked, [breakOf()]).status, 0);
     assert.equal(priceIn(dir), BROKEN);
   } finally {
     first.release();
@@ -252,7 +252,7 @@ test("a break that never ends is stopped at the time limit with its child proces
 spawn(process.execPath, ["hold.mjs"], { stdio: "inherit" }).on("exit", (code) => process.exit(code));
 `,
   );
-  const { status, output } = tryUnbroken(dir, [breakOf()], { command: ["node", "parent.mjs"], timeout: "0.1" });
+  const { status, output } = tryAndCheckRestored(dir, [breakOf()], { command: ["node", "parent.mjs"], timeout: "0.1" });
   assert.match(output, /^timed out: a break$/m);
   assert.equal(status, 1);
   const holderPid = Number(readFileSync(join(dir, "holding"), "utf8"));
@@ -271,7 +271,7 @@ test("a failing run is caught or a wrong failure, by whether it prints the expec
     ["wrong failure on a syntax error", { find: "return n;\n}", replace: "return n;\n" }, {}, 1, /^wrong failure: a break\n[^]*SyntaxError/m],
   ]) {
     await t.test(name, () => {
-      const result = tryUnbroken(worktree(), [breakOf(fields)], options);
+      const result = tryAndCheckRestored(worktree(), [breakOf(fields)], options);
       assert.match(result.output, printed);
       assert.equal(result.status, status, result.output);
     });
