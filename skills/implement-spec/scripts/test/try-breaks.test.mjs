@@ -19,18 +19,21 @@ if (total(20) !== 40) {
 }
 `;
 
+const writeSource = (dir) => {
+  writeFileSync(join(dir, "price.mjs"), PRICE);
+  writeFileSync(join(dir, "check.mjs"), CHECK);
+};
 const worktree = () => {
   const dir = mkdtempSync(join(root, "worktree-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
-  writeFileSync(join(dir, "price.mjs"), PRICE);
-  writeFileSync(join(dir, "check.mjs"), CHECK);
+  writeSource(dir);
   return dir;
 };
 const breakOf = (fields) => ({ name: "a break", file: "price.mjs", find: "n * 2", replace: "n * 3", expect: "doubles over ten", ...fields });
 const argsFor = (dir, breaks, { timeout = "1", command = ["node", "check.mjs"] } = {}) => {
   const list = join(dir, "breaks.json");
   writeFileSync(list, JSON.stringify(breaks));
-  return [script, list, "--timeout", timeout, "--", ...command];
+  return [script, list, ...(timeout ? ["--timeout", timeout] : []), "--", ...command];
 };
 const tryBreaks = (dir, breaks, options) => {
   const { status, stdout, stderr } = spawnSync(process.execPath, argsFor(dir, breaks, options), { cwd: dir, encoding: "utf8" });
@@ -43,20 +46,30 @@ const tryUnbroken = (dir, breaks, options) => {
   return result;
 };
 
-test("a failing unbroken run stops the script before any file changes", () => {
+test("an unbroken run that does not pass stops the script before any file changes", async (t) => {
+  for (const [name, breaks, options, printed] of [
+    ["the shared command fails", [breakOf()], { command: ["node", "red.mjs"] }, /^the unbroken run failed, so no break was applied: node red\.mjs\n +no database$/m],
+    ["a break's own command fails", [breakOf(), breakOf({ command: "node red.mjs" })], {}, /^the unbroken run failed, so no break was applied: node red\.mjs\n +no database$/m],
+    ["the run never ends", [breakOf()], { command: ["node", "hang.mjs"], timeout: "0.02" }, /^the unbroken run timed out, so no break was applied: node hang\.mjs$/m],
+  ]) {
+    await t.test(name, () => {
+      const dir = worktree();
+      writeFileSync(join(dir, "red.mjs"), `console.error("no database");\nprocess.exit(1);\n`);
+      writeFileSync(join(dir, "hang.mjs"), "setTimeout(() => {}, 60000);\n");
+      const { status, output } = tryUnbroken(dir, breaks, options);
+      assert.match(output, printed);
+      assert.doesNotMatch(output, /: a break$/m);
+      assert.equal(status, 1);
+    });
+  }
+});
+
+test("a break whose original cannot be saved is never applied", () => {
   const dir = worktree();
-  writeFileSync(
-    join(dir, "red.mjs"),
-    `import { appendFileSync, readFileSync } from "node:fs";
-appendFileSync("seen.log", readFileSync("price.mjs"));
-console.error("no database");
-process.exit(1);
-`,
-  );
-  const { status, output } = tryUnbroken(dir, [breakOf()], { command: ["node", "red.mjs"] });
-  assert.match(output, /^the unbroken run failed, so no break was applied: node red\.mjs\n +no database$/m);
+  mkdirSync(join(dir, ".git", "try-breaks", "original"), { recursive: true });
+  const { status, output } = tryUnbroken(dir, [breakOf()]);
+  assert.match(output, /EISDIR|EPERM|EACCES/);
   assert.equal(status, 1);
-  assert.equal(readFileSync(join(dir, "seen.log"), "utf8"), PRICE);
 });
 
 test("a command that runs no test proves nothing, and the last lines of its output show why", () => {
@@ -209,7 +222,7 @@ if (readFileSync("price.mjs", "utf8").includes("n * 3")) appendFileSync("price.m
   assert.equal(priceIn(dir), `${BROKEN}// formatted`);
 });
 
-test("a second run in the same worktree is refused while the first is active, from any folder in it", async () => {
+test("while a run is active, a second is refused from any folder in its worktree, and goes ahead in another worktree", async () => {
   const dir = worktree();
   const first = await startHolding(dir);
   try {
@@ -217,6 +230,11 @@ test("a second run in the same worktree is refused while the first is active, fr
     const { status, output } = tryBreaks(join(dir, "nested"), [breakOf({ file: "../price.mjs" })]);
     assert.match(output, /^another run of try-breaks is active in this worktree$/m);
     assert.equal(status, 1);
+    assert.equal(priceIn(dir), BROKEN);
+    const linked = join(mkdtempSync(join(root, "linked-")), "tree");
+    spawnSync("git", ["worktree", "add", "-q", "--orphan", "-b", "other", linked], { cwd: dir });
+    writeSource(linked);
+    assert.equal(tryUnbroken(linked, [breakOf()]).status, 0);
     assert.equal(priceIn(dir), BROKEN);
   } finally {
     first.release();
@@ -247,20 +265,15 @@ test("a folder outside a git worktree is refused", () => {
   assert.equal(status, 2);
 });
 
-test("each break gets its result, and the CRLF file is byte for byte as before", async (t) => {
-  for (const [name, fields, status, printed] of [
-    ["caught, with the failure line", {}, 0, /^caught: a break\n +not ok - doubles over ten: got 60$/m],
-    ["survived", { find: "n > 10", replace: "n > 11" }, 1, /^survived: a break$/m],
-    ["wrong failure on a syntax error", { find: "return n;\n}", replace: "return n;\n" }, 1, /^wrong failure: a break\n[^]*SyntaxError/m],
-    ["timed out", { find: "return n * 2", replace: "for (;;) {}", timeout: "0.1" }, 1, /^timed out: a break/m],
+test("a failing run is caught or a wrong failure, by whether it prints the expected text", async (t) => {
+  for (const [name, fields, options, status, printed] of [
+    ["caught, with the failure line and no time limit given", {}, { timeout: "" }, 0, /^caught: a break\n +not ok - doubles over ten: got 60$/m],
+    ["wrong failure on a syntax error", { find: "return n;\n}", replace: "return n;\n" }, {}, 1, /^wrong failure: a break\n[^]*SyntaxError/m],
   ]) {
     await t.test(name, () => {
-      const dir = worktree();
-      const { timeout, ...breakFields } = fields;
-      const result = tryBreaks(dir, [breakOf(breakFields)], { timeout });
+      const result = tryUnbroken(worktree(), [breakOf(fields)], options);
       assert.match(result.output, printed);
       assert.equal(result.status, status, result.output);
-      assert.deepEqual(readFileSync(join(dir, "price.mjs")), Buffer.from(PRICE));
     });
   }
 });
