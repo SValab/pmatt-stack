@@ -19,6 +19,7 @@ TypeScript, Vitest, 144 test files, 1,511 tests, Postgres in Docker, sign-in and
 |---|---|---|
 | Files share a worker's loaded modules | 285 s to 222 s at 4 workers, 251 s to 190 s at 6 workers with failures in both | 1 each |
 | Database in memory, on top of that | 222 s to 167 s at 4 workers | 1 |
+| Type-aware ESLint, one process per group of packages in place of 2 workers over the whole repo | peak memory 8.6 GB to 4.9 GB, 159 s and 176 s to 147 s and 163 s | 2 |
 | Relay that dials unanswered connections again | 6 workers became usable: 4 to 26 failures in earlier settings became none, at 157 s | 1 |
 | Independent check steps side by side | 384 s to about 210 s for the check command | 2 |
 | Tests of one import file side by side | 244 s to 103 s, 134 s and 92 s | 3 |

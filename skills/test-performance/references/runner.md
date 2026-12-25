@@ -34,6 +34,7 @@ A check command that runs type check, lint, format, build, and tests in turn was
 - After a failure, start nothing new, let running steps end, and exit with a failure that names the step.
 - Look for one slow single-threaded step, often type-aware lint. Start it first, beside everything else. It slows down beside the tests (65 s alone, 195 s beside them in one suite), and may then end last. Running it beside the tests is still faster than running it in turn.
 - A step that writes a file another step reads cannot run beside it.
+- Type-aware lint keeps the types of every package it has met until its process ends, and each `--concurrency` worker keeps its own copy. When it runs a machine out of memory, give each group of packages its own process, and let the last group be everything the others leave out. Compare the findings of both ways on faults planted in each group.
 
 ## Slow suites that repeat themselves
 
