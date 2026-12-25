@@ -119,7 +119,7 @@ export const takeSlot = async ({ cores, exclusive = false, label = "" } = {}) =>
 
 const quote = (arg) => (/^[\w./:=@,+-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`);
 
-const spawnTree = (argv, stdio) => {
+export const spawnTree = (argv, stdio) => {
   const isShellLine = argv.length === 1;
   // Node spawns a .cmd shim such as pnpm.cmd only through a shell (CVE-2024-27980), and the shell takes one command line.
   const throughShell = process.platform === "win32" || isShellLine;
@@ -129,7 +129,7 @@ const spawnTree = (argv, stdio) => {
     : spawn(argv[0], argv.slice(1), { stdio, detached: true });
 };
 
-const killTree = (child) => {
+export const killTree = (child) => {
   if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
   else {
     try {
