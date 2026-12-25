@@ -133,6 +133,33 @@ test("a relay machine gets a message to send, and wait brings the work back", (t
   assert.match(run("wait", "BOX", "1-build").stdout, /the report/);
 });
 
+test("a project folder that is itself the repo sends a job and cleans up", (t) => {
+  const { lead, worker, run } = setUp(t);
+  const facts = readFileSync(`${lead}/docs/agents/machines.md`, "utf8").replace('"app": {', '".": {');
+  for (const folder of [lead, worker]) {
+    rmSync(`${folder}/app`, { recursive: true });
+    mkdirSync(`${folder}/docs/agents`, { recursive: true });
+    writeFileSync(`${folder}/docs/agents/machines.md`, facts);
+  }
+  writeFileSync(`${lead}/.gitignore`, "/.setup/\n/.worktrees/\n/evidence/\nprepared.txt\n");
+  sh(["init", "-q", "-b", "main"], lead);
+  sh(["config", "user.name", "t"], lead);
+  sh(["config", "user.email", "t@example.com"], lead);
+  sh(["add", "."], lead);
+  sh(["commit", "-qm", "first"], lead);
+  rmSync(worker, { recursive: true });
+  cpSync(lead, worker, { recursive: true });
+  const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", ".", "--branch", "ticket", "--from", "main");
+  assert.equal(status, 0, stderr + stdout);
+  assert.equal(readFileSync(`${lead}/.worktrees/ticket/made.txt`, "utf8").trim(), "ready");
+  assert.equal(sh(["status", "--porcelain"], lead), "");
+  assert.equal(sh(["status", "--porcelain"], worker), "");
+  assert.match(run("check", "BOX").stdout, /\. at \w+/);
+  const cleaned = run("clean", "BOX", "1-build", "--worktree");
+  assert.equal(cleaned.status, 0, cleaned.stderr);
+  assert.ok(!existsSync(`${worker}/.worktrees/ticket`));
+});
+
 test("clean on a relay machine deletes nothing itself, and its message deletes the job there", (t) => {
   const { worker, run } = setUp(t, { session: "box-session" });
   const sent = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main");

@@ -9,7 +9,7 @@ On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill 
 
 One session is the **lead**. It keeps the tracker and the run log, reviews, merges, and talks to the user. Every other machine is a **worker** that runs **jobs**. A job is one brief on one branch. On a worker, one new headless session runs it: the lead sends the job as one folder, and the work comes back as one folder. The lead's own jobs run as its subagents and count against its `maxJobs`.
 
-The project's `docs/agents/machines.md` is the **facts file**. It holds each machine, how many jobs it takes, what its jobs share, and which work goes where. When it is missing, write it from [references/machines-template.md](references/machines-template.md) with the user.
+The project's `docs/agents/machines.md` is the **facts file**. It holds each machine, how many jobs it takes, what its jobs share, and which work goes where. The project can be one repo, or a folder that holds several repos. When the facts file is missing, set it up with the user first, as [references/machines-template.md](references/machines-template.md) says.
 
 Run every command from the project folder, the one that contains `docs/agents/`. `<dir>` is this skill's base directory.
 
