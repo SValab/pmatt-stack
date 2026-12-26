@@ -24,6 +24,7 @@ Run every command from the project folder, the one that contains `docs/agents/`.
    - Give a machine no more jobs than its `maxJobs`, and none when its free memory is too low for one more.
    - Keep a fix on the machine that built the branch, because the branch's worktree there has its packages installed. When that machine is full, move the fix to another.
    - When two jobs would rewrite the same part of a file, run one after the other.
+   - When you check a batch of tickets in the running app, send each part of the check as its own job with its own slot. `<dir>/../implement-spec/references/verifier.md` gives the parts, and says which part later merges wait for.
 
 4. **Write the brief.** Name the goal, the task, and the files to read. Leave out the worker's rules, the worktree, the report path, and the slot commands: `machine.mjs` puts them at the top of the brief, with the rules taken from [references/worker.md](references/worker.md). When the brief names a file that is not in the code repo, pass that file with `--file`, because a worker's copy of the tracker is as old as the last job that sent it.
 
@@ -42,15 +43,6 @@ Run every command from the project folder, the one that contains `docs/agents/`.
 ## Shared resources
 
 Some things exist a fixed number of times on a machine, such as a local stack with fixed ports. The facts file lists them under `slots`, and jobs take turns through `slot.mjs`. A job removes what it started before it gives its slot back. When a job ends or dies before it does so, `slot.mjs` still gives the slot to the next job, and that job first removes what is left there.
-
-## Split the check at the end
-
-A check of a whole batch of tickets in the running app is one long job when one session does it. Split it into two jobs that need nothing from each other, and give each its own slot:
-
-- **The new user journeys**: a verdict for each criterion that only the running app can show, and a list of faults.
-- **The feature map**: the `feature-map` skill's Synchronize, the actions for what the tickets built, and the runs of the map's actions. Only this job commits to the map.
-
-Start the fixes as soon as the journeys job reports, while the map job still runs.
 
 ## When a machine drops out
 

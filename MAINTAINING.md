@@ -12,10 +12,10 @@ To add a skill, also add a catalog row and a CREDITS row. Name the folder in keb
 
 ## Run the unit tests
 
-Run the tests for each script you change. One command runs the tests for the scripts in `scripts/`, `skills/implement-spec/scripts/`, `skills/to-tickets/scripts/`, `skills/multi-machine/scripts/`, `skills/show-me-your-work/scripts/`, and `skills/no-comments/scripts/`:
+Run the tests for each script you change. One command runs the tests for the scripts in `scripts/`, `skills/implement-spec/scripts/`, `skills/to-tickets/scripts/`, `skills/tdd/scripts/`, `skills/multi-machine/scripts/`, `skills/show-me-your-work/scripts/`, and `skills/no-comments/scripts/`:
 
 ```bash
-node --test scripts/test/*.test.mjs skills/implement-spec/scripts/test/*.test.mjs skills/to-tickets/scripts/test/*.test.mjs skills/multi-machine/scripts/test/*.test.mjs skills/show-me-your-work/scripts/test/*.test.mjs skills/no-comments/scripts/test/*.test.mjs
+node --test scripts/test/*.test.mjs skills/implement-spec/scripts/test/*.test.mjs skills/to-tickets/scripts/test/*.test.mjs skills/tdd/scripts/test/*.test.mjs skills/multi-machine/scripts/test/*.test.mjs skills/show-me-your-work/scripts/test/*.test.mjs skills/no-comments/scripts/test/*.test.mjs
 ```
 
 Name the test files, as above. With a folder in place of the files, `node --test` fails.

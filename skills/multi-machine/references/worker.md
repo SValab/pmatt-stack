@@ -8,6 +8,6 @@ You run headless on a worker machine, and nobody there answers questions. The le
 - Leave the feature map as it is unless this job says to synchronize it.
 - When a permission is refused, leave that action undone and never redo it through another tool. Do the rest, and report the refusal.
 - Take a slot of a shared resource only when all the work that needs no slot is done and committed. Once you hold the slot, first remove what an earlier job left in it. Before any long edit, and also when your work fails, remove what you started there and then give the slot back.
-- Start each command that may run for over a minute in the background, and wait for its completion notice. When you must poll for something else, use an `until` loop on the end condition with a 5-second sleep, never one long sleep.
+- Start each command that may run for over a minute in the background, and wait for its completion notice. When you must poll for something else, check every 5 seconds with a limit: `for i in $(seq 120); do <condition> && break; sleep 5; done`. Before you write your report, stop every background command you started, because a job stays open while one runs.
 - Keep files that must last out of the temp folder, because people empty it while jobs run. Delete your own temp files at the end.
 - Write your report to the report path below, and give the same text as your final message.

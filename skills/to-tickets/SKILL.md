@@ -41,6 +41,8 @@ Break the work into **tracer bullet** tickets.
 
 Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
+**Let only blocking edges decide when a ticket starts.** When the spec groups its tickets in batches, a batch decides which merges wait for a check of the running app. In each ticket, name the batch on a `**Batch:**` line, such as "3. Merges after the check of batch 2." Leave out when the ticket may be built.
+
 **Keep the longest chain short.** The longest chain of blocking edges sets the shortest possible build time, however many agents or machines run it. For each edge on that chain, ask what the later ticket needs from the earlier one:
 
 - **Its running behaviour:** keep the edge.
@@ -107,6 +109,8 @@ Write a few sentences for the developer who plans the work: the area of the code
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
+
+**Batch:** the ticket's batch, and the check its merge waits for. Omit this line when the spec has no batches.
 
 **Repo:** the code repo this ticket changes. Omit this line outside a hub.
 

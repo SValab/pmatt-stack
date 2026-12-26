@@ -55,19 +55,35 @@ When the interface's shape is in question (module depth, where the seam belongs)
 
 ## Rules of the loop
 
-- **Red before green.** Write the failing test first, then only enough code to pass it.
+- **Plan slices by behavior, never by layer.** Before the first edit, list the slices in order, each with its behavior and the test that shows it. "The author can ask for approval" is a slice. "The schema", "the handlers", and "the page" are layers. The first slice is the thinnest path through every layer that its behavior needs. A table of rows for one rule is one slice. Migrations, wiring, and page markup belong to the slice whose behavior needs them.
+- **Red before green.** Write the failing test first, then only enough code to pass it. Before a test is red, write at most a stub of the interface it calls.
 - **Red for the intended reason.** Run the new test before the change and read the failure. If it passes, or fails for an unrelated reason such as a typo or a broken fixture, fix the test first.
-- **Red again after green.** Make one edit that breaks the asserted behavior, see the test fail, and revert. A test that stays green is loose: tighten it.
+- **Red again after green.** Make one edit that breaks the asserted behavior, see the test fail, and revert. A test that stays green is loose: tighten it. This break adds to the first red run and never replaces it, because a test written after the code cannot shape the code.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Run what the change reaches.** While you build, run the test plan's Affected run, or the test files you touch. When one run of a test file takes over a minute, run red and green by test name, and run the whole file once at the end.
 - **Fix the code, not the test.** Change a test only when the expected behavior changed, and say why. Keep existing assertions as strict as they were.
 - **Focused first.** For a bug, first land the one regression test that would have caught it, then add sibling coverage. For a flaky bug, make the test deterministic and name the signal it locks down.
 - **Tidy only after green, within the `garden-within-the-diff` limits.** Before you tidy, call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md`.
 
+## Record the slices
+
+When the work has more than one slice, run each red and green step through `<dir>/scripts/slice.mjs`, with `<dir>` as this skill's base directory:
+
+```bash
+node <dir>/scripts/slice.mjs start <the commit your work starts from>
+node <dir>/scripts/slice.mjs red "<behavior>" --expect "<text that only the failure prints>" -- <test command>
+node <dir>/scripts/slice.mjs green
+node <dir>/scripts/slice.mjs list
+```
+
+- `red` records the slice only when the test fails and prints the expected text. It refuses a second slice while one is still open. It also refuses when more than 30 lines of code came before the test. When it refuses because of those lines, remove the code that no red test asked for, and write it again once its test is red.
+- `green` runs the open slice's command again and records the code that the slice added. After a tidy, or after you merge another branch in, run `green` once more, so that those lines do not count against the next slice. When no slice is recorded yet, run `start` again with the new commit instead.
+- `list` prints the slices for your report.
+
 ## Report the evidence
 
 End your report with:
 
-- The failing-before test or check, and its failure.
+- The output of `slice.mjs list`. For a single slice, give the failing-before test or check, and its failure.
 - The passing-after run, and nearby checks you ran.
 - Without a failing-before run, why, and the closest check you used.
