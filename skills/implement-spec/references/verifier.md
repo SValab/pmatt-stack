@@ -48,6 +48,7 @@ When the work has no surface a user drives, run no journeys, and brief the featu
 - In a check between the spec's batches, use `fmap action run` to run each action whose evidence `fmap stale` lists. When the batch changed code that many screens share, or the harness that drives the actions, run every action.
 - In the spec's last check, run every action once, so the runs also check the old features for regressions. `fmap action applies <id> <tip>` says whether an action applies. Skip an action that does not apply, because its `since` commit, where its feature first worked, is not in this branch, so this code lacks the feature.
 - Run each long script of the `verify-<app>` skill whose evidence `fmap stale` lists. Run the scripts that share an app in one go, and start a fresh app only for a script that needs one.
+- When a second copy of the app can run, split the scripts and actions into two lists of about the same total time, and run the lists at the same time. Put the script that empties the database, or that needs a fresh app, first or alone in its list.
 - Commit nothing while an app is starting, because the app must match the commit that is checked out.
-- Within one check, run a script or an action again only when it failed, or when a later commit changed what it covers.
+- Within one check, run a script or an action again only when it failed, or when a later commit changed what it covers. A pass in the journeys part counts too: cite its run folder instead of a second run. When both parts start together, agree in their briefs which part runs each script.
 - When you are the third verifier, commit nothing to the map, and report the folder and the result of each run.

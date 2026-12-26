@@ -201,6 +201,30 @@ test("a slot whose holder's runner died goes to the next job", (t) => {
   assert.match(next.stderr, /1-dead died with stack 1. Remove what it left there first/);
 });
 
+test("a job that holds a slot gets a spare one only while it is free and nobody waits", async (t) => {
+  const { worker, run } = setUp(t, { session: "box-session", slots: { stack: 2 } });
+  for (const job of ["1-a", "2-b", "3-c"]) run("run", "BOX", job, "--brief", "brief.md");
+  const slot = (job, ...args) => [`${worker}/.setup/jobs/${job}/slot.mjs`, ...args];
+  const ask = (job, ...args) => {
+    const { status, stdout } = spawnSync(process.execPath, slot(job, ...args), { encoding: "utf8", timeout: 8000 });
+    return [status, stdout.trim()];
+  };
+  assert.deepEqual(ask("1-a", "acquire", "stack", "--spare"), [1, ""], "it holds none yet");
+  assert.deepEqual(ask("1-a", "acquire", "stack"), [0, "1"]);
+  assert.deepEqual(ask("1-a", "acquire", "stack", "--spare"), [0, "2"]);
+  assert.deepEqual(ask("1-a", "acquire", "stack", "--spare"), [1, ""], "none is left");
+  const waiting = spawn(process.execPath, slot("2-b", "acquire", "stack"));
+  const ended = new Promise((resolve) => waiting.on("close", resolve));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.deepEqual(ask("1-a", "release", "stack", "2"), [0, "released stack 2"]);
+  assert.deepEqual(ask("1-a", "acquire", "stack", "--spare"), [1, ""], "another job waits for it");
+  await ended;
+  assert.deepEqual(ask("2-b", "release", "stack"), [0, "released stack 2"]);
+  assert.deepEqual(ask("1-a", "acquire", "stack", "--spare"), [0, "2"]);
+  assert.deepEqual(ask("1-a", "release", "stack"), [0, "released stack 1\nreleased stack 2"]);
+  assert.deepEqual(ask("3-c", "acquire", "stack"), [0, "1"]);
+});
+
 test("slots go to one job at a time, in the order asked, and come back when the holder's job ends", async (t) => {
   const { worker, run } = setUp(t, { session: "box-session" });
   for (const job of ["1-a", "2-b"]) run("run", "BOX", job, "--brief", "brief.md");

@@ -140,7 +140,7 @@ const send = (machine, name, options) => {
       `- Machine: ${machine.name}. Job: \`${name}\`. Lead: ${hostname()}.`,
       code ? `- Worktree: \`${code.worktree}\`, on branch \`${code.branch}\`, which starts at ${code.sha.slice(0, 10)}. Its packages are installed.` : "- This job has no worktree of its own.",
       `- Report: \`${there}/report.md\``,
-      ...Object.entries(machine.slots).map(([resource, count]) => `- Shared here: ${count} \`${resource}\`. Take one with \`node ${there}/slot.mjs acquire ${resource}\`, and give it back with \`release\`.`),
+      ...Object.entries(machine.slots).map(([resource, count]) => `- Shared here: ${count} \`${resource}\`. Take one with \`node ${there}/slot.mjs acquire ${resource}\`, and give it back with \`release\`.${count > 1 ? " Add \`--spare\` for a second one, which you get only while it is free." : ""}`),
       ...(collect.length ? [`- Also brought back to the lead: ${collect.map((path) => `\`${machine.hub}/${path}\``).join(", ")}`] : []),
     ].join("\n"),
     readFileSync(options.brief, "utf8").trim(),

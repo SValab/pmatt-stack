@@ -7,7 +7,7 @@ const WAIT_STALE_MS = 60_000;
 const { name, slots } = JSON.parse(readFileSync(join(import.meta.dirname, "job.json"), "utf8"));
 const slotsFolder = join(dirname(import.meta.dirname), ".slots");
 mkdirSync(slotsFolder, { recursive: true });
-const [command, resource] = process.argv.slice(2);
+const [command, resource, option] = process.argv.slice(2);
 
 const ownerOf = (slot) => {
   try {
@@ -26,7 +26,7 @@ const died = (job) => {
   }
 };
 const numbers = Array.from({ length: slots[resource] ?? 0 }, (_, index) => index + 1);
-const mine = () => numbers.find((number) => ownerOf(`${resource}-${number}`)?.job === name);
+const mine = () => numbers.filter((number) => ownerOf(`${resource}-${number}`)?.job === name);
 const queue = () =>
   readdirSync(slotsFolder).filter((file) => {
     try {
@@ -61,10 +61,16 @@ if (command === "status") {
   }
   for (const file of readdirSync(slotsFolder).filter((name) => name.startsWith("wait-")).sort()) console.log(`waiting: ${file.replace(/^wait-(.+?)-\d{15}-/, "$1, ")}`);
 } else if (!numbers.length || !["acquire", "release"].includes(command)) {
-  console.error(`usage: node slot.mjs acquire <resource> | release <resource> | status. acquire waits for its turn, then prints only the slot's number. This machine shares: ${Object.keys(slots).join(", ") || "nothing"}`);
+  console.error(`usage: node slot.mjs acquire <resource> [--spare] | release <resource> [number] | status. acquire waits for its turn, then prints only the slot's number. With --spare, a job that holds a slot gets one more when it is free and no job waits, and never waits itself. release gives back every slot that the job holds, or the one that you name. This machine shares: ${Object.keys(slots).join(", ") || "nothing"}`);
   process.exitCode = 2;
+} else if (command === "acquire" && option === "--spare") {
+  const number = mine().length > 0 && queue().length === 0 ? take() : undefined;
+  if (number === undefined) {
+    console.error(`no spare ${resource}: ${mine().length > 0 ? "go on with the slot you hold" : `acquire ${resource} first`}`);
+    process.exitCode = 1;
+  } else console.log(number);
 } else if (command === "acquire") {
-  let number = mine();
+  let [number] = mine();
   if (number === undefined) {
     const ticket = join(slotsFolder, `wait-${resource}-${String(Date.now()).padStart(15, "0")}-${name}`);
     writeFileSync(ticket, "");
@@ -80,11 +86,12 @@ if (command === "status") {
   }
   console.log(number);
 } else {
-  const number = mine();
-  if (number === undefined) {
-    console.error(`${name} holds no ${resource}`);
+  const held = mine().filter((number) => option === undefined || number === Number(option));
+  if (held.length === 0) {
+    console.error(`${name} holds no ${resource}${option === undefined ? "" : ` ${option}`}`);
     process.exitCode = 1;
-  } else {
+  }
+  for (const number of held) {
     rmSync(join(slotsFolder, `${resource}-${number}`), { recursive: true });
     console.log(`released ${resource} ${number}`);
   }

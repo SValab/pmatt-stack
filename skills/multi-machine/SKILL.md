@@ -44,6 +44,8 @@ Run every command from the project folder, the one that contains `docs/agents/`.
 
 Some things exist a fixed number of times on a machine, such as a local stack with fixed ports. The facts file lists them under `slots`, and jobs take turns through `slot.mjs`. A job removes what it started before it gives its slot back. When a job ends or dies before it does so, `slot.mjs` still gives the slot to the next job, and that job first removes what is left there.
 
+A job whose work in the slot falls into parts that do not need each other, such as several scripts that drive the app, runs them at the same time in two slots. It takes the second one with `slot.mjs acquire <resource> --spare`, which never waits: it gives a slot only when one is free and no job waits for it. So plan the job to finish with one slot too, and give the spare back as soon as its part is done.
+
 ## When a machine drops out
 
 You can run `wait` again at any time, also from a new session. When it reports `died`, or that the job has written nothing for a long time, look at `claude.jsonl` and `claude.err` in the job's folder on that machine. A silent job can still be running. Before anything else uses the branch, stop the process whose `pid` is in the job's `started.json`, with its child processes. Then send the work again under a new job name, on the same branch: the worktree and its commits are still there. When the machine does not come back, start the branch again elsewhere from the last commit the lead has, and tell the user what was lost.
