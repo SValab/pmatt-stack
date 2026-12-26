@@ -4,11 +4,12 @@
 
 1. **Look first.** Read the host names in `~/.ssh/config`, and what the project says about its install command, ports, and local databases.
 2. **Ask the user**, in one message, with your suggestion for each answer:
-   - Which machines may take jobs for this project, and which one leads? Does another project already have a facts file to start from?
-   - How many jobs may each machine run at once, and which work should it get first or never get?
+   - Which machines may take jobs for this project, and which one is the main machine, where the lead always runs? Does another project already have a facts file to start from?
+   - In which order do the machines take tickets? The user names every machine in order, or answers "any", which puts the highest specs first: the most cores, then the most memory.
+   - How many jobs may each machine run at once, and which work should it never get?
    - Which permission mode may a headless job use?
    - Which data, services, or accounts must a job never touch?
-3. **Write the file.** Copy everything below the horizontal line to `docs/agents/machines.md`, and fill it in. Take cores, memory, and disk space from `machine.mjs check`, and never ask the user for them. When the user gave no job count, suggest one from what `check` prints.
+3. **Write the file.** Copy everything below the horizontal line to `docs/agents/machines.md`, and fill it in. Take cores, memory, and disk space from `machine.mjs check`, read the processor's name on each machine, and never ask the user for them. When the user gave no job count, suggest one from what `check` prints.
 4. **Prepare each worker.** A worker needs Node, Git, Claude Code signed in, this plugin, and a clone of each repo in the project folder. Tell the user what is missing, and ask before you install anything there.
 5. **Prove each worker** with one small real job that installs, runs a test, and commits. Until that job comes back, give the machine no other work.
 
@@ -23,8 +24,10 @@ The JSON block takes these keys:
 | `jobs` | The folder that holds one folder per job, relative to the project folder. Keep it out of the temp folder and out of git |
 | `claude` | The command that runs a headless session, with the permission mode the user chose |
 | `repos` | Each code repo, by its folder name in the project folder, or `"."` for the project folder itself. `prepare` is a command, such as the install, that runs in the worktree with Git Bash before each job |
-| `machines` | Each machine by name. The lead has no `ssh`. Each worker has `ssh`, the host name that SSH reaches without a password |
+| `priority` | The order in which the machines take tickets: a list that names each machine once, the lead included, or `"any"` for the highest specs first. `machine.mjs place` refuses to run without it |
+| `machines` | Each machine by the name that `hostname` prints on it. The lead has no `ssh`. Each worker has `ssh`, the host name that SSH reaches without a password |
 | `maxJobs` | How many jobs run at once on that machine. On the lead, reviews and test suites count too |
+| `minFreeGB` | How much free memory the machine needs before it takes one more job. Leave it out when any amount will do |
 | `slots` | Each thing the machine's jobs share, and how many of it there are |
 | `hub` | The project folder's path on a worker. Set it only when that path differs from the lead's |
 | `env` | Environment variables for every job. Use it when a command falls back to something real while a variable is unset, such as a developer's own database. Set that variable to a safe value, or to one that makes the command fail |
@@ -43,6 +46,7 @@ The machines that can take jobs from a session in this project. The `multi-machi
   "jobs": ".setup/jobs",
   "claude": ["claude", "-p", "--agent", "pmatt-stack:pmatt-worker", "--permission-mode", "auto", "--permission-prompts", "none"],
   "repos": { "app": { "prepare": "npm ci" } },
+  "priority": ["LEAD-PC", "WORKER-PC"],
   "machines": {
     "LEAD-PC": { "maxJobs": 3 },
     "WORKER-PC": { "ssh": "worker", "maxJobs": 6, "slots": { "stack": 1 } }
@@ -50,9 +54,15 @@ The machines that can take jobs from a session in this project. The `multi-machi
 }
 ```
 
+## Specs
+
+[One row for each machine, in the order of `priority`: processor, cores, memory, and disk.]
+
 ## Which machine takes a job
 
-[One line for each machine: the work it gets first, and the work it never gets.]
+`machine.mjs place` shares the tickets out by the block above.
+
+[One line for each machine that never gets some kind of work, and why.]
 
 ## Limits on each machine
 

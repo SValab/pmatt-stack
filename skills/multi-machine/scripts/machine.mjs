@@ -3,12 +3,17 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSyn
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { parseArgs } from "node:util";
+import { spread } from "./place.mjs";
 
 const USAGE = `usage: node machine.mjs <command>
   check [machine...]        cores, memory, running jobs, held slots, and each repo's commit
+  place <ticket[:slot]>... --lead <job[:slot]>...
+                            says which machine takes each ticket, by the facts file's "priority". Name the ticket to
+                            start first first, and add the slot it needs, as in 28:stack. Give --lead once for each job
+                            that runs on the lead now, or as "--lead none".
   run <machine> <job> --brief <file> [--repo <repo> --branch <branch> [--from <ref>]]
-      [--file <hub path>]... [--collect <hub path>]... [--report <file>]
-                            sends the job and starts it. Over SSH it also waits and brings the work back.
+      [--file <hub path>]... [--collect <hub path>]... [--report <file>] [--needs <slot>]
+                            sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
                             For a relay machine it prints the message to send, and "wait" brings the work back.
   wait <machine> <job> [--quiet <minutes>]
                             waits until the job ends, then brings back its branch, report, and files
@@ -77,6 +82,39 @@ const check = (names) => {
   }
 };
 
+const withRoom = (machine, leadJobs) => {
+  const { error, cores = 0, memoryGB = 0, freeGB, jobs = [] } = ask(machine, { action: "check", jobs: machine.jobs, repos: {} });
+  const running = leadJobs ?? jobs.filter(({ state }) => state !== "died");
+  const { maxJobs, minFreeGB = 0 } = machine;
+  let noRoom = error;
+  if (!error && running.length >= maxJobs) noRoom = `it runs ${running.length} of ${maxJobs} jobs (${running.map(({ name }) => name).join(", ")})`;
+  else if (freeGB < minFreeGB) noRoom = `${freeGB} GB of memory free, and a job needs ${minFreeGB}`;
+  return { ...machine, cores, memoryGB, running, noRoom };
+};
+
+const jobFrom = (text) => {
+  const [name, needs] = text.split(":");
+  return { name, needs };
+};
+
+const place = (tickets, leadJobs) => {
+  const shared = [...new Set(Object.values(facts.machines).flatMap(({ slots }) => Object.keys(slots ?? {})))];
+  const unknown = [...tickets, ...leadJobs].find(({ needs }) => needs && !shared.includes(needs));
+  if (unknown) fail(`${unknown.name} needs ${unknown.needs}, and no machine shares it. Shared: ${shared.join(", ") || "nothing"}`);
+  const names = Object.keys(facts.machines);
+  const { priority } = facts;
+  if (!priority) fail('docs/agents/machines.md has no "priority". Ask the user in which order the machines take tickets: the exact order, or "any" for the highest specs first. Then add it to the json block.');
+  if (priority !== "any" && String([...priority].sort()) !== String(names.toSorted())) fail(`"priority" in docs/agents/machines.md must be "any", or name each of ${names.join(", ")} once`);
+  const machines = (priority === "any" ? names : priority).map((name) => {
+    const machine = machineNamed(name);
+    return withRoom(machine, machine.ssh ? undefined : leadJobs);
+  });
+  if (priority === "any") machines.sort((a, b) => b.cores - a.cores || b.memoryGB - a.memoryGB);
+  console.log(`priority: ${machines.map(({ name }) => name).join(", ")}`);
+  for (const { job, machine } of spread(machines.filter(({ noRoom }) => !noRoom), tickets)) console.log(`${job} -> ${machine ?? "waits"}`);
+  for (const { name, noRoom } of machines) if (noRoom) console.log(`${name} gets none: ${noRoom}`);
+};
+
 const bundleFor = (machine, repo, sha, job, file) => {
   const there = ssh(machine, `git -C ${machine.hub}/${repo} show-ref`);
   if (there.status !== 0) throw new Error(`cannot read ${repo} on ${machine.name}: ${there.error}`);
@@ -131,7 +169,7 @@ const send = (machine, name, options) => {
   mkdirSync(folder, { recursive: true });
   if (code) bundleFor(machine, options.repo, code.sha, name, `${folder}/send.bundle`);
   for (const script of ["run-job.mjs", "slot.mjs"]) copyFileSync(join(scripts, script), join(folder, script));
-  const job = { name, hub: machine.hub, claude: facts.claude, collect, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
+  const job = { name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
   const brief = [
     readFileSync(join(scripts, "..", "references", "worker.md"), "utf8").trim(),
@@ -208,15 +246,21 @@ const { values, positionals } = parseArgs({
   options: {
     brief: { type: "string" }, repo: { type: "string" }, branch: { type: "string" }, from: { type: "string" }, report: { type: "string" },
     file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
+    lead: { type: "string", multiple: true }, needs: { type: "string" },
   },
 });
 const [command, target, name] = positionals;
 const quiet = Number(values.quiet ?? DEFAULT_QUIET_MINUTES);
+const here = Object.keys(facts.machines).find((key) => key.toLowerCase() === hostname().toLowerCase());
+if (["place", "run"].includes(command) && facts.machines[here]?.ssh) fail(`${here} is a worker. Only ${Object.keys(facts.machines).find((key) => !facts.machines[key].ssh)} hands out jobs`);
 try {
   if (command === "check") check(positionals.slice(1));
+  else if (command === "place" && target && values.lead) place(positionals.slice(1).map(jobFrom), values.lead.filter((job) => job !== "none").map(jobFrom));
   else if (command === "run" && name) {
     const machine = machineNamed(target);
     if (!machine.ssh) fail(`${machine.name} is the lead: run its jobs as subagents`);
+    const { noRoom } = withRoom(machine);
+    if (noRoom) fail(`${machine.name} takes no job now: ${noRoom}`);
     const start = send(machine, name, values);
     if (machine.session) {
       console.log(`Sent. Now send this to the session on ${machine.name} whose name starts with "${machine.session}", then run "wait ${machine.name} ${name}":\n`);

@@ -7,7 +7,7 @@ description: Runs jobs on several machines from one lead session. Use when the u
 
 On Codex, read [`codex.md`](../pmatt-rules/codex.md) in the `pmatt-rules` skill first.
 
-One session is the **lead**. It keeps the tracker and the run log, reviews, merges, and talks to the user. Every other machine is a **worker** that runs **jobs**. A job is one brief on one branch. On a worker, one new headless session runs it: the lead sends the job as one folder, and the work comes back as one folder. The lead's own jobs run as its subagents and count against its `maxJobs`.
+One session is the **lead**. It keeps the tracker and the run log, reviews, merges, and talks to the user. It always runs on the project's main machine, which holds the main code: the one machine without `ssh` in the facts file. Every other machine is a **worker** that runs **jobs**. A job is one brief on one branch. On a worker, one new headless session runs it: the lead sends the job as one folder, and the work comes back as one folder. The lead's own jobs run as its subagents and count against its `maxJobs`.
 
 The project's `docs/agents/machines.md` is the **facts file**. It holds each machine, how many jobs it takes, what its jobs share, and which work goes where. The project can be one repo, or a folder that holds several repos. When the facts file is missing, set it up with the user first, as [references/machines-template.md](references/machines-template.md) says.
 
@@ -15,14 +15,24 @@ Run every command from the project folder, the one that contains `docs/agents/`.
 
 ## Steps
 
-1. **Find the limit first.** For work in tickets, run `node <dir>/../to-tickets/scripts/chain.mjs <issues folder>`. It prints how many tickets can run at once on average. When that number is no higher than the lead can run alone, more machines only add transfers: say so, and shorten the chain or the jobs instead.
+1. **Find the limit first.** For work in tickets, run `node <dir>/../to-tickets/scripts/chain.mjs <issues folder>`. It prints how many tickets can run at once on average. When that number is lower than the number of machines, some machines will stand idle: say so, and shorten the chain or the jobs.
 
 2. **Check the machines.** Run `node <dir>/scripts/machine.mjs check` before each round of jobs, because other sessions use the machines too. It prints each machine's free memory, its running jobs, its held slots, and the commit each repo is at. A machine that gives no answer gets no jobs. Update a worker's `pmatt-stack` when it is behind the lead's, because the briefs point at its files.
 
-3. **Place each job.** Follow "Which machine takes a job" in the facts file, and these rules:
-   - Send first the job with the longest chain of tickets behind it.
-   - Give a machine no more jobs than its `maxJobs`, and none when its free memory is too low for one more.
-   - Keep a fix on the machine that built the branch, because the branch's worktree there has its packages installed. When that machine is full, move the fix to another.
+3. **Place the jobs.** Let `place` decide which machine takes each ticket, and follow what it prints. Name every ticket that can start now, the one with the longest chain behind it first:
+
+   ```bash
+   node <dir>/scripts/machine.mjs place 27 28:stack 31 33 --lead review-26
+   ```
+
+   `28:stack` is a ticket that needs a `stack` slot. Give `--lead` once for each subagent, review, and test suite that runs on the lead now, or pass `--lead none`. `place` reads the workers' jobs itself.
+
+   `place` gives each ticket to the machine with the fewest jobs, and a tie goes to the machine that comes first in `priority` in the facts file. So idle machines get one ticket each before any of them gets a second. A machine at its `maxJobs` is out until a job there ends.
+
+   - Run `place` again each time a job ends or a ticket becomes ready, and name the tickets that it answered with `waits` again. Nothing starts them for you.
+   - When `place` says that the file has no `priority`, ask the user, as [references/machines-template.md](references/machines-template.md) says. When you cannot ask, write `"any"`, and say so in your report.
+   - When "Which machine takes a job" in the facts file rules out the machine that `place` names, tell the user which line rules it out, and give the ticket to the next machine that has room, in the order that `place` prints.
+   - Keep a fix on the machine that built the branch, because the branch's worktree there has its packages installed. When that machine is full, run `place` for the fix.
    - When two jobs would rewrite the same part of a file, run one after the other.
    - When you check a batch of tickets in the running app, send each part of the check as its own job with its own slot. `<dir>/../implement-spec/references/verifier.md` gives the parts, and says which part later merges wait for.
 
@@ -34,9 +44,9 @@ Run every command from the project folder, the one that contains `docs/agents/`.
    node <dir>/scripts/machine.mjs run DANTE 75-fix-27 --brief briefs/75-fix-27.md --repo app --branch phase-6-27-emails --file .scratch/phase-6/issues/27-emails.md --collect .scratch/phase-6/evidence/75-fix-27 --report .scratch/phase-6/reports/75-fix-27.md
    ```
 
-   The worktree starts at `--from`, or at the lead's own tip of the branch. Commits travel in a git bundle over SSH, so no job needs a push. For a machine with a `session` in the facts file, `run` sends the job but does not start it, and prints a message. Send that message to the session with SendMessage, then run `machine.mjs wait <machine> <job>` in the background.
+   The worktree starts at `--from`, or at the lead's own tip of the branch. Commits travel in a git bundle over SSH, so no job needs a push. For a ticket that you placed with a slot, add `--needs <slot>`, so that the next `place` counts it. `run` refuses a machine that has no room. For a machine with a `session` in the facts file, `run` sends the job but does not start it, and prints a message. Send that message to the session with SendMessage, then run `machine.mjs wait <machine> <job>` in the background.
 
-6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED` and `UNCOMMITTED` lines above the report first. Then review the branch like any other. Start the next ready job in the same turn, because the machine stays idle until you send one.
+6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED` and `UNCOMMITTED` lines above the report first. Then review the branch like any other. Run `place` for the next ready tickets, and in the same turn start each one that it gives a machine, because the machine stays idle until you send one.
 
 7. **Clean up** when the branch has merged: run `machine.mjs clean <machine> <job> --worktree`. It deletes the job folder, the worktree, and the branch on the worker, and refuses while the worker holds work that the lead lacks. When several jobs ran on one branch, pass `--worktree` for the last one only. For a machine with a `session`, `clean` deletes nothing, because the account that ran the job owns its files. It prints a message instead: send that message to the session, which does the deletion.
 

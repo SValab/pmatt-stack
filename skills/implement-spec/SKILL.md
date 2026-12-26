@@ -28,7 +28,7 @@ One Full run per merge batch is the safety net, so a ticket's Full run before th
 
 When the repo has `docs/agents/workspace.md`, it is a hub: read `<dir>/references/hub.md` before step 1.
 
-When the project has `docs/agents/machines.md`, call the Skill tool with `pmatt-stack:multi-machine` before step 1. The `maxJobs` of each machine in that file replace the cap of three. This session is the lead, and implementers, fixers, and verifiers may run as jobs on a worker machine. A job's brief is the same as a subagent's, with the worker machine's own paths. Reviews, merges, and the full suite of each merge batch stay on the lead's machine.
+When the project has `docs/agents/machines.md`, call the Skill tool with `pmatt-stack:multi-machine` before step 1. The `maxJobs` of each machine in that file replace the cap of three, and its `place` command decides which machine takes each ticket. This session is the lead, and implementers, fixers, and verifiers may run as jobs on a worker machine. A job's brief is the same as a subagent's, with the worker machine's own paths. Reviews, merges, and the full suite of each merge batch stay on the lead's machine.
 
 ## Assume the session dies
 

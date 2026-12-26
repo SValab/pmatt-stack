@@ -42,13 +42,15 @@ const actions = {
   check: ({ jobs, repos }) => {
     const folders = existsSync(jobs) ? readdirSync(jobs).filter((name) => existsSync(join(jobs, name, "job.json"))) : [];
     const disk = statfsSync(jobs.slice(0, 3));
+    const slots = existsSync(join(jobs, ".slots")) ? readdirSync(join(jobs, ".slots")).map((slot) => ({ slot, job: read(join(jobs, ".slots", slot, "owner.json"))?.job })) : [];
+    const needs = (name) => read(join(jobs, name, "job.json"))?.needs ?? slots.find(({ job }) => job === name)?.slot.replace(/-\d+$/, "");
     return {
       cores: availableParallelism(),
       freeGB: GB(freemem()),
       memoryGB: GB(totalmem()),
       diskGB: GB(disk.bavail * disk.bsize),
-      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)) })).filter((job) => job.state !== "ended"),
-      slots: existsSync(join(jobs, ".slots")) ? readdirSync(join(jobs, ".slots")).map((slot) => `${slot}: ${read(join(jobs, ".slots", slot, "owner.json"))?.job ?? "waiting"}`) : [],
+      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)), needs: needs(name) })).filter((job) => job.state !== "ended"),
+      slots: slots.map(({ slot, job }) => `${slot}: ${job ?? "waiting"}`),
       repos: Object.fromEntries(Object.entries(repos).map(([name, path]) => [name, existsSync(path) ? git(["log", "-1", "--format=%h %D"], path) : "missing"])),
     };
   },

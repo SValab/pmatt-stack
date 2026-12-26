@@ -202,7 +202,7 @@ test("a slot whose holder's runner died goes to the next job", (t) => {
 });
 
 test("a job that holds a slot gets a spare one only while it is free and nobody waits", async (t) => {
-  const { worker, run } = setUp(t, { session: "box-session", slots: { stack: 2 } });
+  const { worker, run } = setUp(t, { session: "box-session", maxJobs: 3, slots: { stack: 2 } });
   for (const job of ["1-a", "2-b", "3-c"]) run("run", "BOX", job, "--brief", "brief.md");
   const slot = (job, ...args) => [`${worker}/.setup/jobs/${job}/slot.mjs`, ...args];
   const ask = (job, ...args) => {
