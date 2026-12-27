@@ -42,8 +42,8 @@ const prepare = () => {
 
 const work = () => {
   const [command, ...args] = job.claude;
-  const run = spawnSync(command, [...args, "--output-format", "stream-json", "--verbose"], {
-    cwd: job.hub,
+  const run = spawnSync(command, [...args, "--add-dir", job.hub, "--output-format", "stream-json", "--verbose"], {
+    cwd: job.code?.worktree ?? job.hub,
     env: { ...process.env, ...job.env },
     stdio: [openSync(join(here, "brief.md"), "r"), openSync(join(here, "claude.jsonl"), "w"), openSync(join(here, "claude.err"), "w")],
     windowsHide: true,
@@ -56,7 +56,9 @@ const work = () => {
 
 const bringOut = () => {
   if (existsSync(join(here, "report.md"))) cpSync(join(here, "report.md"), join(out, "report.md"));
-  for (const path of job.collect) if (existsSync(join(job.hub, path))) cpSync(join(job.hub, path), join(out, "files", path), { recursive: true });
+  for (const folder of [job.hub, job.code?.worktree ?? job.hub]) {
+    for (const path of job.collect) if (existsSync(join(folder, path))) cpSync(join(folder, path), join(out, "files", path), { recursive: true });
+  }
   if (!job.code || !existsSync(job.code.worktree)) return {};
   const { worktree, branch, sha } = job.code;
   const head = git(["rev-parse", "HEAD"], worktree);

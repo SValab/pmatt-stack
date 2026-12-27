@@ -176,7 +176,8 @@ const send = (machine, name, options) => {
     "## This job",
     [
       `- Machine: ${machine.name}. Job: \`${name}\`. Lead: ${hostname()}.`,
-      code ? `- Worktree: \`${code.worktree}\`, on branch \`${code.branch}\`, which starts at ${code.sha.slice(0, 10)}. Its packages are installed.` : "- This job has no worktree of its own.",
+      code ? `- Worktree: \`${code.worktree}\`, on branch \`${code.branch}\`, which starts at ${code.sha.slice(0, 10)}. Its packages are installed, and you start in it.` : "- This job has no worktree of its own.",
+      `- Project folder: \`${machine.hub}\`. It holds the files that git ignores, such as \`.scratch/\` and \`docs/agents/machines.md\`. Open those there, by their full path.`,
       `- Report: \`${there}/report.md\``,
       ...Object.entries(machine.slots).map(([resource, count]) => `- Shared here: ${count} \`${resource}\`. Take one with \`node ${there}/slot.mjs acquire ${resource}\`, and give it back with \`release\`.${count > 1 ? " Add \`--spare\` for a second one, which you get only while it is free." : ""}`),
       ...(collect.length ? [`- Also brought back to the lead: ${collect.map((path) => `\`${machine.hub}/${path}\``).join(", ")}`] : []),

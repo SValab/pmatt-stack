@@ -21,8 +21,10 @@ if (worktree) {
   writeFileSync(worktree + "/made.txt", readFileSync(worktree + "/prepared.txt", "utf8"));
   execSync("git add made.txt && git commit -qm made", { cwd: worktree });
 }
-mkdirSync("evidence", { recursive: true });
-writeFileSync("evidence/log.txt", "seen with stack " + process.env.STACK);
+const hub = report.split("/.setup/")[0];
+mkdirSync(hub + "/evidence", { recursive: true });
+writeFileSync(hub + "/evidence/log.txt", "seen with stack " + process.env.STACK);
+if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd().replaceAll("\\", "/"), args: process.argv.slice(2) }));
 writeFileSync(report, "the report");
 console.log(JSON.stringify({ type: "result", is_error: false, result: "final", permission_denials: [] }));
 `;
@@ -93,6 +95,17 @@ test("run sends a branch the worker lacks, and brings back its commit, report, a
   assert.equal(refused.status, 0, refused.stderr);
   assert.ok(!existsSync(`${worker}/.worktrees/app/ticket`));
   assert.ok(!existsSync(`${worker}/.setup/jobs/1-build`));
+});
+
+test("a job starts in its own worktree, may use the project folder, and brings back files from both", (t) => {
+  const { lead, worker, run } = setUp(t);
+  writeFileSync(`${lead}/brief.md`, "SAY WHERE");
+  const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "where.json", "--collect", "evidence");
+  assert.equal(status, 0, stdout + stderr);
+  const { cwd, args } = JSON.parse(readFileSync(`${lead}/where.json`, "utf8"));
+  assert.equal(cwd, `${worker}/.worktrees/app/ticket`);
+  assert.deepEqual(args, ["--add-dir", worker, "--output-format", "stream-json", "--verbose"]);
+  assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
 });
 
 test("a second job on the same branch moves the worker's worktree forward", (t) => {
