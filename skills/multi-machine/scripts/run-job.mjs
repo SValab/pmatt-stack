@@ -40,18 +40,49 @@ const prepare = () => {
   if (run.status !== 0) throw new Error(`prepare failed: ${readFileSync(join(out, "prepare.log"), "utf8").slice(-1500)}`);
 };
 
-const work = () => {
+const session = (extra, input) => {
   const [command, ...args] = job.claude;
-  const run = spawnSync(command, [...args, "--add-dir", job.hub, "--output-format", "stream-json", "--verbose"], {
+  const log = join(here, "claude.jsonl");
+  const before = existsSync(log) ? readFileSync(log, "utf8").length : 0;
+  const run = spawnSync(command, [...args, "--add-dir", job.hub, ...extra, "--output-format", "stream-json", "--verbose"], {
     cwd: job.code?.worktree ?? job.hub,
     env: { ...process.env, ...job.env },
-    stdio: [openSync(join(here, "brief.md"), "r"), openSync(join(here, "claude.jsonl"), "w"), openSync(join(here, "claude.err"), "w")],
+    input,
+    stdio: ["pipe", openSync(log, "a"), openSync(join(here, "claude.err"), "a")],
     windowsHide: true,
   });
-  const lines = readFileSync(join(here, "claude.jsonl"), "utf8").trim().split("\n");
+  const lines = readFileSync(log, "utf8").slice(before).trim().split("\n");
   const last = lines.map((line) => { try { return JSON.parse(line); } catch { return {}; } }).findLast((line) => line.type === "result");
   if (!last) throw new Error(`claude ended with ${run.status ?? run.error?.message} and no result: ${readFileSync(join(here, "claude.err"), "utf8").slice(-1500)}`);
-  return { ok: !last.is_error, text: last.result ?? "", denied: (last.permission_denials ?? []).map((denial) => `${denial.tool_name}: ${JSON.stringify(denial.tool_input).slice(0, 300)}`) };
+  return last;
+};
+
+const resetOf = ({ is_error: failed, session_id: id, result }) => {
+  const [, hour, minute = "0", half] = /hit your 5-hour limit\W+resets (\d+)(?::(\d+))?([ap]m)/.exec(failed && id ? result : "") ?? [];
+  if (!hour) return undefined;
+  const at = new Date();
+  at.setHours((hour % 12) + (half === "pm" ? 12 : 0), Number(minute), 0, 0);
+  if (Date.now() - at > 3_600_000) at.setDate(at.getDate() + 1);
+  return Math.max(at.getTime(), Date.now()) + 60_000;
+};
+
+const waitUntil = (until) => {
+  const file = join(here, "limit.json");
+  writeFileSync(file, JSON.stringify({ until }));
+  while (existsSync(file) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+  rmSync(file, { force: true });
+};
+
+const work = () => {
+  const denials = [];
+  let last = session([], readFileSync(join(here, "brief.md")));
+  for (let until = resetOf(last); until; until = resetOf(last)) {
+    denials.push(...(last.permission_denials ?? []));
+    waitUntil(until);
+    last = session(["--resume", last.session_id], "The usage limit has reset. Go on with this job where you stopped, and finish it as the brief says.");
+  }
+  denials.push(...(last.permission_denials ?? []));
+  return { ok: !last.is_error, text: last.result ?? "", denied: denials.map((denial) => `${denial.tool_name}: ${JSON.stringify(denial.tool_input).slice(0, 300)}`) };
 };
 
 const bringOut = () => {

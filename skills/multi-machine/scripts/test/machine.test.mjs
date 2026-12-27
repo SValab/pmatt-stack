@@ -14,9 +14,17 @@ process.exit(run.status ?? 1);
 const FAKE_CLAUDE = `import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const brief = readFileSync(0, "utf8");
+if (process.argv.includes("--resume")) {
+  console.log(JSON.stringify({ type: "result", is_error: false, result: process.argv[process.argv.indexOf("--resume") + 1] + " went on", permission_denials: [] }));
+  process.exit();
+}
 const worktree = /Worktree: \`([^\`]+)\`/.exec(brief)?.[1];
 const report = /Report: \`([^\`]+)\`/.exec(brief)[1];
 if (brief.includes("CRASH")) process.exit(3);
+if (brief.includes("AT THE LIMIT")) {
+  console.log(JSON.stringify({ type: "result", is_error: true, session_id: "s-1", result: /AT THE LIMIT: (.*)/.exec(brief)[1], permission_denials: [] }));
+  process.exit(1);
+}
 if (worktree) {
   writeFileSync(worktree + "/made.txt", readFileSync(worktree + "/prepared.txt", "utf8"));
   execSync("git add made.txt && git commit -qm made", { cwd: worktree });
@@ -24,7 +32,7 @@ if (worktree) {
 const hub = report.split("/.setup/")[0];
 mkdirSync(hub + "/evidence", { recursive: true });
 writeFileSync(hub + "/evidence/log.txt", "seen with stack " + process.env.STACK);
-if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd().replaceAll("\\", "/"), args: process.argv.slice(2) }));
+if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
 writeFileSync(report, "the report");
 console.log(JSON.stringify({ type: "result", is_error: false, result: "final", permission_denials: [] }));
 `;
@@ -103,7 +111,7 @@ test("a job starts in its own worktree, may use the project folder, and brings b
   const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "where.json", "--collect", "evidence");
   assert.equal(status, 0, stdout + stderr);
   const { cwd, args } = JSON.parse(readFileSync(`${lead}/where.json`, "utf8"));
-  assert.equal(cwd, `${worker}/.worktrees/app/ticket`);
+  assert.equal(cwd.replaceAll("\\", "/"), `${worker}/.worktrees/app/ticket`);
   assert.deepEqual(args, ["--add-dir", worker, "--output-format", "stream-json", "--verbose"]);
   assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
 });
@@ -134,6 +142,33 @@ test("a job whose claude dies comes back as failed", (t) => {
   assert.equal(status, 1);
   assert.match(stdout, /1-crash on BOX: FAILED/);
   assert.match(stdout, /claude ended with 3 and no result/);
+});
+
+test("a job at the 5-hour limit waits, keeps new jobs away, and goes on in the same session", async (t) => {
+  const { lead, worker, run } = setUp(t, { session: "box-session" });
+  const reset = new Date(Date.now() + 3_600_000);
+  const clock = `${reset.getHours() % 12 || 12}:${String(reset.getMinutes()).padStart(2, "0")}${reset.getHours() < 12 ? "am" : "pm"}`;
+  writeFileSync(`${lead}/brief.md`, `AT THE LIMIT: You've hit your 5-hour limit · resets ${clock} (Africa/Johannesburg)`);
+  run("run", "BOX", "1-build", "--brief", "brief.md");
+  const folder = `${worker}/.setup/jobs/1-build`;
+  const job = spawn(process.execPath, [`${folder}/run-job.mjs`]);
+  t.after(() => job.kill());
+  const ended = new Promise((resolve) => job.on("close", resolve));
+  for (let tries = 0; tries < 100 && !existsSync(`${folder}/limit.json`); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  const shown = new Date(reset.getTime() + 60_000).toTimeString().slice(0, 5);
+  assert.match(run("check", "BOX").stdout, new RegExp(`job 1-build: running, at its usage limit until ${shown}`));
+  assert.match(run("run", "BOX", "2-next", "--brief", "brief.md").stderr, new RegExp(`BOX takes no job now: 1-build is at the usage limit until ${shown}`));
+  rmSync(`${folder}/limit.json`);
+  assert.equal(await ended, 0);
+  assert.match(run("wait", "BOX", "1-build").stdout, /s-1 went on/);
+});
+
+test("a job at a limit of another kind comes back as failed", (t) => {
+  const { lead, run } = setUp(t);
+  writeFileSync(`${lead}/brief.md`, "AT THE LIMIT: You've hit your weekly limit · resets Dec 30 at 3pm (Africa/Johannesburg)");
+  const { stdout, status } = run("run", "BOX", "1-build", "--brief", "brief.md");
+  assert.equal(status, 1);
+  assert.match(stdout, /weekly limit/);
 });
 
 test("a relay machine gets a message to send, and wait brings the work back", (t) => {

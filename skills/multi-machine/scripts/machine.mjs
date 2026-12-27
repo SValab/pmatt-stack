@@ -76,18 +76,22 @@ const check = (names) => {
       continue;
     }
     console.log(`${machine.name}: ${answer.cores} cores, ${answer.freeGB} of ${answer.memoryGB} GB memory free, ${answer.diskGB} GB disk free, up to ${machine.maxJobs} jobs`);
-    for (const job of answer.jobs) console.log(`  job ${job.name}: ${job.state}, last output ${job.quiet} min ago`);
+    for (const job of answer.jobs) console.log(`  job ${job.name}: ${job.state}, ${job.limit ? `at its usage limit until ${clock(job.limit)}` : `last output ${job.quiet} min ago`}`);
     for (const slot of answer.slots) console.log(`  slot ${slot}`);
     for (const [repo, tip] of Object.entries(answer.repos)) console.log(`  ${repo} at ${tip}`);
   }
 };
 
+const clock = (time) => new Date(time).toTimeString().slice(0, 5);
+
 const withRoom = (machine, leadJobs) => {
   const { error, cores = 0, memoryGB = 0, freeGB, jobs = [] } = ask(machine, { action: "check", jobs: machine.jobs, repos: {} });
   const running = leadJobs ?? jobs.filter(({ state }) => state !== "died");
   const { maxJobs, minFreeGB = 0 } = machine;
+  const limited = jobs.find(({ state, limit }) => state === "running" && limit);
   let noRoom = error;
-  if (!error && running.length >= maxJobs) noRoom = `it runs ${running.length} of ${maxJobs} jobs (${running.map(({ name }) => name).join(", ")})`;
+  if (limited) noRoom = `${limited.name} is at the usage limit until ${clock(limited.limit)}`;
+  else if (!error && running.length >= maxJobs) noRoom = `it runs ${running.length} of ${maxJobs} jobs (${running.map(({ name }) => name).join(", ")})`;
   else if (freeGB < minFreeGB) noRoom = `${freeGB} GB of memory free, and a job needs ${minFreeGB}`;
   return { ...machine, cores, memoryGB, running, noRoom };
 };

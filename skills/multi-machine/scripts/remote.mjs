@@ -21,7 +21,9 @@ const alive = (pid) => {
     return error.code === "EPERM";
   }
 };
+const limitOf = (folder) => read(join(folder, "limit.json"))?.until;
 const quietFor = (folder) => {
+  if (limitOf(folder)) return 0;
   const times = ["claude.jsonl", "started.json", "job.json"].filter((file) => existsSync(join(folder, file))).map((file) => statSync(join(folder, file)).mtimeMs);
   return Math.round((Date.now() - Math.max(...times)) / 60_000);
 };
@@ -49,7 +51,7 @@ const actions = {
       freeGB: GB(freemem()),
       memoryGB: GB(totalmem()),
       diskGB: GB(disk.bavail * disk.bsize),
-      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)), needs: needs(name) })).filter((job) => job.state !== "ended"),
+      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)), limit: limitOf(join(jobs, name)), needs: needs(name) })).filter((job) => job.state !== "ended"),
       slots: slots.map(({ slot, job }) => `${slot}: ${job ?? "waiting"}`),
       repos: Object.fromEntries(Object.entries(repos).map(([name, path]) => [name, existsSync(path) ? git(["log", "-1", "--format=%h %D"], path) : "missing"])),
     };
