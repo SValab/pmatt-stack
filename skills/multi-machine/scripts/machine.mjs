@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -13,7 +13,10 @@ const USAGE = `usage: node machine.mjs <command>
                             that runs on the lead now, or as "--lead none".
   run <machine> <job> --brief <file> [--repo <repo> --branch <branch> [--from <ref>]]
       [--file <hub path>]... [--collect <hub path>]... [--report <file>] [--needs <slot>]
-                            sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
+      [--with <branch>]... [--without <hub path or branch>]...
+                            refuses when the brief, or a sent .md file that the brief names, names a file outside the repos
+                            or a branch that the worker lacks. --with sends a branch too, as lead/<branch> there, and
+                            --without says that the job does not need that file or branch. Then it sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
                             For a relay machine it prints the message to send, and "wait" brings the work back.
   wait <machine> <job> [--quiet <minutes>]
                             waits until the job ends, then brings back its branch, report, and files
@@ -119,19 +122,18 @@ const place = (tickets, leadJobs) => {
   for (const { name, noRoom } of machines) if (noRoom) console.log(`${name} gets none: ${noRoom}`);
 };
 
-const bundleFor = (machine, repo, sha, job, file) => {
+const bundleFor = (machine, repo, tips, file) => {
   const there = ssh(machine, `git -C ${machine.hub}/${repo} show-ref`);
   if (there.status !== 0) throw new Error(`cannot read ${repo} on ${machine.name}: ${there.error}`);
   const refs = [...new Set(there.out.toString("utf8").split("\n").map((line) => line.split(" ")[0].trim()).filter(Boolean))];
   const known = git(["cat-file", "--batch-check"], `${home}/${repo}`, `${refs.join("\n")}\n`).split("\n").filter((line) => / commit /.test(line)).map((line) => line.split(" ")[0]);
   const without = known.map((commit) => `^${commit}`).join("\n");
-  if (!git(["rev-list", "--max-count=1", "--stdin"], `${home}/${repo}`, `${sha}\n${without}\n`)) return;
-  const ref = `refs/transfer/${job}`;
-  git(["update-ref", ref, sha], `${home}/${repo}`);
+  if (!git(["rev-list", "--max-count=1", "--stdin"], `${home}/${repo}`, `${Object.values(tips).join("\n")}\n${without}\n`)) return;
+  for (const [ref, sha] of Object.entries(tips)) git(["update-ref", ref, sha], `${home}/${repo}`);
   try {
-    git(["bundle", "create", "-q", file, "--stdin"], `${home}/${repo}`, `${ref}\n${without}\n`);
+    git(["bundle", "create", "-q", file, "--stdin"], `${home}/${repo}`, `${Object.keys(tips).join("\n")}\n${without}\n`);
   } finally {
-    git(["update-ref", "-d", ref], `${home}/${repo}`);
+    for (const ref of Object.keys(tips)) git(["update-ref", "-d", ref], `${home}/${repo}`);
   }
 };
 
@@ -139,6 +141,30 @@ const hubPath = (path) => {
   const inside = (isAbsolute(path) ? relative(home, path) : path).replaceAll("\\", "/");
   if (inside.startsWith("..") || isAbsolute(inside)) fail(`${path} is outside ${home}`);
   return inside;
+};
+
+const namesIn = (file) => [...readFileSync(file, "utf8").matchAll(/[^\s`"'()<>[\]|,;*]+/g)].map(([word]) => word.replaceAll("\\", "/").replace(/(:\d+)?[.:!?]*$/, ""));
+const isFile = (path) => statSync(join(home, path), { throwIfNoEntry: false })?.isFile() ?? false;
+
+const refuseWhatItLacks = (machine, { brief, repo, branch, with: others = [], without = [] }, files) => {
+  const repos = Object.keys(facts.repos ?? {}).filter((name) => name !== ".");
+  const elsewhere = [facts.jobs, ".worktrees", ...repos].map((folder) => `${folder}/`);
+  const outsideRepos = (word) => {
+    const path = [home, machine.hub].reduce((rest, root) => (rest.startsWith(`${root}/`) ? rest.slice(root.length + 1) : rest), word);
+    if (!path.includes("/") || isAbsolute(path) || /(^|\/)(\.\.|node_modules)\//.test(path) || elsewhere.some((folder) => path.startsWith(folder))) return [];
+    return isFile(path) ? [path] : [];
+  };
+  const sent = (path) => files.some((file) => path === file || path.startsWith(`${file.replace(/\/$/, "")}/`));
+  const named = namesIn(brief);
+  const read = named.flatMap(outsideRepos).filter((path) => path.endsWith(".md") && sent(path));
+  const words = new Set([...named, ...[...new Set(read)].flatMap((path) => namesIn(join(home, path)))]);
+  const paths = [...new Set([...words].flatMap(outsideRepos))].filter((path) => !sent(path) && !without.includes(path));
+  const tracked = new Set(paths.length && gitOk(["rev-parse"], home) ? git(["ls-files", "--", ...paths], home).split("\n") : []);
+  const branches = repo ? git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], `${home}/${repo}`).split("\n").filter((name) => /[^a-z]/i.test(name) && words.has(name) && ![branch, ...others, ...without].includes(name)) : [];
+  const there = ask(machine, { action: "has", hub: machine.hub, paths: paths.filter((path) => !tracked.has(path)), repo: repo && `${machine.hub}/${repo}` });
+  if (there.error) fail(there.error);
+  const lacks = [...there.absent, ...branches.filter((name) => !there.branches.includes(name)).map((name) => `branch ${name}`)];
+  if (lacks.length) fail(`${machine.name} lacks what the brief or a sent file names:\n${lacks.map((name) => `  ${name}`).join("\n")}\nSend a file with --file and a branch with --with, or name what the job can do without: --without <path or branch>`);
 };
 
 const ship = (machine, paths) => {
@@ -159,6 +185,7 @@ const send = (machine, name, options) => {
   const absent = files.find((path) => !existsSync(join(home, path)));
   if (absent) fail(`${absent} does not exist`);
   let code;
+  const tipOf = (ref) => git(["rev-parse", "--verify", `${ref}^{commit}`], `${home}/${options.repo}`);
   if (options.repo) {
     const repo = facts.repos?.[options.repo];
     if (!repo || !options.branch) fail(`--repo needs --branch and one of: ${Object.keys(facts.repos ?? {}).join(", ")}`);
@@ -166,12 +193,17 @@ const send = (machine, name, options) => {
       repo: `${machine.hub}/${options.repo}`,
       branch: options.branch,
       worktree: `${machine.hub}/.worktrees/${options.repo}/${options.branch}`,
-      sha: git(["rev-parse", "--verify", `${options.from ?? options.branch}^{commit}`], `${home}/${options.repo}`),
+      sha: tipOf(options.from ?? options.branch),
+      others: Object.fromEntries((options.with ?? []).map((name) => [name, tipOf(name)])),
       prepare: repo.prepare,
     };
   }
+  refuseWhatItLacks(machine, options, files);
   mkdirSync(folder, { recursive: true });
-  if (code) bundleFor(machine, options.repo, code.sha, name, `${folder}/send.bundle`);
+  if (code) {
+    const others = Object.entries(code.others).map(([other, sha]) => [`refs/transfer/${name}/others/${other}`, sha]);
+    bundleFor(machine, options.repo, Object.fromEntries([[`refs/transfer/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
+  }
   for (const script of ["run-job.mjs", "slot.mjs"]) copyFileSync(join(scripts, script), join(folder, script));
   const job = { name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
@@ -182,6 +214,7 @@ const send = (machine, name, options) => {
       `- Machine: ${machine.name}. Job: \`${name}\`. Lead: ${hostname()}.`,
       code ? `- Worktree: \`${code.worktree}\`, on branch \`${code.branch}\`, which starts at ${code.sha.slice(0, 10)}. Its packages are installed, and you start in it.` : "- This job has no worktree of its own.",
       `- Project folder: \`${machine.hub}\`. It holds the files that git ignores, such as \`.scratch/\` and \`docs/agents/machines.md\`. Open those there, by their full path.`,
+      ...Object.entries(code?.others ?? {}).map(([other, sha]) => `- The lead's branch \`${other}\` is here as \`lead/${other}\`, at ${sha.slice(0, 10)}.`),
       `- Report: \`${there}/report.md\``,
       ...Object.entries(machine.slots).map(([resource, count]) => `- Shared here: ${count} \`${resource}\`. Take one with \`node ${there}/slot.mjs acquire ${resource}\`, and give it back with \`release\`.${count > 1 ? " Add \`--spare\` for a second one, which you get only while it is free." : ""}`),
       ...(collect.length ? [`- Also brought back to the lead: ${collect.map((path) => `\`${machine.hub}/${path}\``).join(", ")}`] : []),
@@ -251,7 +284,7 @@ const { values, positionals } = parseArgs({
   options: {
     brief: { type: "string" }, repo: { type: "string" }, branch: { type: "string" }, from: { type: "string" }, report: { type: "string" },
     file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
-    lead: { type: "string", multiple: true }, needs: { type: "string" },
+    lead: { type: "string", multiple: true }, needs: { type: "string" }, with: { type: "string", multiple: true }, without: { type: "string", multiple: true },
   },
 });
 const [command, target, name] = positionals;

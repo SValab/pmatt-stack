@@ -56,6 +56,10 @@ const actions = {
       repos: Object.fromEntries(Object.entries(repos).map(([name, path]) => [name, existsSync(path) ? git(["log", "-1", "--format=%h %D"], path) : "missing"])),
     };
   },
+  has: ({ hub, paths, repo }) => ({
+    absent: paths.filter((path) => !existsSync(join(hub, path))),
+    branches: repo ? git(["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads", "refs/remotes/lead"], repo).split("\n").map((name) => name.replace(/^lead\//, "")) : [],
+  }),
   wait: async ({ folder, quietMinutes }) => {
     if (!existsSync(join(folder, "job.json"))) return { state: "never sent" };
     for (;;) {

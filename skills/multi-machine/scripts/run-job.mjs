@@ -22,8 +22,9 @@ const git = (args, cwd) => {
 };
 
 const checkOut = () => {
-  const { repo, branch, worktree, sha } = job.code;
-  if (existsSync(join(here, "send.bundle"))) git(["fetch", "-q", join(here, "send.bundle"), `+refs/transfer/${job.name}:refs/transfer/${job.name}`], repo);
+  const { repo, branch, worktree, sha, others } = job.code;
+  if (existsSync(join(here, "send.bundle"))) git(["fetch", "-q", join(here, "send.bundle"), `+refs/transfer/${job.name}/*:refs/transfer/${job.name}/*`], repo);
+  for (const [name, tip] of Object.entries(others)) git(["update-ref", `refs/remotes/lead/${name}`, tip], repo);
   if (!existsSync(worktree)) {
     const known = attempt(["rev-parse", "-q", "--verify", `refs/heads/${branch}`], repo).ok;
     git(["worktree", "add", "-q", ...(known ? [worktree, branch] : ["-b", branch, worktree, sha])], repo);

@@ -171,6 +171,34 @@ test("a job at a limit of another kind comes back as failed", (t) => {
   assert.match(stdout, /weekly limit/);
 });
 
+test("run refuses a job whose brief or tickets name a file or a branch that the worker lacks", (t) => {
+  const { lead, worker, run } = setUp(t);
+  mkdirSync(`${lead}/.scratch/shots`, { recursive: true });
+  for (const file of ["ticket.md", "design.md", "shots/a.png", "known.md"]) writeFileSync(`${lead}/.scratch/${file}`, "x");
+  mkdirSync(`${worker}/.scratch`);
+  writeFileSync(`${worker}/.scratch/known.md`, "x");
+  writeFileSync(`${lead}/.scratch/ticket.md`, "Build it as `.scratch/design.md` says (.scratch/shots/a.png). See the branch `look-j`, .scratch/known.md, .scratch/gone.md and app/.gitignore.");
+  writeFileSync(`${lead}/brief.md`, `Do \`${lead}/.scratch/ticket.md\` on ticket, which starts from main.`);
+  commitOn(lead, "look-j", "look.txt");
+  const send = (name, ...more) => run("run", "BOX", name, "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--file", ".scratch/ticket.md", ...more);
+
+  const refused = send("1-build");
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr.trim(), `BOX lacks what the brief or a sent file names:
+  .scratch/design.md
+  .scratch/shots/a.png
+  branch look-j
+Send a file with --file and a branch with --with, or name what the job can do without: --without <path or branch>`);
+  assert.ok(!existsSync(`${lead}/.setup/jobs/1-build`));
+
+  const sent = send("1-build", "--file", ".scratch/design.md", "--with", "look-j", "--without", ".scratch/shots/a.png");
+  assert.equal(sent.status, 0, sent.stdout + sent.stderr);
+  assert.equal(sh(["show", "lead/look-j:look.txt"], `${worker}/app`), "look.txt");
+  assert.match(readFileSync(`${worker}/.setup/jobs/1-build/brief.md`, "utf8"), /look-j` is here as `lead\/look-j`/);
+
+  assert.equal(send("2-build", "--branch", "ticket-2", "--without", ".scratch/shots/a.png").status, 0, "the worker has the rest now");
+});
+
 test("a relay machine gets a message to send, and wait brings the work back", (t) => {
   const { worker, run } = setUp(t, { session: "box-session" });
   const sent = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main");
