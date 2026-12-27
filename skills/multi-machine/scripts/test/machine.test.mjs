@@ -8,6 +8,13 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
 const FAKE_SSH = `import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const failures = import.meta.dirname + "/failures";
+const left = existsSync(failures) ? Number(readFileSync(failures, "utf8")) : 0;
+if (left) {
+  writeFileSync(failures, String(left - 1));
+  process.exit(255);
+}
 const run = spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" });
 process.exit(run.status ?? 1);
 `;
@@ -72,8 +79,9 @@ const setUp = (t, machine = {}) => {
   sh(["add", "."], `${lead}/app`);
   sh(["commit", "-qm", "first"], `${lead}/app`);
   cpSync(`${lead}/app`, `${worker}/app`, { recursive: true });
-  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: lead, encoding: "utf8", env: { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]) } });
-  return { lead, worker, run };
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: lead, encoding: "utf8", env: { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "1" } });
+  const refuseLogins = (times) => writeFileSync(`${root}/failures`, String(times));
+  return { lead, worker, run, refuseLogins };
 };
 const commitOn = (lead, branch, file) => {
   sh(["checkout", "-q", "-B", branch], `${lead}/app`);
@@ -265,6 +273,17 @@ test("clean on a relay machine deletes nothing itself, and its message deletes t
   assert.equal(spawnSync(process.execPath, [script, request], { encoding: "utf8" }).stdout.trim(), '{"state":"removed"}');
   assert.ok(!existsSync(`${worker}/.worktrees/app/ticket`));
   assert.ok(!existsSync(`${worker}/.setup/jobs/1-build`));
+});
+
+test("wait keeps trying while the machine refuses logins for a while, and gives up in the end", (t) => {
+  const { run, refuseLogins } = setUp(t);
+  run("run", "BOX", "1-build", "--brief", "brief.md");
+  refuseLogins(39);
+  assert.match(run("wait", "BOX", "1-build").stdout, /1-build on BOX: done/);
+  refuseLogins(1000);
+  const lost = run("wait", "BOX", "1-build");
+  assert.equal(lost.status, 1);
+  assert.match(lost.stderr, /no answer from BOX/);
 });
 
 test("wait reports a job that died, check lists it, and clean removes it", (t) => {

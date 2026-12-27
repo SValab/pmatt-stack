@@ -24,6 +24,9 @@ const USAGE = `usage: node machine.mjs <command>
                             deletes a job folder there, and with --worktree the branch and worktree that came back
 Run "run" and "wait" as background commands: their exit is the wake-up.`;
 const DEFAULT_QUIET_MINUTES = 90;
+const RETRY_MS = Number(process.env.MULTI_MACHINE_RETRY_MS ?? 30_000);
+const TRIES_WITHOUT_ANSWER = 40;
+const LONGEST_FAILED_LOGIN_MS = 60_000;
 
 const scripts = import.meta.dirname;
 const fail = (message) => {
@@ -267,15 +270,16 @@ const wait = (machine, name, quietMinutes) => {
   const folder = `${machine.jobs}/${name}`;
   let lost = 0;
   for (;;) {
+    const asked = Date.now();
     const answer = ask(machine, { action: "wait", folder, quietMinutes });
     if (answer.state === "ended") return bringBack(machine, name);
     if (answer.state) {
       const reason = answer.quiet >= quietMinutes ? `, and has written nothing for ${answer.quiet} min` : "";
       fail(`${name} on ${machine.name}: ${answer.state}${reason}. Look at ${folder} there.`);
     }
-    lost += 1;
-    if (lost > 5) fail(answer.error);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
+    lost = Date.now() - asked > LONGEST_FAILED_LOGIN_MS ? 1 : lost + 1;
+    if (lost >= TRIES_WITHOUT_ANSWER) fail(answer.error);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_MS);
   }
 };
 
