@@ -116,6 +116,7 @@ test("run sends a branch the worker lacks, and brings back its commit, report, a
   assert.equal(refused.status, 0, refused.stderr);
   assert.ok(!existsSync(`${worker}/.worktrees/app/ticket`));
   assert.ok(!existsSync(`${worker}/.setup/jobs/1-build`));
+  assert.equal(run("run", "BOX", "1-build", "--brief", "brief.md").status, 0, "the name is free again");
 });
 
 test("a job starts in its own worktree, may use the project folder, and brings back files from both", (t) => {
@@ -271,6 +272,8 @@ test("clean on a relay machine deletes nothing itself, and its message deletes t
   assert.ok(existsSync(`${worker}/.worktrees/app/ticket/made.txt`));
   const [, script, request] = /^node (\S+) (\S+)$/m.exec(asked.stdout);
   assert.equal(spawnSync(process.execPath, [script, request], { encoding: "utf8" }).stdout.trim(), '{"state":"removed"}');
+  assert.match(run("clean", "BOX", "1-build", "--worktree").stdout, /1-build: removed from BOX and from here/);
+  assert.equal(run("clean", "BOX", "1-build").status, 1);
   assert.ok(!existsSync(`${worker}/.worktrees/app/ticket`));
   assert.ok(!existsSync(`${worker}/.setup/jobs/1-build`));
 });

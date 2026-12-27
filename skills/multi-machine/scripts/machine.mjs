@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -21,7 +21,7 @@ const USAGE = `usage: node machine.mjs <command>
   wait <machine> <job> [--quiet <minutes>]
                             waits until the job ends, then brings back its branch, report, and files
   clean <machine> <job> [--worktree]
-                            deletes a job folder there, and with --worktree the branch and worktree that came back
+                            deletes a job folder there and here, and with --worktree the branch and worktree that came back
 Run "run" and "wait" as background commands: their exit is the wake-up.`;
 const DEFAULT_QUIET_MINUTES = 90;
 const RETRY_MS = Number(process.env.MULTI_MACHINE_RETRY_MS ?? 30_000);
@@ -325,17 +325,23 @@ try {
     }
     const there = `${machine.jobs}/${name}`;
     const request = { action: "clean", folder: there, ...tree };
-    if (machine.session) {
+    const removedThere = () => {
+      rmSync(folder, { recursive: true });
+      console.log(`${name}: removed from ${machine.name} and from here`);
+    };
+    if (machine.session && ask(machine, { action: "has", hub: machine.hub, paths: [`${facts.jobs}/${name}`] }).absent?.length) removedThere();
+    else if (machine.session) {
       copyFileSync(join(scripts, "remote.mjs"), join(folder, "remote.mjs"));
       writeFileSync(join(folder, "clean.json"), JSON.stringify(request, null, 1));
       ship(machine, ["remote.mjs", "clean.json"].map((file) => `${facts.jobs}/${name}/${file}`));
       const deletes = [...(tree.worktree ? [`the worktree ${tree.worktree}`, `its branch ${tree.branch}`] : []), `the job folder ${there}`].join(", ");
       console.log(`Nothing is deleted yet. The account that ran the job deletes it, so send this to the session on ${machine.name} whose name starts with "${machine.session}":\n`);
       console.log(`Clean up job ${name}, which has ended. Run this, and send me what it prints:\n\nnode ${there}/remote.mjs ${there}/clean.json\n\nIt deletes ${deletes}.${tree.worktree ? ` It stops when the worktree is not at ${tree.head.slice(0, 10)}, the commit I have, or holds uncommitted work.` : ""}`);
+      console.log("\nWhen it has answered, run this clean again. It then deletes the job folder here.");
     } else {
       const answer = ask(machine, request);
       if (answer.error) fail(answer.error);
-      console.log(`${name}: removed from ${machine.name}`);
+      removedThere();
     }
   } else {
     console.error(USAGE);
