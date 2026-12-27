@@ -11,7 +11,7 @@ const FAKE_SSH = `import { spawnSync } from "node:child_process";
 const run = spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" });
 process.exit(run.status ?? 1);
 `;
-const FAKE_CLAUDE = `import { execSync } from "node:child_process";
+const FAKE_CLAUDE = `import { execSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const brief = readFileSync(0, "utf8");
 if (process.argv.includes("--resume")) {
@@ -32,6 +32,11 @@ if (worktree) {
 const hub = report.split("/.setup/")[0];
 mkdirSync(hub + "/evidence", { recursive: true });
 writeFileSync(hub + "/evidence/log.txt", "seen with stack " + process.env.STACK);
+if (brief.includes("MOVE MAIN")) {
+  execSync("git init -q -b main other", { cwd: hub });
+  const commits = (folder) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: hub + "/" + folder }).status === 0;
+  writeFileSync(hub + "/evidence/commits.json", JSON.stringify({ mainCheckout: commits("app"), otherRepo: commits("other") }));
+}
 if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
 writeFileSync(report, "the report");
 console.log(JSON.stringify({ type: "result", is_error: false, result: "final", permission_denials: [] }));
@@ -114,6 +119,17 @@ test("a job starts in its own worktree, may use the project folder, and brings b
   assert.equal(cwd.replaceAll("\\", "/"), `${worker}/.worktrees/app/ticket`);
   assert.deepEqual(args, ["--add-dir", worker, "--output-format", "stream-json", "--verbose"]);
   assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
+});
+
+test("a job cannot move the branch of the worker's main checkout, and can commit elsewhere", (t) => {
+  const { lead, worker, run } = setUp(t);
+  const before = sh(["rev-parse", "main"], `${worker}/app`);
+  writeFileSync(`${lead}/brief.md`, "MOVE MAIN");
+  const { stdout, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "evidence");
+  assert.equal(status, 0, stdout);
+  assert.deepEqual(JSON.parse(readFileSync(`${lead}/evidence/commits.json`, "utf8")), { mainCheckout: false, otherRepo: true });
+  assert.equal(sh(["rev-parse", "main"], `${worker}/app`), before);
+  assert.equal(readFileSync(`${lead}/.worktrees/app/ticket/made.txt`, "utf8").trim(), "ready");
 });
 
 test("a second job on the same branch moves the worker's worktree forward", (t) => {

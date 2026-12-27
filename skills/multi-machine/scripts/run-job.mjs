@@ -41,13 +41,26 @@ const prepare = () => {
   if (run.status !== 0) throw new Error(`prepare failed: ${readFileSync(join(out, "prepare.log"), "utf8").slice(-1500)}`);
 };
 
+const keepsBranch = () => {
+  const kept = job.code && attempt(["symbolic-ref", "HEAD"], job.code.repo).text;
+  if (!kept) return {};
+  const count = Number(job.env.GIT_CONFIG_COUNT ?? process.env.GIT_CONFIG_COUNT ?? 0);
+  return {
+    GIT_CONFIG_COUNT: String(count + 2),
+    [`GIT_CONFIG_KEY_${count}`]: "hook.keep-branch.event",
+    [`GIT_CONFIG_VALUE_${count}`]: "reference-transaction",
+    [`GIT_CONFIG_KEY_${count + 1}`]: "hook.keep-branch.command",
+    [`GIT_CONFIG_VALUE_${count + 1}`]: `sh "${here.replaceAll("\\", "/")}/keep-branch.sh" "${job.code.repo}" ${kept}`,
+  };
+};
+
 const session = (extra, input) => {
   const [command, ...args] = job.claude;
   const log = join(here, "claude.jsonl");
   const before = existsSync(log) ? readFileSync(log, "utf8").length : 0;
   const run = spawnSync(command, [...args, "--add-dir", job.hub, ...extra, "--output-format", "stream-json", "--verbose"], {
     cwd: job.code?.worktree ?? job.hub,
-    env: { ...process.env, ...job.env },
+    env: { ...process.env, ...job.env, ...keepsBranch() },
     input,
     stdio: ["pipe", openSync(log, "a"), openSync(join(here, "claude.err"), "a")],
     windowsHide: true,

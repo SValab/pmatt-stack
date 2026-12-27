@@ -204,7 +204,7 @@ const send = (machine, name, options) => {
     const others = Object.entries(code.others).map(([other, sha]) => [`refs/transfer/${name}/others/${other}`, sha]);
     bundleFor(machine, options.repo, Object.fromEntries([[`refs/transfer/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
   }
-  for (const script of ["run-job.mjs", "slot.mjs"]) copyFileSync(join(scripts, script), join(folder, script));
+  for (const script of ["run-job.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
   const job = { name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
   const brief = [
