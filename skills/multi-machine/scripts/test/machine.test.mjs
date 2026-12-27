@@ -213,7 +213,7 @@ test("run refuses a job whose brief or tickets name a file or a branch that the 
   .scratch/design.md
   .scratch/shots/a.png
   branch look-j
-Send a file with --file and a branch with --with, or name what the job can do without: --without <path or branch>`);
+Send a file with --file and a branch with --with, or pass --without <path or branch> for each one that the job does not need.`);
   assert.ok(!existsSync(`${lead}/.setup/jobs/1-build`));
 
   const sent = send("1-build", "--file", ".scratch/design.md", "--with", "look-j", "--without", ".scratch/shots/a.png");
@@ -281,7 +281,7 @@ test("clean on a relay machine deletes nothing itself, and its message deletes t
 test("wait keeps trying while the machine refuses logins for a while, and gives up in the end", (t) => {
   const { run, refuseLogins } = setUp(t);
   run("run", "BOX", "1-build", "--brief", "brief.md");
-  refuseLogins(39);
+  refuseLogins(40);
   assert.match(run("wait", "BOX", "1-build").stdout, /1-build on BOX: done/);
   refuseLogins(1000);
   const lost = run("wait", "BOX", "1-build");

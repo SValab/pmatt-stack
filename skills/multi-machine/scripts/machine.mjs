@@ -14,18 +14,20 @@ const USAGE = `usage: node machine.mjs <command>
   run <machine> <job> --brief <file> [--repo <repo> --branch <branch> [--from <ref>]]
       [--file <hub path>]... [--collect <hub path>]... [--report <file>] [--needs <slot>]
       [--with <branch>]... [--without <hub path or branch>]...
-                            refuses when the brief, or a sent .md file that the brief names, names a file outside the repos
-                            or a branch that the worker lacks. --with sends a branch too, as lead/<branch> there, and
-                            --without says that the job does not need that file or branch. Then it sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
+                            sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
                             For a relay machine it prints the message to send, and "wait" brings the work back.
+                            It refuses a job when the worker lacks a branch, or a file outside the repos, that is named in
+                            the brief or in a sent .md file that the brief names. --with also sends a branch, which is
+                            lead/<branch> there. --without names a file or branch that the job does not need.
   wait <machine> <job> [--quiet <minutes>]
                             waits until the job ends, then brings back its branch, report, and files
   clean <machine> <job> [--worktree]
-                            deletes a job folder there and here, and with --worktree the branch and worktree that came back
+                            deletes a job folder there and here, and with --worktree also the branch and worktree there, once
+                            the job has come back
 Run "run" and "wait" as background commands: their exit is the wake-up.`;
 const DEFAULT_QUIET_MINUTES = 90;
 const RETRY_MS = Number(process.env.MULTI_MACHINE_RETRY_MS ?? 30_000);
-const TRIES_WITHOUT_ANSWER = 40;
+const TRIES_WITHOUT_ANSWER = 41;
 const LONGEST_FAILED_LOGIN_MS = 60_000;
 
 const scripts = import.meta.dirname;
@@ -167,7 +169,7 @@ const refuseWhatItLacks = (machine, { brief, repo, branch, with: others = [], wi
   const there = ask(machine, { action: "has", hub: machine.hub, paths: paths.filter((path) => !tracked.has(path)), repo: repo && `${machine.hub}/${repo}` });
   if (there.error) fail(there.error);
   const lacks = [...there.absent, ...branches.filter((name) => !there.branches.includes(name)).map((name) => `branch ${name}`)];
-  if (lacks.length) fail(`${machine.name} lacks what the brief or a sent file names:\n${lacks.map((name) => `  ${name}`).join("\n")}\nSend a file with --file and a branch with --with, or name what the job can do without: --without <path or branch>`);
+  if (lacks.length) fail(`${machine.name} lacks what the brief or a sent file names:\n${lacks.map((name) => `  ${name}`).join("\n")}\nSend a file with --file and a branch with --with, or pass --without <path or branch> for each one that the job does not need.`);
 };
 
 const ship = (machine, paths) => {
@@ -337,7 +339,7 @@ try {
       const deletes = [...(tree.worktree ? [`the worktree ${tree.worktree}`, `its branch ${tree.branch}`] : []), `the job folder ${there}`].join(", ");
       console.log(`Nothing is deleted yet. The account that ran the job deletes it, so send this to the session on ${machine.name} whose name starts with "${machine.session}":\n`);
       console.log(`Clean up job ${name}, which has ended. Run this, and send me what it prints:\n\nnode ${there}/remote.mjs ${there}/clean.json\n\nIt deletes ${deletes}.${tree.worktree ? ` It stops when the worktree is not at ${tree.head.slice(0, 10)}, the commit I have, or holds uncommitted work.` : ""}`);
-      console.log("\nWhen it has answered, run this clean again. It then deletes the job folder here.");
+      console.log("\nWhen the session has answered, run the same clean again to delete the job folder here.");
     } else {
       const answer = ask(machine, request);
       if (answer.error) fail(answer.error);
