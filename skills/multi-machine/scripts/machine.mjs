@@ -16,7 +16,7 @@ const USAGE = `usage: node machine.mjs <command>
       [--with <branch>]... [--without <hub path or branch>]...
                             sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
                             For a relay machine it prints the message to send, and "wait" brings the work back.
-                            It refuses a job when the worker lacks a branch, or a file outside the repos, that is named in
+                            It refuses a job when the worker lacks a file outside the repos, or your newest commit of a branch, named in
                             the brief or in a sent .md file that the brief names. --with also sends a branch, which is
                             lead/<branch> there. --without names a file or branch that the job does not need.
   wait <machine> <job> [--quiet <minutes>]
@@ -148,7 +148,7 @@ const hubPath = (path) => {
   return inside;
 };
 
-const namesIn = (file) => [...readFileSync(file, "utf8").matchAll(/[^\s`"'()<>[\]|,;*]+/g)].map(([word]) => word.replaceAll("\\", "/").replace(/(:\d+(-\d+)?)?[.:!?]*$/, ""));
+const namesIn = (file) => [...readFileSync(file, "utf8").matchAll(/[^\s`"'()<>[\]|,;*]+/g)].map(([word]) => word.replaceAll("\\", "/").replace(/#.*$|(:\d+(-\d+)?)?[.:!?]*$/, ""));
 const isFile = (path) => statSync(join(home, path), { throwIfNoEntry: false })?.isFile() ?? false;
 
 const refuseWhatItLacks = (machine, { brief, repo, branch, with: others = [], without = [] }, files) => {
@@ -165,10 +165,13 @@ const refuseWhatItLacks = (machine, { brief, repo, branch, with: others = [], wi
   const words = new Set([...named, ...[...new Set(read)].flatMap((path) => namesIn(join(home, path)))]);
   const paths = [...new Set([...words].flatMap(outsideRepos))].filter((path) => !sent(path) && !without.includes(path));
   const tracked = new Set(paths.length && gitOk(["rev-parse"], home) ? git(["ls-files", "--", ...paths], home).split("\n") : []);
-  const branches = repo ? git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], `${home}/${repo}`).split("\n").filter((name) => /[^a-z]/i.test(name) && words.has(name) && ![branch, ...others, ...without].includes(name)) : [];
+  const branches = repo ? git(["for-each-ref", "--format=%(refname:lstrip=2) at %(objectname)", "refs/heads"], `${home}/${repo}`).split("\n").filter((tip) => {
+    const [name] = tip.split(" ");
+    return /[^a-z]/i.test(name) && words.has(name) && ![branch, ...others, ...without].includes(name);
+  }) : [];
   const there = ask(machine, { action: "has", hub: machine.hub, paths: paths.filter((path) => !tracked.has(path)), repo: repo && `${machine.hub}/${repo}` });
   if (there.error) fail(there.error);
-  const lacks = [...there.absent, ...branches.filter((name) => !there.branches.includes(name)).map((name) => `branch ${name}`)];
+  const lacks = [...there.absent, ...branches.filter((tip) => !there.branches.includes(tip)).map((tip) => `branch ${tip.slice(0, -30)}`)];
   if (lacks.length) fail(`${machine.name} lacks what the brief or a sent file names:\n${lacks.map((name) => `  ${name}`).join("\n")}\nSend a file with --file and a branch with --with, or pass --without <path or branch> for each one that the job does not need.`);
 };
 
@@ -206,11 +209,11 @@ const send = (machine, name, options) => {
   refuseWhatItLacks(machine, options, files);
   mkdirSync(folder, { recursive: true });
   if (code) {
-    const others = Object.entries(code.others).map(([other, sha]) => [`refs/transfer/${name}/others/${other}`, sha]);
-    bundleFor(machine, options.repo, Object.fromEntries([[`refs/transfer/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
+    const others = Object.entries(code.others).map(([other, sha]) => [`refs/sent/${name}/others/${other}`, sha]);
+    bundleFor(machine, options.repo, Object.fromEntries([[`refs/sent/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
   }
   for (const script of ["run-job.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
-  const job = { name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
+  const job = { name, machine: machine.name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
   const brief = [
     readFileSync(join(scripts, "..", "references", "worker.md"), "utf8").trim(),
@@ -318,11 +321,13 @@ try {
   else if (command === "clean" && name) {
     const machine = machineNamed(target);
     const folder = `${home}/${facts.jobs}/${name}`;
-    const { code } = JSON.parse(readFileSync(`${folder}/job.json`, "utf8"));
+    const { code, lead, machine: sentTo } = JSON.parse(readFileSync(`${folder}/job.json`, "utf8"));
+    if (sentTo && sentTo !== machine.name) fail(`${name} was sent to ${sentTo}, not to ${machine.name}`);
     let tree = {};
     if (values.worktree && code) {
       if (!existsSync(`${folder}/out/result.json`)) fail(`${name} has not come back, so its worktree stays. Send a new job on ${code.branch}, or leave out --worktree.`);
       const { head } = JSON.parse(readFileSync(`${folder}/out/result.json`, "utf8"));
+      if (head && !gitOk(["cat-file", "-e", head], `${home}/${lead.repo}`)) fail(`${lead.repo} here lacks ${head.slice(0, 10)}, the last commit of ${name}. Run "wait ${machine.name} ${name}" to bring it back first.`);
       tree = { repo: code.repo, worktree: code.worktree, branch: code.branch, head };
     }
     const there = `${machine.jobs}/${name}`;
@@ -331,7 +336,7 @@ try {
       rmSync(folder, { recursive: true });
       console.log(`${name}: removed from ${machine.name} and from here`);
     };
-    if (machine.session && ask(machine, { action: "has", hub: machine.hub, paths: [`${facts.jobs}/${name}`] }).absent?.length) removedThere();
+    if (sentTo && ask(machine, { action: "has", hub: machine.hub, paths: [`${facts.jobs}/${name}`] }).absent?.length) removedThere();
     else if (machine.session) {
       copyFileSync(join(scripts, "remote.mjs"), join(folder, "remote.mjs"));
       writeFileSync(join(folder, "clean.json"), JSON.stringify(request, null, 1));

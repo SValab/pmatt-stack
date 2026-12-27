@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,9 +19,10 @@ const run = spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" });
 process.exit(run.status ?? 1);
 `;
 const FAKE_CLAUDE = `import { execSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const brief = readFileSync(0, "utf8");
 if (process.argv.includes("--resume")) {
+  for (let waits = 0; waits < 200 && existsSync("hold"); waits += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   console.log(JSON.stringify({ type: "result", is_error: false, result: process.argv[process.argv.indexOf("--resume") + 1] + " went on", permission_denials: [] }));
   process.exit();
 }
@@ -42,7 +43,8 @@ writeFileSync(hub + "/evidence/log.txt", "seen with stack " + process.env.STACK)
 if (brief.includes("MOVE MAIN")) {
   execSync("git init -q -b main other", { cwd: hub });
   const commits = (folder) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: hub + "/" + folder }).status === 0;
-  writeFileSync(hub + "/evidence/commits.json", JSON.stringify({ mainCheckout: commits("app"), otherRepo: commits("other") }));
+  const git = (...args) => spawnSync("git", args, { cwd: worktree }).status === 0;
+  writeFileSync(hub + "/evidence/commits.json", JSON.stringify({ mainCheckout: commits("app"), fromWorktree: git("update-ref", "refs/heads/main", "HEAD"), packRefs: git("pack-refs", "--all"), otherRepo: commits("other"), clone: git("clone", "-q", hub + "/other", hub + "/cloned") }));
 }
 if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
 writeFileSync(report, "the report");
@@ -68,7 +70,7 @@ const setUp = (t, machine = {}) => {
     claude: [process.execPath, `${root}/claude.mjs`],
     repos: { app: { prepare: "echo ready > prepared.txt" } },
     env: { STACK: "none" },
-    machines: { LEAD: { maxJobs: 1 }, BOX: { ssh: "box", hub: worker, maxJobs: 2, slots: { stack: 1 }, ...machine } },
+    machines: { LEAD: { maxJobs: 1 }, BOX: { ssh: "box", hub: worker, maxJobs: 2, slots: { stack: 1 }, ...machine }, RELAY: { ssh: "relay", hub: `${root}/relay`, maxJobs: 1, session: "relay-session" } },
   };
   writeFileSync(`${lead}/docs/agents/machines.md`, `# Machines\n\n\`\`\`json\n${JSON.stringify(facts, null, 1)}\n\`\`\`\n`);
   writeFileSync(`${lead}/brief.md`, "Do the work.");
@@ -103,7 +105,7 @@ test("run sends a branch the worker lacks, and brings back its commit, report, a
   assert.equal(readFileSync(`${lead}/reports/1.md`, "utf8"), "the report");
   assert.match(stdout, /1-build on BOX: done/);
   assert.ok(existsSync(`${worker}/docs/agents/machines.md`));
-  assert.equal(sh(["for-each-ref", "refs/transfer", "refs/fetched"], `${lead}/app`), "");
+  assert.equal(sh(["for-each-ref", "refs/sent", "refs/fetched"], `${lead}/app`), "");
 
   const again = run("run", "BOX", "1-build", "--brief", "brief.md");
   assert.equal(again.status, 1);
@@ -136,7 +138,7 @@ test("a job cannot move the branch of the worker's main checkout, and can commit
   writeFileSync(`${lead}/brief.md`, "MOVE MAIN");
   const { stdout, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "evidence");
   assert.equal(status, 0, stdout);
-  assert.deepEqual(JSON.parse(readFileSync(`${lead}/evidence/commits.json`, "utf8")), { mainCheckout: false, otherRepo: true });
+  assert.deepEqual(JSON.parse(readFileSync(`${lead}/evidence/commits.json`, "utf8")), { mainCheckout: false, fromWorktree: false, packRefs: true, otherRepo: true, clone: true });
   assert.equal(sh(["rev-parse", "main"], `${worker}/app`), before);
   assert.equal(readFileSync(`${lead}/.worktrees/app/ticket/made.txt`, "utf8").trim(), "ready");
 });
@@ -160,6 +162,31 @@ test("a second job on the same branch moves the worker's worktree forward", (t) 
   assert.ok(existsSync(`${worker}/.worktrees/app/ticket`));
 });
 
+test("clean refuses a machine that did not get the job, and removes the folder here when the one there is gone", (t) => {
+  const { lead, worker, run } = setUp(t);
+  assert.equal(run("run", "BOX", "1-build", "--brief", "brief.md").status, 0);
+  const wrong = run("clean", "RELAY", "1-build");
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /1-build was sent to BOX, not to RELAY/);
+  assert.ok(existsSync(`${lead}/.setup/jobs/1-build`));
+  rmSync(`${worker}/.setup/jobs/1-build`, { recursive: true });
+  assert.equal(run("clean", "BOX", "1-build").status, 0);
+  assert.ok(!existsSync(`${lead}/.setup/jobs/1-build`));
+});
+
+test("clean keeps the worktree there while the lead lacks its last commit", (t) => {
+  const { lead, worker, run } = setUp(t);
+  writeFileSync(`${lead}/evidence`, "a file where the job made a folder");
+  assert.equal(run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "evidence").status, 1);
+  const refused = run("clean", "BOX", "1-build", "--worktree");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /lacks \w{10}, the last commit of 1-build/);
+  assert.ok(existsSync(`${worker}/.worktrees/app/ticket/made.txt`));
+  rmSync(`${lead}/evidence`);
+  assert.equal(run("wait", "BOX", "1-build").status, 0);
+  assert.equal(run("clean", "BOX", "1-build", "--worktree").status, 0);
+});
+
 test("a job whose claude dies comes back as failed", (t) => {
   const { lead, run } = setUp(t);
   writeFileSync(`${lead}/brief.md`, "CRASH");
@@ -169,23 +196,46 @@ test("a job whose claude dies comes back as failed", (t) => {
   assert.match(stdout, /claude ended with 3 and no result/);
 });
 
+const clockOf = (time) => `${time.getHours() % 12 || 12}:${String(time.getMinutes()).padStart(2, "0")}${time.getHours() < 12 ? "am" : "pm"}`;
+const until = async (condition) => {
+  for (let tries = 0; tries < 200 && !condition(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(condition(), String(condition));
+};
+
 test("a job at the 5-hour limit waits, keeps new jobs away, and goes on in the same session", async (t) => {
   const { lead, worker, run } = setUp(t, { session: "box-session" });
   const reset = new Date(Date.now() + 3_600_000);
-  const clock = `${reset.getHours() % 12 || 12}:${String(reset.getMinutes()).padStart(2, "0")}${reset.getHours() < 12 ? "am" : "pm"}`;
-  writeFileSync(`${lead}/brief.md`, `AT THE LIMIT: You've hit your 5-hour limit · resets ${clock} (Africa/Johannesburg)`);
+  writeFileSync(`${lead}/brief.md`, `AT THE LIMIT: You've hit your 5-hour limit · resets ${clockOf(reset)} (Africa/Johannesburg)`);
   run("run", "BOX", "1-build", "--brief", "brief.md");
   const folder = `${worker}/.setup/jobs/1-build`;
   const job = spawn(process.execPath, [`${folder}/run-job.mjs`]);
   t.after(() => job.kill());
   const ended = new Promise((resolve) => job.on("close", resolve));
-  for (let tries = 0; tries < 100 && !existsSync(`${folder}/limit.json`); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(() => existsSync(`${folder}/limit.json`));
   const shown = new Date(reset.getTime() + 60_000).toTimeString().slice(0, 5);
   assert.match(run("check", "BOX").stdout, new RegExp(`job 1-build: running, at its usage limit until ${shown}`));
   assert.match(run("run", "BOX", "2-next", "--brief", "brief.md").stderr, new RegExp(`BOX takes no job now: 1-build is at the usage limit until ${shown}`));
   rmSync(`${folder}/limit.json`);
   assert.equal(await ended, 0);
   assert.match(run("wait", "BOX", "1-build").stdout, /s-1 went on/);
+});
+
+test("a job goes on by itself after the reset, and does not count as quiet", async (t) => {
+  const { lead, worker, run } = setUp(t, { session: "box-session" });
+  writeFileSync(`${lead}/brief.md`, `AT THE LIMIT: You've hit your 5-hour limit · resets ${clockOf(new Date())} (Africa/Johannesburg)`);
+  run("run", "BOX", "1-build", "--brief", "brief.md");
+  const folder = `${worker}/.setup/jobs/1-build`;
+  writeFileSync(`${worker}/hold`, "");
+  const job = spawn(process.execPath, [`${folder}/run-job.mjs`], { env: { ...process.env, MULTI_MACHINE_RESET_MARGIN_MS: "4000" } });
+  t.after(() => job.kill());
+  const ended = new Promise((resolve) => job.on("close", resolve));
+  await until(() => existsSync(`${folder}/limit.json`));
+  const longAgo = new Date(Date.now() - 4 * 3_600_000);
+  for (const file of ["claude.jsonl", "started.json", "job.json"]) utimesSync(`${folder}/${file}`, longAgo, longAgo);
+  await until(() => !existsSync(`${folder}/limit.json`));
+  assert.match(run("check", "BOX").stdout, /job 1-build: running, last output 0 min ago/);
+  rmSync(`${worker}/hold`);
+  assert.equal(await ended, 0);
 });
 
 test("a job at a limit of another kind comes back as failed", (t) => {
@@ -199,29 +249,36 @@ test("a job at a limit of another kind comes back as failed", (t) => {
 test("run refuses a job whose brief or tickets name a file or a branch that the worker lacks", (t) => {
   const { lead, worker, run } = setUp(t);
   mkdirSync(`${lead}/.scratch/shots`, { recursive: true });
-  for (const file of ["ticket.md", "design.md", "shots/a.png", "known.md"]) writeFileSync(`${lead}/.scratch/${file}`, "x");
+  for (const file of ["ticket.md", "design.md", "linked.md", "shots/a.png", "known.md"]) writeFileSync(`${lead}/.scratch/${file}`, "x");
   mkdirSync(`${worker}/.scratch`);
   writeFileSync(`${worker}/.scratch/known.md`, "x");
-  writeFileSync(`${lead}/.scratch/ticket.md`, "Build it as `.scratch/design.md` says (.scratch/shots/a.png, .scratch/design.md:3-9). See the branch `look-j`, .scratch/known.md:3-9, .scratch/gone.md and app/.gitignore.");
+  writeFileSync(`${lead}/.scratch/ticket.md`, "Build it as `.scratch/design.md` says (.scratch/shots/a.png, .scratch/design.md:3-9). See .scratch/linked.md#layout and the branches `look-j`, look-k and same-tip, .scratch/known.md:3-9, .scratch/gone.md and app/.gitignore.");
   writeFileSync(`${lead}/brief.md`, `Do \`${lead}/.scratch/ticket.md\` on ticket, which starts from main.`);
+  for (const folder of [lead, worker]) sh(["branch", "same-tip"], `${folder}/app`);
+  sh(["branch", "look-j"], `${worker}/app`);
   commitOn(lead, "look-j", "look.txt");
+  commitOn(lead, "look-k", "k.txt");
   const send = (name, ...more) => run("run", "BOX", name, "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--file", ".scratch/ticket.md", ...more);
 
+  const tipOf = (branch) => sh(["rev-parse", branch], `${lead}/app`).slice(0, 10);
   const refused = send("1-build");
   assert.equal(refused.status, 1);
   assert.equal(refused.stderr.trim(), `BOX lacks what the brief or a sent file names:
   .scratch/design.md
   .scratch/shots/a.png
-  branch look-j
+  .scratch/linked.md
+  branch look-j at ${tipOf("look-j")}
+  branch look-k at ${tipOf("look-k")}
 Send a file with --file and a branch with --with, or pass --without <path or branch> for each one that the job does not need.`);
   assert.ok(!existsSync(`${lead}/.setup/jobs/1-build`));
 
-  const sent = send("1-build", "--file", ".scratch/design.md", "--with", "look-j", "--without", ".scratch/shots/a.png");
+  const sent = send("1-build", "--file", ".scratch/design.md", "--file", ".scratch/linked.md", "--with", "look-j", "--without", "look-k", "--without", ".scratch/shots/a.png");
   assert.equal(sent.status, 0, sent.stdout + sent.stderr);
   assert.equal(sh(["show", "lead/look-j:look.txt"], `${worker}/app`), "look.txt");
   assert.match(readFileSync(`${worker}/.setup/jobs/1-build/brief.md`, "utf8"), /look-j` is here as `lead\/look-j`/);
 
-  assert.equal(send("2-build", "--branch", "ticket-2", "--without", ".scratch/shots/a.png").status, 0, "the worker has the rest now");
+  const next = send("2-build", "--branch", "ticket-2", "--without", ".scratch/shots/a.png", "--without", "look-k");
+  assert.equal(next.stderr.split("\n")[1], `  branch look-j at ${tipOf("look-j")}`, "an earlier job got it, and this one must be told where it is");
 });
 
 test("a relay machine gets a message to send, and wait brings the work back", (t) => {

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -7,6 +7,7 @@ const here = import.meta.dirname;
 const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
 const out = join(here, "out");
 const started = Date.now();
+const RESET_MARGIN_MS = Number(process.env.MULTI_MACHINE_RESET_MARGIN_MS ?? 60_000);
 if (existsSync(join(here, "started.json"))) throw new Error(`${job.name} was started before. Send the work again under a new job name.`);
 mkdirSync(out);
 writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, machine: hostname(), at: new Date(started).toISOString() }));
@@ -23,7 +24,7 @@ const git = (args, cwd) => {
 
 const checkOut = () => {
   const { repo, branch, worktree, sha, others } = job.code;
-  if (existsSync(join(here, "send.bundle"))) git(["fetch", "-q", join(here, "send.bundle"), `+refs/transfer/${job.name}/*:refs/transfer/${job.name}/*`], repo);
+  if (existsSync(join(here, "send.bundle"))) git(["fetch", "-q", join(here, "send.bundle"), `+refs/sent/${job.name}/*:refs/sent/${job.name}/*`], repo);
   for (const [name, tip] of Object.entries(others)) git(["update-ref", `refs/remotes/lead/${name}`, tip], repo);
   if (!existsSync(worktree)) {
     const known = attempt(["rev-parse", "-q", "--verify", `refs/heads/${branch}`], repo).ok;
@@ -77,13 +78,14 @@ const resetOf = ({ is_error: failed, session_id: id, result }) => {
   const at = new Date();
   at.setHours((hour % 12) + (half === "pm" ? 12 : 0), Number(minute), 0, 0);
   if (Date.now() - at > 3_600_000) at.setDate(at.getDate() + 1);
-  return Math.max(at.getTime(), Date.now()) + 60_000;
+  return Math.max(at.getTime(), Date.now()) + RESET_MARGIN_MS;
 };
 
 const waitUntil = (until) => {
   const file = join(here, "limit.json");
   writeFileSync(file, JSON.stringify({ until }));
   while (existsSync(file) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+  utimesSync(join(here, "claude.jsonl"), new Date(), new Date());
   rmSync(file, { force: true });
 };
 
