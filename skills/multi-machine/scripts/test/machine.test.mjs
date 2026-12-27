@@ -202,7 +202,7 @@ test("run refuses a job whose brief or tickets name a file or a branch that the 
   for (const file of ["ticket.md", "design.md", "shots/a.png", "known.md"]) writeFileSync(`${lead}/.scratch/${file}`, "x");
   mkdirSync(`${worker}/.scratch`);
   writeFileSync(`${worker}/.scratch/known.md`, "x");
-  writeFileSync(`${lead}/.scratch/ticket.md`, "Build it as `.scratch/design.md` says (.scratch/shots/a.png). See the branch `look-j`, .scratch/known.md, .scratch/gone.md and app/.gitignore.");
+  writeFileSync(`${lead}/.scratch/ticket.md`, "Build it as `.scratch/design.md` says (.scratch/shots/a.png). See the branch `look-j`, .scratch/known.md:3-9, .scratch/gone.md and app/.gitignore.");
   writeFileSync(`${lead}/brief.md`, `Do \`${lead}/.scratch/ticket.md\` on ticket, which starts from main.`);
   commitOn(lead, "look-j", "look.txt");
   const send = (name, ...more) => run("run", "BOX", name, "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--file", ".scratch/ticket.md", ...more);

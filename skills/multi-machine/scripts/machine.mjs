@@ -146,7 +146,7 @@ const hubPath = (path) => {
   return inside;
 };
 
-const namesIn = (file) => [...readFileSync(file, "utf8").matchAll(/[^\s`"'()<>[\]|,;*]+/g)].map(([word]) => word.replaceAll("\\", "/").replace(/(:\d+)?[.:!?]*$/, ""));
+const namesIn = (file) => [...readFileSync(file, "utf8").matchAll(/[^\s`"'()<>[\]|,;*]+/g)].map(([word]) => word.replaceAll("\\", "/").replace(/(:\d+(-\d+)?)?[.:!?]*$/, ""));
 const isFile = (path) => statSync(join(home, path), { throwIfNoEntry: false })?.isFile() ?? false;
 
 const refuseWhatItLacks = (machine, { brief, repo, branch, with: others = [], without = [] }, files) => {

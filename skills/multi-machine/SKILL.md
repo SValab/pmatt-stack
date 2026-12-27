@@ -31,24 +31,25 @@ Run every command from the project folder, the one that contains `docs/agents/`.
 
    - Run `place` again each time a job ends or a ticket becomes ready, and name the tickets that it answered with `waits` again. Nothing starts them for you.
    - When `place` says that the file has no `priority`, ask the user, as [references/machines-template.md](references/machines-template.md) says. When you cannot ask, write `"any"`, and say so in your report.
+   - When the user changes how many jobs a machine may take, change its `maxJobs` in the facts file before you place the next job. `place` and `run` know only what the file says.
    - When "Which machine takes a job" in the facts file rules out the machine that `place` names, tell the user which line rules it out, and give the ticket to the next machine that has room, in the order that `place` prints.
    - Keep a fix on the machine that built the branch, because the branch's worktree there has its packages installed. When that machine is full, run `place` for the fix.
    - When two jobs would rewrite the same part of a file, run one after the other.
    - When you check a batch of tickets in the running app, send each part of the check as its own job with its own slot. `<dir>/../implement-spec/references/verifier.md` gives the parts, and says which part later merges wait for.
 
-4. **Write the brief.** Name the goal, the task, and the files to read. Leave out the worker's rules, the worktree, the report path, and the slot commands: `machine.mjs` puts them at the top of the brief, with the rules taken from [references/worker.md](references/worker.md). When the brief names a file that is not in the code repo, pass that file with `--file`, because a worker's copy of the tracker is as old as the last job that sent it.
+4. **Write the brief.** Name the goal, the task, and the files to read. Leave out the worker's rules, the worktree, the report path, and the slot commands: `machine.mjs` puts them at the top of the brief, with the rules taken from [references/worker.md](references/worker.md). When the brief names a file that is not in the code repo, pass that file with `--file`, because a worker's copy of the tracker is as old as the last job that sent it. When the job reads or merges another branch, such as the integration branch or a prototype, pass that branch with `--with`. The job finds it as `lead/<branch>`.
 
-5. **Run it as a background command.** Its exit wakes you:
+5. **Run it as a background command**, in the message after the one that wrote the brief. Calls in one message all run, so when the write fails there, the job still starts, with an old brief or none. The command's exit wakes you:
 
    ```bash
    node <dir>/scripts/machine.mjs run DANTE 75-fix-27 --brief briefs/75-fix-27.md --repo app --branch phase-6-27-emails --file .scratch/phase-6/issues/27-emails.md --collect .scratch/phase-6/evidence/75-fix-27 --report .scratch/phase-6/reports/75-fix-27.md
    ```
 
-   The worktree starts at `--from`, or at the lead's own tip of the branch. Commits travel in a git bundle over SSH, so no job needs a push. For a ticket that you placed with a slot, add `--needs <slot>`, so that the next `place` counts it. `run` refuses a machine that has no room. For a machine with a `session` in the facts file, `run` sends the job but does not start it, and prints a message. Send that message to the session with SendMessage, then run `machine.mjs wait <machine> <job>` in the background.
+   The worktree starts at `--from`, or at the lead's own tip of the branch. Commits travel in a git bundle over SSH, so no job needs a push. For a ticket that you placed with a slot, add `--needs <slot>`, so that the next `place` counts it. `run` refuses a machine that has no room. It also refuses a job when the brief, or a sent `.md` file that the brief names, names a file or a branch that the worker lacks. Send each one that it lists, or pass `--without` for one that the job does not need. For a machine with a `session` in the facts file, `run` sends the job but does not start it, and prints a message. Send that message to the session with SendMessage, then run `machine.mjs wait <machine> <job>` in the background.
 
 6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED` and `UNCOMMITTED` lines above the report first. Then review the branch like any other. Run `place` for the next ready tickets, and in the same turn start each one that it gives a machine, because the machine stays idle until you send one.
 
-7. **Clean up** when the branch has merged: run `machine.mjs clean <machine> <job> --worktree`. It deletes the job folder, the worktree, and the branch on the worker, and refuses while the worker holds work that the lead lacks. When several jobs ran on one branch, pass `--worktree` for the last one only. For a machine with a `session`, `clean` deletes nothing, because the account that ran the job owns its files. It prints a message instead: send that message to the session, which does the deletion.
+7. **Clean up** when the branch has merged: run `machine.mjs clean <machine> <job> --worktree`. It deletes the job folder on both machines, and the worktree and the branch on the worker, and refuses while the worker holds work that the lead lacks. When several jobs ran on one branch, pass `--worktree` for the last one only. For a machine with a `session`, `clean` deletes nothing, because the account that ran the job owns its files. It prints a message instead: send that message to the session, which does the deletion, and then run the same `clean` again to delete the job folder here.
 
 ## Shared resources
 
@@ -58,7 +59,9 @@ A job whose work in the slot falls into parts that do not need each other, such 
 
 ## When a machine drops out
 
-You can run `wait` again at any time, also from a new session. When it reports `died`, or that the job has written nothing for a long time, look at `claude.jsonl` and `claude.err` in the job's folder on that machine. A silent job can still be running. Before anything else uses the branch, stop the process whose `pid` is in the job's `started.json`, with its child processes. Then send the work again under a new job name, on the same branch: the worktree and its commits are still there. When the machine does not come back, start the branch again elsewhere from the last commit the lead has, and tell the user what was lost.
+A job that reaches its 5-hour usage limit waits for the reset, and then goes on in the same session. Until then, `check` shows the time, and `place` and `run` give the machine no new job. When the user says that the account on that machine has room again, delete `limit.json` in the job's folder there, and the job goes on at once. Any other usage limit ends the job as failed.
+
+`wait` keeps trying for 20 minutes when a machine gives no answer. You can run `wait` again at any time, also from a new session. When it reports `died`, or that the job has written nothing for a long time, look at `claude.jsonl` and `claude.err` in the job's folder on that machine. A silent job can still be running. Before anything else uses the branch, stop the process whose `pid` is in the job's `started.json`, with its child processes. Then send the work again under a new job name, on the same branch: the worktree and its commits are still there. When the machine does not come back, start the branch again elsewhere from the last commit the lead has, and tell the user what was lost.
 
 ## Permissions
 
