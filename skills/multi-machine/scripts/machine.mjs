@@ -3,6 +3,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, stat
 import { hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { parseArgs } from "node:util";
+import { follow } from "./follow.mjs";
 import { spread } from "./place.mjs";
 
 const USAGE = `usage: node machine.mjs <command>
@@ -31,13 +32,29 @@ const TRIES_WITHOUT_ANSWER = 41;
 const LONGEST_FAILED_LOGIN_MS = 60_000;
 
 const scripts = import.meta.dirname;
+const isExec = process.argv[2] === "exec";
 const fail = (message) => {
   console.error(message);
   process.exit(1);
 };
-const home = process.cwd().replaceAll("\\", "/");
-const doc = join(home, "docs/agents/machines.md");
-if (!existsSync(doc)) fail(`no docs/agents/machines.md in ${home}`);
+const git = (args, cwd, input) => {
+  const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
+  if (run.status !== 0) throw new Error(`git ${args.slice(0, 4).join(" ")}: ${run.stderr || run.error?.message}`);
+  return run.stdout.trim();
+};
+const gitOk = (args, cwd) => spawnSync("git", args, { cwd, stdio: "ignore", windowsHide: true }).status === 0;
+const FACTS_FILE = "docs/agents/machines.md";
+const projectOf = (folder) => {
+  for (let at = folder; ; at = dirname(at)) {
+    if (existsSync(join(at, FACTS_FILE))) return at;
+    if (dirname(at) === at) return undefined;
+  }
+};
+const commonGitFolder = (folder) => git(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder);
+const here = process.cwd().replaceAll("\\", "/");
+const home = isExec ? projectOf(here) : here;
+const doc = join(home ?? here, FACTS_FILE);
+if (!existsSync(doc)) fail(`no docs/agents/machines.md in ${here}`);
 const block = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(doc, "utf8"));
 if (!block) fail("docs/agents/machines.md has no json block");
 const facts = JSON.parse(block[1]);
@@ -48,12 +65,6 @@ const machineNamed = (name) => {
   const machine = { hub: home, slots: {}, ...facts.machines[found], name: found };
   return { ...machine, jobs: `${machine.hub}/${facts.jobs}` };
 };
-const git = (args, cwd, input) => {
-  const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
-  if (run.status !== 0) throw new Error(`git ${args.slice(0, 4).join(" ")}: ${run.stderr || run.error?.message}`);
-  return run.stdout.trim();
-};
-const gitOk = (args, cwd) => spawnSync("git", args, { cwd, stdio: "ignore", windowsHide: true }).status === 0;
 
 const [sshCommand, ...sshArgs] = JSON.parse(process.env.MULTI_MACHINE_SSH ?? '["ssh","-o","ConnectTimeout=15","-o","ServerAliveInterval=30","-o","LogLevel=ERROR"]');
 const ssh = (machine, command, input) => {
@@ -212,7 +223,7 @@ const send = (machine, name, options) => {
     const others = Object.entries(code.others).map(([other, sha]) => [`refs/sent/${name}/others/${other}`, sha]);
     bundleFor(machine, options.repo, Object.fromEntries([[`refs/sent/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
   }
-  for (const script of ["run-job.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
+  for (const script of ["run-job.mjs", "shell.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
   const job = { name, machine: machine.name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
   const brief = [
@@ -288,7 +299,33 @@ const wait = (machine, name, quietMinutes) => {
   }
 };
 
+const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
+
+const exec = async (target, words) => {
+  const machine = machineNamed(target);
+  const repo = Object.keys(facts.repos).find((name) => commonGitFolder(`${home}/${name}`) === commonGitFolder(here));
+  const sha = git(["rev-parse", "HEAD"], here);
+  const name = `exec-${sha.slice(0, 7)}-${Date.now().toString(36)}-${process.pid}`;
+  const folder = `${home}/${facts.jobs}/${name}`;
+  mkdirSync(folder, { recursive: true });
+  try {
+    bundleFor(machine, repo, { [`refs/sent/${name}/tip`]: sha }, `${folder}/send.bundle`);
+    for (const script of ["run-exec.mjs", "shell.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
+    const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, prepare: facts.repos[repo].prepare };
+    writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, env: { ...facts.env, ...machine.env }, code, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
+    ship(machine, [`${facts.jobs}/${name}`]);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+  const ended = await follow((received) => [sshCommand, ...sshArgs, machine.ssh, `node ${machine.jobs}/${name}/run-exec.mjs ${received}`]);
+  if (ended.failed) fail(ended.failed);
+  console.error(`exec: on ${machine.name} the command ended with ${ended.code} after ${ended.minutes.toFixed(1)} min`);
+  process.exitCode = ended.code;
+};
+
+const dash = isExec ? process.argv.indexOf("--") : -1;
 const { values, positionals } = parseArgs({
+  args: process.argv.slice(2, dash === -1 ? undefined : dash),
   allowPositionals: true,
   options: {
     brief: { type: "string" }, repo: { type: "string" }, branch: { type: "string" }, from: { type: "string" }, report: { type: "string" },
@@ -298,10 +335,11 @@ const { values, positionals } = parseArgs({
 });
 const [command, target, name] = positionals;
 const quiet = Number(values.quiet ?? DEFAULT_QUIET_MINUTES);
-const here = Object.keys(facts.machines).find((key) => key.toLowerCase() === hostname().toLowerCase());
-if (["place", "run"].includes(command) && facts.machines[here]?.ssh) fail(`${here} is a worker. Only ${Object.keys(facts.machines).find((key) => !facts.machines[key].ssh)} hands out jobs`);
+const thisMachine = Object.keys(facts.machines).find((key) => key.toLowerCase() === hostname().toLowerCase());
+if (["place", "run"].includes(command) && facts.machines[thisMachine]?.ssh) fail(`${thisMachine} is a worker. Only ${Object.keys(facts.machines).find((key) => !facts.machines[key].ssh)} hands out jobs`);
 try {
   if (command === "check") check(positionals.slice(1));
+  else if (command === "exec" && target && dash !== -1) await exec(target, process.argv.slice(dash + 1));
   else if (command === "place" && target && values.lead) place(positionals.slice(1).map(jobFrom), values.lead.filter((job) => job !== "none").map(jobFrom));
   else if (command === "run" && name) {
     const machine = machineNamed(target);

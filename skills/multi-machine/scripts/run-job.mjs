@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { attempt, bash, git, publish } from "./shell.mjs";
 
 const here = import.meta.dirname;
 const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
@@ -11,16 +12,6 @@ const RESET_MARGIN_MS = Number(process.env.MULTI_MACHINE_RESET_MARGIN_MS ?? 60_0
 if (existsSync(join(here, "started.json"))) throw new Error(`${job.name} was started before. Send the work again under a new job name.`);
 mkdirSync(out);
 writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, machine: hostname(), at: new Date(started).toISOString() }));
-
-const attempt = (args, cwd) => {
-  const run = spawnSync("git", ["-c", "core.longpaths=true", ...args], { cwd, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
-  return { ok: run.status === 0, text: run.stdout?.trim() ?? "", error: run.stderr?.trim() || run.error?.message };
-};
-const git = (args, cwd) => {
-  const run = attempt(args, cwd);
-  if (!run.ok) throw new Error(`git ${args.join(" ")}: ${run.error}`);
-  return run.text;
-};
 
 const checkOut = () => {
   const { repo, branch, worktree, sha, others } = job.code;
@@ -36,9 +27,8 @@ const checkOut = () => {
 };
 
 const prepare = () => {
-  const gitBash = "C:/Program Files/Git/bin/bash.exe";
   const log = openSync(join(out, "prepare.log"), "w");
-  const run = spawnSync(existsSync(gitBash) ? gitBash : "bash", ["-c", job.code.prepare], { cwd: job.code.worktree, stdio: ["ignore", log, log], windowsHide: true });
+  const run = spawnSync(bash, ["-c", job.code.prepare], { cwd: job.code.worktree, stdio: ["ignore", log, log], windowsHide: true });
   if (run.status !== 0) throw new Error(`prepare failed: ${readFileSync(join(out, "prepare.log"), "utf8").slice(-1500)}`);
 };
 
@@ -124,11 +114,6 @@ const releaseSlots = () => {
   }
 };
 
-const publish = (ended) => {
-  writeFileSync(join(out, "result.part"), JSON.stringify(ended, null, 1));
-  renameSync(join(out, "result.part"), join(out, "result.json"));
-};
-
 let result = { ok: false, text: "", denied: [] };
 try {
   if (job.code) checkOut();
@@ -144,6 +129,6 @@ try {
 }
 releaseSlots();
 result.minutes = Math.round((Date.now() - started) / 6000) / 10;
-publish(result);
+publish(out, result);
 console.log(`${job.name}: ${result.ok ? "done" : "failed"} in ${result.minutes} min`);
 process.exitCode = result.ok ? 0 : 1;

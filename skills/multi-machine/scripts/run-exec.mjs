@@ -1,0 +1,89 @@
+// Runs one command of machine.mjs exec on its machine: node run-exec.mjs <bytes of output that the lead has>
+// The first call starts "node run-exec.mjs run" as a process of its own, so the command outlives a dropped connection.
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { bash, git, publish } from "./shell.mjs";
+
+const here = import.meta.dirname;
+const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
+const out = join(here, "out");
+const resultFile = join(out, "result.json");
+const outputFile = join(out, "output.log");
+const onWindows = process.platform === "win32";
+
+const start = (name, line, { cwd, env, log }) => {
+  const script = join(here, `${name}.sh`);
+  writeFileSync(script, `${line}\n`);
+  const [program, args] = onWindows
+    ? ["powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "in-job.ps1"), String(process.pid), bash, script]]
+    : [bash, [script]];
+  const child = spawn(program, args, { cwd, env, stdio: ["ignore", log, log], windowsHide: true, detached: !onWindows });
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      if (onWindows && !existsSync(`${script}.started`)) reject(new Error(`${name} did not start: ${readFileSync(outputFile, "utf8").slice(-1500)}`));
+      else resolve(code ?? 1);
+    });
+  });
+};
+
+const checkOut = (tree) => {
+  const { repo, sha } = job.code;
+  const bundle = join(here, "send.bundle");
+  if (existsSync(bundle)) git(["fetch", "-q", bundle, `refs/sent/${job.name}/tip`], repo);
+  git(["worktree", "add", "-q", "--detach", tree, sha], repo);
+};
+
+const run = async () => {
+  mkdirSync(out);
+  const started = Date.now();
+  const tree = `${job.code.trees}/exec-1`;
+  writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, at: new Date(started).toISOString(), tree }));
+  const log = openSync(outputFile, "w");
+  const env = { ...process.env, ...job.env };
+  let result;
+  try {
+    checkOut(tree);
+    if (job.code.prepare) {
+      const prepareLog = join(out, "prepare.log");
+      const code = await start("prepare", job.code.prepare, { cwd: tree, env, log: openSync(prepareLog, "w") });
+      if (code !== 0) throw new Error(`prepare ended with ${code}: ${readFileSync(prepareLog, "utf8").slice(-1500)}`);
+    }
+    result = { code: await start("command", job.line, { cwd: tree, env, log }) };
+  } catch (error) {
+    result = { failed: error.message };
+  }
+  closeSync(log);
+  publish(out, { ...result, minutes: (Date.now() - started) / 60_000 });
+};
+
+const follow = async (offset) => {
+  const say = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
+  if (!existsSync(out)) spawn(process.execPath, [import.meta.filename, "run"], { cwd: job.hub, detached: true, stdio: "ignore", windowsHide: true }).unref();
+  process.stdin.on("data", (words) => {
+    if (!words.includes("done")) return;
+    rmSync(here, { recursive: true, maxRetries: 20, retryDelay: 100 });
+    process.exit();
+  });
+  process.stdin.on("end", () => process.exit());
+  const chunk = Buffer.alloc(1 << 16);
+  let log;
+  for (;;) {
+    const ended = existsSync(resultFile);
+    log ??= existsSync(outputFile) ? openSync(outputFile, "r") : undefined;
+    for (let size = log === undefined ? 0 : readSync(log, chunk, 0, chunk.length, offset); size; size = readSync(log, chunk, 0, chunk.length, offset)) {
+      say({ output: chunk.toString("base64", 0, size) });
+      offset += size;
+    }
+    if (ended) {
+      if (log !== undefined) closeSync(log);
+      return say({ ended: JSON.parse(readFileSync(resultFile, "utf8")) });
+    }
+    await sleep(200);
+  }
+};
+
+if (process.argv[2] === "run") await run();
+else await follow(Number(process.argv[2]));
