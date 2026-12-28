@@ -56,6 +56,7 @@ const setUp = (t, change = {}) => {
   const exec = (...args) => machine(["exec", ...args]);
   const start = (...args) => {
     const child = spawn(process.execPath, [script, "exec", ...args], { cwd: `${lead}/app`, env });
+    t.after(() => child.kill());
     const run = { child, stdout: "", stderr: "" };
     for (const stream of ["stdout", "stderr"]) child[stream].on("data", (data) => { run[stream] += data; });
     run.ended = new Promise((resolve) => child.on("close", (status) => resolve(status)));
@@ -105,4 +106,25 @@ test("without prepareReads, prepare runs for each new commit", (t) => {
   assert.deepEqual([prepared(), prepared()], ["1", "1"]);
   commit("code.txt");
   assert.equal(prepared(), "2");
+});
+
+const until = async (condition, run) => {
+  for (let tries = 0; tries < 400 && !condition(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(condition(), `${condition}\n${run?.stdout}\n${run?.stderr}`);
+};
+const holdUntil = (file) => `echo in $(basename $(pwd)); until [ -e "${file}" ]; do sleep 0.1; done`;
+
+test("two runs at once use a worktree each, and count as jobs until they end", async (t) => {
+  const { root, lead, exec, start, machine } = setUp(t);
+  const runs = [start("BOX", "--", holdUntil(`${root}/go`)), start("BOX", "--", holdUntil(`${root}/go`))];
+  await until(() => runs.every(({ stdout }) => stdout), runs[1]);
+  assert.deepEqual(runs.map(({ stdout }) => stdout).sort(), ["in exec-1\n", "in exec-2\n"]);
+  assert.equal(machine(["check", "BOX"], lead).stdout.match(/^  job exec-\w{7}\S*: running, last output 0 min ago$/gm)?.length, 2);
+  assert.match(machine(["place", "27", "--lead", "none"], lead).stdout, /BOX gets none: it runs 2 of 2 jobs/);
+  const third = exec("BOX", "--", "true");
+  assert.equal(third.status, 125);
+  assert.match(third.stderr, /exec: the command gave no result: BOX takes no job now: it runs 2 of 2 jobs/);
+  writeFileSync(`${root}/go`, "");
+  assert.deepEqual(await Promise.all(runs.map(({ ended }) => ended)), [0, 0]);
+  assert.doesNotMatch(machine(["check", "BOX"], lead).stdout, /job exec/);
 });

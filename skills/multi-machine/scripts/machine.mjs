@@ -33,9 +33,10 @@ const LONGEST_FAILED_LOGIN_MS = 60_000;
 
 const scripts = import.meta.dirname;
 const isExec = process.argv[2] === "exec";
+const NO_RESULT = 125;
 const fail = (message) => {
-  console.error(message);
-  process.exit(1);
+  console.error(isExec ? `exec: the command gave no result: ${message}` : message);
+  process.exit(isExec ? NO_RESULT : 1);
 };
 const git = (args, cwd, input) => {
   const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
@@ -102,6 +103,11 @@ const check = (names) => {
 };
 
 const clock = (time) => new Date(time).toTimeString().slice(0, 5);
+
+const refuseWithoutRoom = (machine) => {
+  const { noRoom } = withRoom(machine);
+  if (noRoom) fail(`${machine.name} takes no job now: ${noRoom}`);
+};
 
 const withRoom = (machine, leadJobs) => {
   const { error, cores = 0, memoryGB = 0, freeGB, jobs = [] } = ask(machine, { action: "check", jobs: machine.jobs, repos: {} });
@@ -303,6 +309,7 @@ const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
 
 const exec = async (target, words) => {
   const machine = machineNamed(target);
+  refuseWithoutRoom(machine);
   const repo = Object.keys(facts.repos).find((name) => commonGitFolder(`${home}/${name}`) === commonGitFolder(here));
   const sha = git(["rev-parse", "HEAD"], here);
   const name = `exec-${sha.slice(0, 7)}-${Date.now().toString(36)}-${process.pid}`;
@@ -344,8 +351,7 @@ try {
   else if (command === "run" && name) {
     const machine = machineNamed(target);
     if (!machine.ssh) fail(`${machine.name} is the lead: run its jobs as subagents`);
-    const { noRoom } = withRoom(machine);
-    if (noRoom) fail(`${machine.name} takes no job now: ${noRoom}`);
+    refuseWithoutRoom(machine);
     const start = send(machine, name, values);
     if (machine.session) {
       console.log(`Sent. Now send this to the session on ${machine.name} whose name starts with "${machine.session}", then run "wait ${machine.name} ${name}":\n`);

@@ -2,12 +2,14 @@
 // The first call starts "node run-exec.mjs run" as a process of its own, so the command outlives a dropped connection.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { bash, git, publish } from "./shell.mjs";
 
+const LOCK_STALE_MS = 30_000;
 const here = import.meta.dirname;
+const jobs = dirname(here);
 const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
 const out = join(here, "out");
 const resultFile = join(out, "result.json");
@@ -28,6 +30,49 @@ const start = (name, line, { cwd, env, log }) => {
       else resolve(code ?? 1);
     });
   });
+};
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+
+const treeInUseBy = (name) => {
+  if (existsSync(join(jobs, name, "out", "result.json"))) return undefined;
+  try {
+    const { pid, tree } = JSON.parse(readFileSync(join(jobs, name, "started.json"), "utf8"));
+    return alive(pid) ? tree : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const takeTree = async () => {
+  const lock = join(jobs, ".taking-a-worktree");
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST" && error.code !== "EPERM") throw error;
+      if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_STALE_MS) rmSync(lock, { recursive: true, force: true });
+      await sleep(25);
+    }
+  }
+  try {
+    const inUse = readdirSync(jobs).map(treeInUseBy);
+    let number = 1;
+    while (inUse.includes(`${job.code.trees}/exec-${number}`)) number += 1;
+    const tree = `${job.code.trees}/exec-${number}`;
+    writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, tree }));
+    return tree;
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
 };
 
 const checkOut = (tree) => {
@@ -71,12 +116,11 @@ const preparedOnce = async (tree, env) => {
 const run = async () => {
   mkdirSync(out);
   const started = Date.now();
-  const tree = `${job.code.trees}/exec-1`;
-  writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, at: new Date(started).toISOString(), tree }));
   const log = openSync(outputFile, "w");
   const env = { ...process.env, ...job.env };
   let result;
   try {
+    const tree = await takeTree();
     checkOut(tree);
     const prepared = job.code.prepare && await preparedOnce(tree, env);
     result = { code: await start("command", job.line, { cwd: tree, env, log }) };

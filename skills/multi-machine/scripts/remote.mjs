@@ -24,7 +24,7 @@ const alive = (pid) => {
 const limitOf = (folder) => read(join(folder, "limit.json"))?.until;
 const quietFor = (folder) => {
   if (limitOf(folder)) return 0;
-  const times = ["claude.jsonl", "started.json", "job.json"].filter((file) => existsSync(join(folder, file))).map((file) => statSync(join(folder, file)).mtimeMs);
+  const times = ["claude.jsonl", "out/output.log", "started.json", "job.json"].filter((file) => existsSync(join(folder, file))).map((file) => statSync(join(folder, file)).mtimeMs);
   return Math.round((Date.now() - Math.max(...times)) / 60_000);
 };
 const stateOf = (folder) => {
