@@ -37,6 +37,7 @@ const argsFor = (dir, breaks, { timeout = "1", flags = [], command = ["node", "c
   writeFileSync(list, JSON.stringify(breaks));
   return [script, list, ...(timeout ? ["--timeout", timeout] : []), ...flags, "--", ...command];
 };
+const twoLanes = ["--tests-share-nothing", "--lanes", "2"];
 const env = { ...process.env, TEMP: root, TMP: root, TMPDIR: root, TRY_BREAKS_RUN_MEMORY_MB: "1" };
 const tryBreaks = (dir, breaks, options) => {
   const { status, stdout, stderr } = spawnSync(process.execPath, argsFor(dir, breaks, options), {
@@ -143,6 +144,34 @@ if (text !== "SELECT 1\\r\\nWHERE 1 = 1\\r\\n") {
   assert.deepEqual(readFileSync(join(dir, "report.sql")), sql);
 });
 
+test("each break runs its own code when the tests keep compiled code by size and whole second, as Python does", async (t) => {
+  for (const [name, flags] of [["in the working tree", []], ["in lanes", twoLanes]]) {
+    await t.test(name, () => {
+      const dir = worktree();
+      writeFileSync(join(dir, ".gitignore"), "compiled.json\n");
+      writeFileSync(
+        join(dir, "check-compiled.mjs"),
+        `import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+const { size, mtimeMs } = statSync("price.mjs");
+const key = size + " " + Math.floor(mtimeMs / 1000);
+const kept = existsSync("compiled.json") ? JSON.parse(readFileSync("compiled.json", "utf8")) : {};
+const code = kept.key === key ? kept.code : readFileSync("price.mjs", "utf8");
+writeFileSync("compiled.json", JSON.stringify({ key, code }));
+if (code.includes("n * 2")) process.exit(0);
+console.error("doubles over ten: runs " + /n \\* \\d/.exec(code)[0]);
+process.exit(1);
+`,
+      );
+      const breaks = ["3", "4", "5", "6"].map((factor) => breakOf({ name: factor, replace: `n * ${factor}` }));
+      const { output } = tryAndCheckRestored(dir, breaks, { flags, command: ["node", "check-compiled.mjs"] });
+      const expected = ["3", "4", "5", "6"].map((factor) => `caught: ${factor}\n  doubles over ten: runs n * ${factor}\n`).join("");
+      assert.equal(output.slice(0, expected.length), expected);
+      const { status } = spawnSync(process.execPath, ["check-compiled.mjs"], { cwd: dir });
+      assert.equal(status, 0);
+    });
+  }
+});
+
 test("a call or a break list with a missing part is refused with the usage", async (t) => {
   for (const [name, breaks, options] of [
     ["no break", [], {}],
@@ -150,6 +179,8 @@ test("a call or a break list with a missing part is refused with the usage", asy
     ["a break with no replacement", [breakOf({ replace: undefined })], {}],
     ["no test command", [breakOf()], { command: [] }],
     ["a time limit that is not a number", [breakOf()], { timeout: "soon" }],
+    ["lanes for tests that may share something", [breakOf()], { flags: ["--lanes", "2"] }],
+    ["a prepare command for no lanes", [breakOf()], { flags: ["--prepare", "node install.mjs"] }],
   ]) {
     await t.test(name, () => {
       const { status, output } = tryAndCheckRestored(worktree(), breaks, options);
@@ -183,7 +214,7 @@ const tryMeeting = (expect, { flags, env }) => {
 };
 
 test("breaks run at the same time in lanes, and none enters the working tree", () => {
-  const { dir, status, output, folders } = tryMeeting("two breaks met", { flags: ["--lanes", "2"] });
+  const { dir, status, output, folders } = tryMeeting("two breaks met", { flags: twoLanes });
   assert.match(output, /^caught: first\n +two breaks met\ncaught: second\n +two breaks met$/m);
   assert.equal(status, 0);
   assert.equal(new Set(folders).size, 2);
@@ -204,7 +235,7 @@ await import("./check.mjs");
 `,
   );
   const { status, output } = tryAndCheckRestored(dir, twoBreaks, {
-    flags: ["--lanes", "2"],
+    flags: twoLanes,
     command: ["node", "end-last-first.mjs"],
     env: { SECOND_ENDED: join(mkdtempSync(join(root, "order-")), "ended") },
   });
@@ -213,7 +244,7 @@ await import("./check.mjs");
 });
 
 test("on a machine without memory for two runs, the lanes take turns", () => {
-  const { status, output } = tryMeeting("ran alone", { flags: ["--lanes", "2"], env: { TRY_BREAKS_RUN_MEMORY_MB: "1000000000", MEET_MS: "1500" } });
+  const { status, output } = tryMeeting("ran alone", { flags: twoLanes, env: { TRY_BREAKS_RUN_MEMORY_MB: "1000000000", MEET_MS: "1500" } });
   assert.match(output, /^caught: first\n +ran alone\ncaught: second\n +ran alone$/m);
   assert.equal(status, 0);
 });
@@ -227,6 +258,7 @@ test("without --lanes, the machine and the list set the number of lanes", () => 
     ["an exclusive run", { commands: [`${gate} --exclusive -- npm test`] }, 1],
     ["the command that runs most often at once", { commands: [`${gate} -- npm test`, `${gate} --cores 4 -- npm run e2e`] }, 5],
     ["no gate, so each run may take every core", { commands: ["npm test -- --cores 2"] }, 1],
+    ["no gate in front of one of the commands", { commands: [`${gate} --cores 2 -- npm test`, "npm run e2e"] }, 1],
     ["free memory for three runs", { freeMemoryMb: 7900 }, 3],
     ["free memory for no run", { freeMemoryMb: 900 }, 1],
     ["at least two breaks per lane", { breakCount: 9 }, 5],
@@ -293,7 +325,7 @@ await import("./check.mjs");
     write("breaks.json", "");
     const state = () => [git("status", "--porcelain", "-uall"), git("worktree", "list"), git("branch", "-a"), git("count-objects")];
     const before = state();
-    const { status, output } = tryBreaks(dir, twoBreaks, { flags: ["--lanes", "2"], command: ["node", "copy.mjs"], env: { COPIES: copies } });
+    const { status, output } = tryBreaks(dir, twoBreaks, { flags: twoLanes, command: ["node", "copy.mjs"], env: { COPIES: copies } });
     assert.equal(status, 0, output);
     assert.deepEqual(state(), before, run);
     const [unbroken] = readdirSync(copies)
@@ -326,7 +358,7 @@ const withPackages = () => {
   writeFileSync(join(dir, "packages", "installed"), "");
   const installs = join(mkdtempSync(join(root, "installs-")), "log");
   writeFileSync(installs, "");
-  const options = { flags: ["--prepare", "node install.mjs", "--lanes", "2"], command: ["node", "check-with-packages.mjs"], env: { INSTALLS: installs } };
+  const options = { flags: [...twoLanes, "--prepare", "node install.mjs"], command: ["node", "check-with-packages.mjs"], env: { INSTALLS: installs } };
   return { dir, options, installed: () => readFileSync(installs, "utf8").trim().split("\n").filter(Boolean) };
 };
 
@@ -341,6 +373,33 @@ test("the prepare command puts the packages in each lane, and runs again only af
   }
   assert.equal(new Set(installed()).size, 2);
   assert.ok(!installed().includes(realpathSync.native(dir)));
+});
+
+test("each lane has a folder name and a number of its own, and its prepare command can copy an ignored file from the working tree", () => {
+  const lanesOfTwoRepos = [1, 2].map(() => {
+    const dir = worktree();
+    writeFileSync(join(dir, ".gitignore"), "local.env\n");
+    writeFileSync(join(dir, "local.env"), "");
+    writeFileSync(
+      join(dir, "copy-ignored.mjs"),
+      `import { appendFileSync, copyFileSync } from "node:fs";
+import { basename } from "node:path";
+const { SEEN, TRY_BREAKS_LANE, TRY_BREAKS_WORKTREE } = process.env;
+copyFileSync(TRY_BREAKS_WORKTREE + "/local.env", "local.env");
+appendFileSync(SEEN, TRY_BREAKS_LANE + " " + basename(process.cwd()) + "\\n");
+`,
+    );
+    writeFileSync(join(dir, "check-ignored.mjs"), `import { readFileSync } from "node:fs";\nreadFileSync("local.env");\nawait import("./check.mjs");\n`);
+    const seen = join(mkdtempSync(join(root, "seen-")), "lanes");
+    const options = { flags: [...twoLanes, "--prepare", "node copy-ignored.mjs"], command: ["node", "check-ignored.mjs"], env: { SEEN: seen } };
+    const { status, output } = tryAndCheckRestored(dir, twoBreaks, options);
+    assert.match(output, /^caught: first\n[^]*^caught: second$/m);
+    assert.doesNotMatch(output, /lanes did not work/);
+    assert.equal(status, 0);
+    return readFileSync(seen, "utf8").trim().split("\n").sort().map((line) => line.split(" "));
+  });
+  for (const lanes of lanesOfTwoRepos) assert.deepEqual(lanes.map(([number]) => number), ["1", "2"]);
+  assert.equal(new Set(lanesOfTwoRepos.flat().map(([, name]) => name)).size, 4);
 });
 
 test("new lanes are prepared one after another, and only while there is work for them", () => {
@@ -368,7 +427,7 @@ appendFileSync(LOGS + "/installs", "end ");
 `,
   );
   const { status, output } = tryAndCheckRestored(dir, [...twoBreaks, breakOf({ name: "third" })], {
-    flags: ["--lanes", "3", "--prepare", "node slow-second-install.mjs"],
+    flags: ["--tests-share-nothing", "--lanes", "3", "--prepare", "node slow-second-install.mjs"],
     command: ["node", "count-runs.mjs"],
     env: { LOGS: logs },
   });
@@ -376,10 +435,38 @@ appendFileSync(LOGS + "/installs", "end ");
   assert.equal(readFileSync(join(logs, "installs"), "utf8"), "start end start end ");
 });
 
+test("once the tests fail in one lane, no other lane is prepared or runs them", () => {
+  const dir = worktree();
+  const logs = mkdtempSync(join(root, "logs-"));
+  writeFileSync(
+    join(dir, "prepare.mjs"),
+    `import { appendFileSync, existsSync, readFileSync } from "node:fs";
+const { LOGS } = process.env;
+appendFileSync(LOGS + "/prepares", ".");
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+if (readFileSync(LOGS + "/prepares", "utf8") !== ".") {
+  for (const deadline = Date.now() + 10000; !existsSync(LOGS + "/runs") && Date.now() < deadline; ) await wait(20);
+  await wait(1000);
+}
+`,
+  );
+  writeFileSync(join(dir, "red.mjs"), `import { appendFileSync } from "node:fs";\nappendFileSync(process.env.LOGS + "/runs", ".");\nconsole.error("no database");\nprocess.exit(1);\n`);
+  const { status, output } = tryAndCheckRestored(dir, [...twoBreaks, breakOf({ name: "third" })], {
+    flags: ["--tests-share-nothing", "--lanes", "3", "--prepare", "node prepare.mjs"],
+    command: ["node", "red.mjs"],
+    env: { LOGS: logs },
+  });
+  assert.match(output, /^the unbroken run failed, so no break was applied: node red\.mjs\n +no database\n/);
+  assert.equal(status, 1);
+  const inTheFirstLaneAndTheTree = "..";
+  assert.equal(readFileSync(join(logs, "runs"), "utf8"), inTheFirstLaneAndTheTree);
+  assert.equal(readFileSync(join(logs, "prepares"), "utf8").length, 2);
+});
+
 test("when lanes cannot run the tests, the breaks run one at a time in the working tree, and the output says why", async (t) => {
   for (const [name, change, reason] of [
-    ["the prepare command fails", { flags: ["--lanes", "2", "--prepare", "node no-such-install.mjs"] }, /no-such-install\.mjs/],
-    ["no prepare command", { flags: ["--lanes", "2"] }, /in a lane: node check-with-packages\.mjs\n +no packages in/],
+    ["the prepare command fails", { flags: [...twoLanes, "--prepare", "node no-such-install.mjs"] }, /no-such-install\.mjs/],
+    ["no prepare command", { flags: twoLanes }, /in a lane: node check-with-packages\.mjs\n +no packages in/],
   ]) {
     await t.test(name, () => {
       const { dir, options } = withPackages();
@@ -394,7 +481,7 @@ test("when lanes cannot run the tests, the breaks run one at a time in the worki
     const dir = worktree();
     const outside = join(root, "outside.mjs");
     writeFileSync(outside, PRICE);
-    const { output } = tryAndCheckRestored(dir, [breakOf(), breakOf({ name: "outside", file: "../outside.mjs" })], { flags: ["--lanes", "2"] });
+    const { output } = tryAndCheckRestored(dir, [breakOf(), breakOf({ name: "outside", file: "../outside.mjs" })], { flags: twoLanes });
     assert.match(output, /^lanes did not work, .*: \.\.\/outside\.mjs is outside the worktree$/m);
     assert.match(output, /^caught: a break\n[^]*^survived: outside$/m);
     assert.equal(readFileSync(outside, "utf8"), PRICE);
@@ -402,40 +489,73 @@ test("when lanes cannot run the tests, the breaks run one at a time in the worki
   await t.test("tests that fail in the working tree too stop the script as they do without lanes", () => {
     const dir = worktree();
     writeFileSync(join(dir, "red.mjs"), `console.error("no database");\nprocess.exit(1);\n`);
-    const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: ["--lanes", "2"], command: ["node", "red.mjs"] });
+    const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: twoLanes, command: ["node", "red.mjs"] });
     assert.match(output, /^the unbroken run failed, so no break was applied: node red\.mjs\n +no database\n/);
     assert.doesNotMatch(output, /lanes|: (first|second)/);
     assert.equal(status, 1);
   });
 });
 
-test("a lane where the unbroken run fails is left out and named, and the other lanes try its breaks", () => {
+test("when the unbroken run fails in one lane and passes in another, no verdict from a lane counts", () => {
   const dir = worktree();
-  const starts = mkdtempSync(join(root, "starts-"));
   writeFileSync(
-    join(dir, "fail-in-one-lane.mjs"),
-    `import { mkdirSync } from "node:fs";
-let isFirst = true;
-try {
-  mkdirSync(process.env.STARTS + "/first");
-} catch {
-  isFirst = false;
-}
-if (isFirst) {
-  console.error("this lane is broken");
+    join(dir, "share-a-port.mjs"),
+    `import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const { SHARED } = process.env;
+const isBroken = !readFileSync("price.mjs", "utf8").includes("n * 2");
+const claim = () => {
+  try {
+    return mkdirSync(SHARED + "/claimed") === undefined;
+  } catch {
+    return false;
+  }
+};
+const collide = (text) => {
+  console.error(text + "the port is in use");
   process.exit(1);
+};
+if (!process.cwd().includes("pmatt-try-breaks")) process.exit(0);
+if (isBroken) {
+  writeFileSync(SHARED + "/tried", "");
+  collide("doubles over ten: ");
+}
+if (claim()) {
+  for (const deadline = Date.now() + 10000; !existsSync(SHARED + "/tried") && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 20));
+  collide("");
+}
+`,
+  );
+  const { status, output } = tryAndCheckRestored(dir, twoBreaks, {
+    flags: twoLanes,
+    command: ["node", "share-a-port.mjs"],
+    env: { SHARED: mkdtempSync(join(root, "shared-")) },
+  });
+  assert.match(output, /^lanes did not work, .*: the unbroken run failed in a lane: node share-a-port\.mjs\n +the port is in use\nsurvived: first\nsurvived: second$/m);
+  assert.doesNotMatch(output, /^caught/m);
+  assert.equal(status, 1);
+});
+
+test("a lane that a break spoiled is made afresh, so it costs one call the time that lanes save", () => {
+  const dir = worktree();
+  writeFileSync(join(dir, ".gitignore"), "cache\n");
+  writeFileSync(
+    join(dir, "keep-a-cache.mjs"),
+    `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+if (process.cwd().includes("pmatt-try-breaks")) {
+  if (readFileSync("price.mjs", "utf8").includes("n * 3")) writeFileSync("cache", "bad");
+  else if (existsSync("cache")) throw new Error("the cache is bad");
 }
 await import("./check.mjs");
 `,
   );
-  const { status, output } = tryAndCheckRestored(dir, [...twoBreaks, breakOf({ name: "third" })], {
-    flags: ["--lanes", "2"],
-    command: ["node", "fail-in-one-lane.mjs"],
-    env: { STARTS: starts },
+  const otherBreaks = [breakOf({ name: "first", replace: "n * 4" }), breakOf({ name: "second", replace: "n * 5" })];
+  const lanesFail = [twoBreaks, otherBreaks, otherBreaks].map((breaks) => {
+    const { status, output } = tryAndCheckRestored(dir, breaks, { flags: twoLanes, command: ["node", "keep-a-cache.mjs"] });
+    assert.match(output, /^caught: first\n[^]*^caught: second$/m);
+    assert.equal(status, 0);
+    return /lanes did not work.*the unbroken run failed in a lane/.test(output);
   });
-  assert.match(output, /^one lane was left out: the unbroken run failed in a lane: node fail-in-one-lane\.mjs\n +this lane is broken$/m);
-  assert.match(output, /^caught: first\n[^]*^caught: second\n[^]*^caught: third$/m);
-  assert.equal(status, 0);
+  assert.deepEqual(lanesFail, [false, true, false]);
 });
 
 test("a path into the working tree, in the command or in the environment, leads to the lane, and the output names the tree again", () => {
@@ -459,7 +579,7 @@ if (total(20) !== 40) {
   const msys = (folder) => (process.platform === "win32" ? folder.replace(/^(\w):/, (_, drive) => `/${drive.toLowerCase()}`).replaceAll("\\", "/") : folder);
   const priceFile = join(root, "price.mjs");
   const { status, output } = tryAndCheckRestored(dir, twoBreaks.map((aBreak) => ({ ...aBreak, expect: `not ok - ${priceFile} got` })), {
-    flags: ["--lanes", "2"],
+    flags: twoLanes,
     command: ["node", `${root.replaceAll("\\", "/")}/check-by-path.mjs`],
     env: { PRICE_FILE: priceFile, MSYS_FOLDER: msys(root), SEEN: seen },
   });
@@ -518,8 +638,8 @@ const killedRun = async (options) => {
 };
 
 test("the start after a killed run in lanes tries every break on the right code", async () => {
-  const dir = await killedRun({ flags: ["--lanes", "2"], command: ["node", gate, "--cores", "1", "--", "node", "hold.mjs"] });
-  const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: ["--lanes", "2"] });
+  const dir = await killedRun({ flags: twoLanes, command: ["node", gate, "--cores", "1", "--", "node", "hold.mjs"] });
+  const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: twoLanes });
   assert.match(output, /^caught: first\n +.* got 60\ncaught: second\n +.* got 80$/m);
   assert.doesNotMatch(output, /lanes did not work|lane was left out/);
   assert.equal(status, 0);

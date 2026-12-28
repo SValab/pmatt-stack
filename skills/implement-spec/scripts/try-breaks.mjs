@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LANES_FOLDER, laneCount, openLanes, tail, lockUntilProcessEnds } from "./lanes.mjs";
@@ -7,11 +7,13 @@ import { budget } from "./heavy-gate.mjs";
 import { runTied } from "./tied-run.mjs";
 
 const DEFAULT_TIMEOUT_MINUTES = 30;
-const USAGE = `usage: node try-breaks.mjs <breaks.json> [--timeout <minutes>] [--prepare <command>] [--lanes <count>] -- <test command> [args...]
+const USAGE = `usage: node try-breaks.mjs <breaks.json> [--timeout <minutes>] [--tests-share-nothing [--prepare <command>] [--lanes <count>]] -- <test command> [args...]
 breaks.json: [{ "name", "file", "find", "replace", "expect", "command" (optional) }, ...]
---prepare: makes a copy of the working tree ready for the tests, such as "npm install". With it, the breaks run at the same time in such copies.
---lanes: how many copies. The default follows the gate's cores, the free memory, and the list. When they allow fewer than 3, the breaks go into the working tree one at a time.
-The copies stay in ${LANES_FOLDER} for the next run. To free the space, delete that folder while no run is active.`;
+--tests-share-nothing: many copies of the tests can run at once, because they use no fixed port, database, or folder outside the working tree. Breaks then run at the same time in lanes, which are copies of the tree.
+--prepare: makes a lane ready for the tests, such as "npm install". It must change nothing outside the current folder.
+--lanes: how many lanes. The default follows the gate's cores, the free memory, and the list. When they allow fewer than 3, the breaks go into the working tree one at a time.
+Each command in a lane gets the lane's number, from 1, in TRY_BREAKS_LANE, and the path of the working tree in TRY_BREAKS_WORKTREE.
+The lanes stay in ${LANES_FOLDER} for the next call.`;
 
 const stop = (message, status = 1) => {
   console.error(message);
@@ -38,6 +40,13 @@ const breakIn = (path, aBreak) => {
   return error ? { error: `${error} ${aBreak.file}` } : { original, broken };
 };
 
+// Python runs the bytecode it kept when a source has the same size and the same time in whole seconds.
+const writeAtNewSecond = (file, content) => {
+  const time = new Date(Math.max(Date.now(), statSync(file).mtimeMs + 1000));
+  writeFileSync(file, content);
+  utimesSync(file, time, time);
+};
+
 const failureLines = (output, expect) => {
   const at = output.indexOf(expect);
   const end = output.indexOf("\n", at + expect.length);
@@ -59,13 +68,19 @@ const readCall = (argv) => {
   const command = dash === -1 ? [] : argv.slice(dash + 1);
   let call;
   try {
-    call = parseArgs({ args: argv.slice(0, dash), options: { timeout: { type: "string" }, lanes: { type: "string" }, prepare: { type: "string" } }, allowPositionals: true });
+    call = parseArgs({
+      args: argv.slice(0, dash),
+      options: { timeout: { type: "string" }, "tests-share-nothing": { type: "boolean" }, prepare: { type: "string" }, lanes: { type: "string" } },
+      allowPositionals: true,
+    });
   } catch {}
-  const timeoutMinutes = Number(call?.values.timeout ?? DEFAULT_TIMEOUT_MINUTES);
-  const { lanes: wantedLanes, prepare } = call?.values ?? {};
-  const lanes = wantedLanes === undefined ? undefined : Number(wantedLanes);
-  if (!command.length || call?.positionals.length !== 1 || !(timeoutMinutes > 0) || !(lanes === undefined || (Number.isInteger(lanes) && lanes > 0))) refuse(USAGE);
-  return { listFile: call.positionals[0], timeoutMinutes, lanes, prepare, command };
+  const { timeout = DEFAULT_TIMEOUT_MINUTES, "tests-share-nothing": useLanes = false, prepare, lanes } = call?.values ?? {};
+  const timeoutMinutes = Number(timeout);
+  const laneCount = lanes === undefined ? undefined : Number(lanes);
+  const isLaneCount = laneCount === undefined || (Number.isInteger(laneCount) && laneCount > 0);
+  const asksForLanes = prepare !== undefined || lanes !== undefined;
+  if (!command.length || call?.positionals.length !== 1 || !(timeoutMinutes > 0) || !isLaneCount || (asksForLanes && !useLanes)) refuse(USAGE);
+  return { listFile: call.positionals[0], timeoutMinutes, useLanes, laneCount, prepare, command };
 };
 
 const readBreaks = (listFile) => {
@@ -94,7 +109,7 @@ const liveBreakIn = (folder) => {
       writeFileSync(originalFile, original);
       writeFileSync(brokenFile, broken);
       writeFileSync(liveFile, JSON.stringify({ name, file: resolve(file) }));
-      writeFileSync(file, broken);
+      writeAtNewSecond(file, broken);
     },
     restore: () => {
       if (!existsSync(liveFile)) return undefined;
@@ -106,7 +121,7 @@ const liveBreakIn = (folder) => {
           stop(`${live.file} has changed since the break "${live.name}" went in, so it was left alone.
 Take the break out by hand. The original is ${originalFile}. Then delete ${liveFile} and start again.`);
         }
-        writeFileSync(live.file, original);
+        writeAtNewSecond(live.file, original);
       }
       rmSync(liveFile);
       return live;
@@ -114,25 +129,7 @@ Take the break out by hand. The original is ${originalFile}. Then delete ${liveF
   };
 };
 
-const reporter = (count) => {
-  const results = [];
-  let printed = 0;
-  return {
-    add: (index, result) => {
-      results[index] = result;
-      for (; results[printed]; printed += 1) {
-        const { result: verdict, name, detail } = results[printed];
-        console.log([`${verdict}: ${name}`, detail].filter(Boolean).join("\n"));
-      }
-    },
-    finish: (unbrokenOutput) => {
-      const caught = results.filter(({ result }) => result === "caught").length;
-      const lastOutput = results.findLast(({ output }) => output !== undefined)?.output ?? unbrokenOutput;
-      if (!caught) console.log(`no break was caught, so this run proves nothing: the tests may not have run\n${tail(lastOutput)}`);
-      process.exitCode = caught === count ? 0 : 1;
-    },
-  };
-};
+const printResult = ({ result, name, detail }) => console.log([`${result}: ${name}`, detail].filter(Boolean).join("\n"));
 
 const groupByCommand = (breaks) =>
   [...Map.groupBy(breaks, ({ argv }) => argv.join(" "))].map(([line, todo]) => ({ line, argv: todo[0].argv, todo, lanes: 0, unbrokenOutput: undefined }));
@@ -140,99 +137,83 @@ const groupByCommand = (breaks) =>
 const tryBreak = async ({ aBreak, group, file, run, putIn, takeOut }) => {
   const { name, expect } = aBreak;
   const { original, broken, error } = breakIn(file, aBreak);
-  if (error) return { name, result: "error", detail: `  ${error}` };
+  if (error) return { name, result: "error", detail: `  ${error}`, output: group.unbrokenOutput };
   putIn({ name, file, original, broken });
   const ran = await run(group.argv);
   takeOut(original);
   return { name, output: ran.output, ...judge(ran, group.unbrokenOutput, expect) };
 };
 
-const proveInTree = async ({ groups, folder, timeoutMinutes, report, lanesProblem }) => {
+const proveInTree = async ({ breaks, folder, timeoutMinutes, lanesProblem }) => {
   const liveBreak = liveBreakIn(folder);
   const run = (argv) => runTied(argv, { logFile: join(folder, "output.log"), timeoutMinutes });
+  const groups = groupByCommand(breaks);
   for (const group of groups) {
     const { outcome, output } = await run(group.argv);
     if (outcome !== "passed") {
       console.log(`the unbroken run ${outcome}, so no break was applied: ${group.line}\n${tail(output)}`);
-      return false;
+      return undefined;
     }
     group.unbrokenOutput = output;
   }
-  if (lanesProblem) console.log(`lanes did not work, so the breaks run one at a time in the working tree: ${lanesProblem}`);
-  const inOrder = groups.flatMap((group) => group.todo.map((aBreak) => ({ group, aBreak }))).toSorted((a, b) => a.aBreak.index - b.aBreak.index);
-  for (const { group, aBreak } of inOrder) {
-    const result = await tryBreak({ aBreak, group, file: aBreak.file, run, putIn: liveBreak.write, takeOut: liveBreak.restore });
-    report.add(aBreak.index, result);
+  if (lanesProblem) {
+    console.log(`lanes did not work, so the breaks run one at a time in the working tree: ${lanesProblem.message}`);
+    lanesProblem.lane?.startAfreshNextTime();
   }
-  return true;
+  const results = [];
+  for (const aBreak of breaks) {
+    const group = groups.find(({ todo }) => todo.includes(aBreak));
+    results.push(await tryBreak({ aBreak, group, file: aBreak.file, run, putIn: liveBreak.write, takeOut: liveBreak.restore }));
+    printResult(results.at(-1));
+  }
+  return results;
 };
 
-const proveInLanes = async ({ lanes, groups, report, stopRuns }) => {
-  const unproven = [...groups];
-  const everyGroupPasses = Promise.withResolvers();
-  everyGroupPasses.promise.catch(() => {});
-  const problems = [];
+const proveInLanes = async ({ breaks, ...wanted }) => {
+  const groups = groupByCommand(breaks);
+  const results = [];
+  const stopping = new AbortController();
+  const stop = (problem) => stopping.abort(problem);
+  const breaksPerLane = ({ todo, lanes }) => todo.length / lanes;
+  const busiest = (candidates) => candidates.toSorted((a, b) => breaksPerLane(b) - breaksPerLane(a))[0];
+  const groupInNeed = () => busiest(groups.filter(({ todo, lanes }) => todo.length > lanes));
 
-  const work = async (lane, passed) => {
+  const work = async (lane) => {
+    const passed = [];
     const prove = async (group) => {
-      passed.add(group);
       group.lanes += 1;
       const { outcome, output } = await lane.run(group.argv);
-      if (outcome !== "passed") throw new Error(`the unbroken run ${outcome} in a lane: ${group.line}\n${tail(output)}`);
+      if (outcome !== "passed") throw Object.assign(new Error(`the unbroken run ${outcome} in a lane: ${group.line}\n${tail(output)}`), { lane });
       group.unbrokenOutput ??= output;
-      if (groups.every(({ unbrokenOutput }) => unbrokenOutput !== undefined)) everyGroupPasses.resolve(true);
-      return true;
+      passed.push(group);
     };
-    const tryOne = async (group, aBreak) => {
+    const tryNextOf = async (group) => {
+      const aBreak = group.todo.shift();
       const file = join(lane.tree, aBreak.path);
-      const putIn = ({ broken }) => writeFileSync(file, broken);
-      const takeOut = (original) => writeFileSync(file, original);
-      try {
-        report.add(aBreak.index, await tryBreak({ aBreak, group, file, run: lane.run, putIn, takeOut }));
-      } catch (error) {
-        group.todo.unshift(aBreak);
-        throw error;
-      }
-      return true;
+      const putIn = ({ broken }) => writeAtNewSecond(file, broken);
+      const takeOut = (original) => writeAtNewSecond(file, original);
+      results[aBreak.index] = await tryBreak({ aBreak, group, file, run: lane.run, putIn, takeOut });
     };
-    const share = (group) => group.todo.length / (group.lanes + 1);
-    const busiest = (candidates) => candidates.toSorted((a, b) => share(b) - share(a))[0];
-    const needsLane = () => busiest(groups.filter((group) => group.todo.length > group.lanes));
-
-    const nextStep = () => {
-      if (unproven.length) return prove(unproven.shift());
-      if (passed.size && groups.some(({ unbrokenOutput }) => unbrokenOutput === undefined)) return everyGroupPasses.promise;
-      const mine = busiest([...passed].filter(({ todo }) => todo.length));
-      if (mine) return tryOne(mine, mine.todo.shift());
-      const other = needsLane();
-      return other && prove(other);
-    };
-
-    await lane.makeReady(() => unproven.length || needsLane());
-    do await lane.room();
-    while (await nextStep());
+    await lane.makeReady(groupInNeed);
+    for (;;) {
+      await lane.room();
+      const mine = busiest(passed.filter(({ todo }) => todo.length));
+      const other = groupInNeed();
+      if (mine) await tryNextOf(mine);
+      else if (other) await prove(other);
+      else return;
+    }
   };
 
-  const leave = (error, passed) => {
-    problems.push(error.message);
-    for (const group of passed) group.lanes -= 1;
-    if (unproven.length || groups.every((group) => group.unbrokenOutput !== undefined || group.lanes)) return;
-    everyGroupPasses.reject(error);
-    stopRuns();
-  };
-  const start = async (lane) => {
-    const passed = new Set();
-    await work(lane, passed).catch((error) => leave(error, passed));
-    lane.close();
-  };
-  await Promise.all(lanes.map(start));
-  if (groups.some(({ todo }) => todo.length)) return problems[0];
-  for (const problem of problems) console.log(`one lane was left out: ${problem}`);
-  return undefined;
+  const lanes = await openLanes({ ...wanted, signal: stopping.signal });
+  await Promise.all(lanes.map((lane) => work(lane).catch(stop).finally(lane.close)));
+  stopping.signal.throwIfAborted();
+  results.forEach(printResult);
+  return results;
 };
 
 const main = async (argv) => {
-  const { listFile, timeoutMinutes, lanes, prepare, command } = readCall(argv);
+  const { listFile, timeoutMinutes, useLanes, laneCount: wantedLanes, prepare, command } = readCall(argv);
   const folder = makeStateFolder();
   const lock = lockUntilProcessEnds(join(folder, "lock"));
   if (!lock) stop("another run of try-breaks is active in this worktree");
@@ -247,29 +228,20 @@ const main = async (argv) => {
     argv: aBreak.command ? [aBreak.command] : command,
     path: relative(root, resolve(here, aBreak.file)),
   }));
-  const groups = groupByCommand(breaks);
-  const report = reporter(breaks.length);
 
-  const machineCount = () => (prepare === undefined ? 1 : laneCount({ breakCount: breaks.length, commands: groups.map(({ line }) => line), cores: budget() }));
-  const count = Math.min(lanes ?? machineCount(), breaks.length);
+  const machineCount = () => laneCount({ breakCount: breaks.length, commands: breaks.map(({ argv }) => argv.join(" ")), cores: budget() });
+  const count = useLanes ? Math.min(wantedLanes ?? machineCount(), breaks.length) : 1;
+  let results;
   let lanesProblem;
   if (count > 1) {
-    const stopping = new AbortController();
-    try {
-      const files = breaks.map(({ path }) => path.replaceAll("\\", "/"));
-      const wanted = { root, cwd: relative(root, here), count, files, prepare, timeoutMinutes };
-      const opened = await openLanes({ ...wanted, signal: stopping.signal });
-      lanesProblem = await proveInLanes({ lanes: opened, groups, report, stopRuns: () => stopping.abort() });
-    } catch (error) {
-      lanesProblem = error.message;
-    }
+    const files = breaks.map(({ path }) => path.replaceAll("\\", "/"));
+    const inLanes = proveInLanes({ breaks, root, cwd: relative(root, here), count, files, prepare, timeoutMinutes });
+    results = await inLanes.catch((problem) => void (lanesProblem = problem));
   }
-  const left = groups.filter(({ todo }) => todo.length);
-  if (left.length && !(await proveInTree({ groups: left, folder, timeoutMinutes, report, lanesProblem }))) {
-    process.exitCode = 1;
-    return;
-  }
-  report.finish(groups.at(-1).unbrokenOutput);
+  results ??= await proveInTree({ breaks, folder, timeoutMinutes, lanesProblem });
+  const caught = results?.filter(({ result }) => result === "caught").length;
+  if (caught === 0) console.log(`no break was caught, so this run proves nothing: the tests may not have run\n${tail(results.at(-1).output)}`);
+  process.exitCode = caught === breaks.length ? 0 : 1;
   lock.close();
 };
 

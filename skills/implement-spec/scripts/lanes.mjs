@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { freemem, tmpdir } from "node:os";
-import { isAbsolute, join, posix } from "node:path";
+import { basename, isAbsolute, join, posix } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { gatedRunsAtOnce } from "./heavy-gate.mjs";
@@ -15,6 +15,7 @@ const MEMORY_POLL_MS = 1000;
 const BREAKS_PER_LANE = 2;
 const FEWEST_LANES_THAT_SAVE_TIME = 3;
 const RUN_MEMORY_MB = Number(process.env.TRY_BREAKS_RUN_MEMORY_MB) || 2048;
+const SPOILED = "spoiled";
 const RAW_BYTES = "* -text !filter !ident !working-tree-encoding\n";
 const OWN_CONFIG = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tfsmonitor = false\n\thooksPath = .git/no-hooks\n";
 
@@ -63,8 +64,9 @@ export const lockUntilProcessEnds = (file) => {
 const freeMemoryMb = () => freemem() / 2 ** 20;
 
 export const laneCount = ({ breakCount, commands, cores, freeMemoryMb: free = freeMemoryMb(), runMemoryMb = RUN_MEMORY_MB }) => {
-  const runsAtOnce = Math.max(...commands.map((command) => gatedRunsAtOnce(command, cores) ?? 1));
-  const lanes = Math.min(runsAtOnce, Math.ceil(breakCount / BREAKS_PER_LANE), Math.floor(free / runMemoryMb));
+  const runsAtOnce = commands.map((command) => gatedRunsAtOnce(command, cores));
+  if (runsAtOnce.includes(undefined)) return 1;
+  const lanes = Math.min(Math.max(...runsAtOnce), Math.ceil(breakCount / BREAKS_PER_LANE), Math.floor(free / runMemoryMb));
   return lanes < FEWEST_LANES_THAT_SAVE_TIME ? 1 : lanes;
 };
 
@@ -125,11 +127,12 @@ const prepareLane = async ({ run, prepare, snapshot, stampFile }) => {
   writeFileSync(stampFile, stamp);
 };
 
-const laneRunner = ({ root, tree, cwd, logFile, timeoutMinutes, signal }) => {
+const laneRunner = ({ root, tree, number, cwd, logFile, timeoutMinutes }) => {
   const intoLane = pathMover(root, tree);
   const outOfLane = pathMover(tree, root);
-  const env = Object.fromEntries(Object.entries(envOutsideGit).map(([name, value]) => [name, intoLane(value)]));
-  return async (argv) => {
+  const movedEnv = Object.fromEntries(Object.entries(envOutsideGit).map(([name, value]) => [name, intoLane(value)]));
+  const env = { ...movedEnv, TRY_BREAKS_LANE: String(number), TRY_BREAKS_WORKTREE: root };
+  return async (argv, signal) => {
     const { outcome, output } = await runTied(argv.map(intoLane), { cwd: join(tree, cwd), env, logFile, timeoutMinutes, signal });
     return { outcome, output: outOfLane(output) };
   };
@@ -160,29 +163,32 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
   for (let number = 1; lanes.length < count && number <= LANES_PER_POOL; number += 1) {
     const lock = lockUntilProcessEnds(join(pool, `${number}.lock`));
     if (!lock) continue;
-    const home = join(pool, String(number));
-    const tree = join(home, "tree");
-    mkdirSync(tree, { recursive: true });
-    const runInLane = laneRunner({ root, tree, cwd, logFile: join(home, "output.log"), timeoutMinutes, signal });
-    const stampFile = join(home, "prepared");
+    const tree = join(pool, `${basename(pool)}-${number}`);
+    const runInLane = laneRunner({ root, tree, number, cwd, logFile: join(pool, `${number}.log`), timeoutMinutes });
+    const stampFile = join(pool, `${number}.prepared`);
     const isNew = !existsSync(stampFile);
-    const run = async (argv) => {
+    const run = async (argv, stopSignal) => {
+      signal.throwIfAborted();
       running += 1;
-      const result = await runInLane(argv);
-      running -= 1;
-      return result;
+      try {
+        return await runInLane(argv, stopSignal);
+      } finally {
+        running -= 1;
+      }
     };
     lanes.push({
       tree,
       room,
-      run,
+      run: (argv) => run(argv, signal),
       makeReady: async (isNeeded) => {
+        if (existsSync(stampFile) && readFileSync(stampFile, "utf8") === SPOILED) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
         await fillLane({ tree, snapshot, head, format, storeObjects: join(store, ".git", "objects"), exclude });
         const prepareWhenNeeded = async () => {
           if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile });
         };
         return isNew ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
       },
+      startAfreshNextTime: () => writeFileSync(stampFile, SPOILED),
       close: () => lock.close(),
     });
   }
