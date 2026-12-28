@@ -24,7 +24,8 @@ const { heartbeatMs, silentMs } = timesFor(job.leaseMs);
 
 const killTree = ({ pid }) => {
   if (onWindows) return process.kill(pid, "SIGKILL");
-  const processes = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).stdout.trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+  const { stdout } = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" });
+  const processes = (stdout ?? "").trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number));
   const tree = [pid];
   for (const parent of tree) tree.push(...processes.filter(([, ppid]) => ppid === parent).map(([child]) => child));
   for (const target of [-pid, ...tree]) {
