@@ -95,6 +95,8 @@ const treeInUseBy = (name) => {
   }
 };
 
+const isOnBranch = (tree) => existsSync(join(tree, ".git")) && attempt(["symbolic-ref", "-q", "HEAD"], tree).ok;
+
 const takeTree = async () => {
   const lock = join(jobs, ".taking-a-worktree");
   for (;;) {
@@ -109,9 +111,10 @@ const takeTree = async () => {
   }
   try {
     const inUse = readdirSync(jobs).map(treeInUseBy);
+    const treeOf = (number) => `${job.code.trees}/exec-${number}`;
     let number = 1;
-    while (inUse.includes(`${job.code.trees}/exec-${number}`)) number += 1;
-    const tree = `${job.code.trees}/exec-${number}`;
+    while (inUse.includes(treeOf(number)) || isOnBranch(treeOf(number))) number += 1;
+    const tree = treeOf(number);
     writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, tree }));
     return tree;
   } finally {
@@ -144,13 +147,12 @@ const checkOut = (tree) => {
     git([...withoutHooks, "worktree", "add", "-q", "--detach", tree, sha], repo);
     return;
   }
-  const branch = attempt(["symbolic-ref", "-q", "--short", "HEAD"], tree).text;
-  if (branch) throw new Error(`${tree} is on the branch ${branch}, so someone may work there. Remove that worktree once its work is safe`);
   const lockOfAnEndedGit = inGitFolder(tree, "index.lock");
   rmSync(lockOfAnEndedGit, { force: true });
+  const prepareAgainIfItDeletes = (files) => files && rmSync(inGitFolder(tree, PREPARED), { force: true });
+  prepareAgainIfItDeletes(git(["diff-tree", "-r", "--name-only", "--diff-filter=D", "HEAD", sha], tree));
   git([...withoutHooks, "checkout", "-q", "--force", "--detach", sha], tree);
-  const mayDeleteWhatPrepareMade = git(["clean", "-ffdn"], tree);
-  if (mayDeleteWhatPrepareMade) rmSync(inGitFolder(tree, PREPARED), { force: true });
+  prepareAgainIfItDeletes(git(["clean", "-ffdn"], tree));
   git(["clean", "-ffdq"], tree);
 };
 

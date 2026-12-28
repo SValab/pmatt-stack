@@ -129,6 +129,17 @@ test("a commit that does not ignore what prepare makes still finds it, on each r
   assert.deepEqual(["HEAD", "HEAD~1", "HEAD~1", "HEAD"].map(found), Array(4).fill("made\n"));
 });
 
+test("a commit that stopped tracking what prepare makes still finds it", (t) => {
+  const { lead, exec, commit } = setUp(t, { repo: { prepare: "mkdir -p pkgs; echo made > pkgs/a", prepareReads: ["*.lock"] } });
+  commit("a.lock");
+  mkdirSync(`${lead}/app/pkgs`);
+  commit("pkgs/a", "made\n");
+  sh(["mv", "pkgs/a", "moved.txt"], `${lead}/app`);
+  commit(".gitignore", "prepared.txt\npkgs/\n");
+  const found = (from) => exec("BOX", "--from", from, "--", "cat pkgs/a").stdout;
+  assert.deepEqual(["HEAD~1", "HEAD"].map(found), Array(2).fill("made\n"));
+});
+
 const until = async (condition, run) => {
   for (let tries = 0; tries < 400 && !condition(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.ok(condition(), `${condition}\n${run?.stdout}\n${run?.stderr}`);
@@ -212,15 +223,14 @@ test("exec from a git hook leaves the checkout of the hook alone, also when it r
   assert.deepEqual(shown, Array(2).fill("prepared.txt\nin\n"));
 });
 
-test("exec leaves a worktree that is on a branch alone, because someone works there", (t) => {
+test("a command that switches to a branch keeps its worktree as it left it, and the next run takes another", (t) => {
   const { worker, exec } = setUp(t);
   const tree = `${worker}/.worktrees/app/exec-1`;
-  sh(["worktree", "add", "-q", "-b", "mine", tree], `${worker}/app`);
-  writeFileSync(`${tree}/work.txt`, "not committed");
-  const { status, stderr } = exec("BOX", "--", "true");
-  assert.equal(readFileSync(`${tree}/work.txt`, "utf8"), "not committed");
-  assert.equal(status, 125);
-  assert.match(stderr, /no result: \S+\/exec-1 is on the branch mine/);
+  assert.equal(exec("BOX", "--", "git switch -q -c mine; echo not committed > work.txt").status, 0);
+  const { status, stdout, stderr } = exec("BOX", "--", "basename $(pwd); ls");
+  assert.deepEqual([status, stdout], [0, "exec-2\nprepared.txt\n"], stderr);
+  assert.equal(readFileSync(`${tree}/work.txt`, "utf8"), "not committed\n");
+  assert.equal(sh(["symbolic-ref", "--short", "HEAD"], tree), "mine");
 });
 
 test("a command goes on while the connection is down, and none of its output is lost or shown twice", async (t) => {
