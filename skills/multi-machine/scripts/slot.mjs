@@ -40,7 +40,8 @@ const take = () => {
     try {
       mkdirSync(join(slotsFolder, `${resource}-${number}`));
     } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+      // Windows answers EPERM instead of EEXIST while it is still deleting the folder.
+      if (error.code !== "EEXIST" && error.code !== "EPERM") throw error;
       const holder = ownerOf(`${resource}-${number}`)?.job;
       if (!holder || !died(holder)) continue;
       console.error(`${holder} died with ${resource} ${number}. Remove what it left there first.`);
