@@ -10,7 +10,7 @@ const DEFAULT_TIMEOUT_MINUTES = 30;
 const USAGE = `usage: node try-breaks.mjs <breaks.json> [--timeout <minutes>] [--prepare <command>] [--lanes <count>] -- <test command> [args...]
 breaks.json: [{ "name", "file", "find", "replace", "expect", "command" (optional) }, ...]
 --prepare: makes a copy of the working tree ready for the tests, such as "npm install". With it, the breaks run at the same time in such copies.
---lanes: how many copies. The default follows the gate's cores, the free memory, and the list.
+--lanes: how many copies. The default follows the gate's cores, the free memory, and the list. When they allow fewer than 3, the breaks go into the working tree one at a time.
 The copies stay in ${LANES_FOLDER} for the next run. To free the space, delete that folder while no run is active.`;
 
 const stop = (message, status = 1) => {

@@ -223,14 +223,15 @@ test("without --lanes, the machine and the list set the number of lanes", () => 
   const roomy = { breakCount: 40, commands: [`${gate} --cores 2 -- npm test`], freeMemoryMb: 64000, runMemoryMb: 2000, cores: 22 };
   for (const [name, change, lanes] of [
     ["the gate's cores divided by those of a run", {}, 11],
-    ["a gate call without --cores takes half of them", { commands: [`${gate} -- npm test`] }, 2],
+    ["room for two runs, which gain nothing over runs in turn", { commands: [`${gate} -- npm test`] }, 1],
     ["an exclusive run", { commands: [`${gate} --exclusive -- npm test`] }, 1],
     ["the command that runs most often at once", { commands: [`${gate} -- npm test`, `${gate} --cores 4 -- npm run e2e`] }, 5],
     ["no gate, so each run may take every core", { commands: ["npm test -- --cores 2"] }, 1],
     ["free memory for three runs", { freeMemoryMb: 7900 }, 3],
     ["free memory for no run", { freeMemoryMb: 900 }, 1],
     ["at least two breaks per lane", { breakCount: 9 }, 5],
-    ["two breaks", { breakCount: 2 }, 1],
+    ["free memory for two runs", { freeMemoryMb: 5900 }, 1],
+    ["breaks for two lanes", { breakCount: 4 }, 1],
   ]) {
     assert.equal(laneCount({ ...roomy, ...change }), lanes, name);
   }

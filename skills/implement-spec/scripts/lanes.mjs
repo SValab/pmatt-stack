@@ -13,6 +13,7 @@ const LANES_PER_POOL = 64;
 const TAIL_LINES = 20;
 const MEMORY_POLL_MS = 1000;
 const BREAKS_PER_LANE = 2;
+const FEWEST_LANES_THAT_SAVE_TIME = 3;
 const RUN_MEMORY_MB = Number(process.env.TRY_BREAKS_RUN_MEMORY_MB) || 2048;
 const RAW_BYTES = "* -text !filter !ident !working-tree-encoding\n";
 const OWN_CONFIG = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tfsmonitor = false\n\thooksPath = .git/no-hooks\n";
@@ -63,7 +64,8 @@ const freeMemoryMb = () => freemem() / 2 ** 20;
 
 export const laneCount = ({ breakCount, commands, cores, freeMemoryMb: free = freeMemoryMb(), runMemoryMb = RUN_MEMORY_MB }) => {
   const runsAtOnce = Math.max(...commands.map((command) => gatedRunsAtOnce(command, cores) ?? 1));
-  return Math.max(1, Math.min(runsAtOnce, Math.ceil(breakCount / BREAKS_PER_LANE), Math.floor(free / runMemoryMb)));
+  const lanes = Math.min(runsAtOnce, Math.ceil(breakCount / BREAKS_PER_LANE), Math.floor(free / runMemoryMb));
+  return lanes < FEWEST_LANES_THAT_SAVE_TIME ? 1 : lanes;
 };
 
 const makeRepo = async (dir, format, sharedObjects) => {

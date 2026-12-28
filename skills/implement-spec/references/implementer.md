@@ -70,7 +70,7 @@ Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never
    - When nothing changed, it ends at once: `npm install`, not `npm ci`.
    - In a new folder, it reuses the packages that the machine already holds, when the package manager can do that. With pnpm, for example, add `--config.enableGlobalVirtualStore=true`.
 
-   The gate's cores, the free memory, and the length of the list set the number of lanes. Without `--prepare`, or with `--lanes 1`, the breaks go into your worktree one at a time.
+   The gate's cores, the free memory, and the length of the list set the number of lanes. The breaks go into your worktree one at a time when these allow fewer than three lanes, without `--prepare`, or with `--lanes 1`.
 
    When the output says `lanes did not work`, the results still count, but the breaks went into your worktree one at a time. Correct the `--prepare` command before the next run.
 
