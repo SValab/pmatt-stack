@@ -1,14 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { parseArgs, stripVTControlCharacters } from "node:util";
-import { killTree, spawnTree } from "./heavy-gate.mjs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { laneCount, openLanes, tail, tryLock } from "./lanes.mjs";
+import { budget } from "./heavy-gate.mjs";
+import { runTied } from "./tied-run.mjs";
 
-const SQLITE_BUSY = 5;
 const DEFAULT_TIMEOUT_MINUTES = 30;
-const TAIL_LINES = 20;
-const USAGE = `usage: node try-breaks.mjs <breaks.json> [--timeout <minutes>] -- <test command> [args...]
+const USAGE = `usage: node try-breaks.mjs <breaks.json> [--timeout <minutes>] [--lanes <count>] [--prepare <command>] -- <test command> [args...]
 breaks.json: [{ "name", "file", "find", "replace", "expect", "command" (optional) }, ...]`;
 
 const stop = (message, status = 1) => {
@@ -17,7 +16,6 @@ const stop = (message, status = 1) => {
 };
 const refuse = (message) => stop(message, 2);
 const indent = (text) => text.replace(/^/gm, "  ");
-const tail = (output) => indent(output.trimEnd().split("\n").slice(-TAIL_LINES).join("\n"));
 
 const applyBreak = (content, { find, replace }) => {
   const encoding = content[0] === 0xff && content[1] === 0xfe ? "utf16le" : "utf8";
@@ -30,23 +28,12 @@ const applyBreak = (content, { find, replace }) => {
   return { broken: Buffer.concat([content.subarray(0, at), encode(replace), content.subarray(at + target.length)]) };
 };
 
-const runTests = (argv, timeoutMinutes, logFile) =>
-  new Promise((done) => {
-    const log = openSync(logFile, "w");
-    const child = spawnTree(argv, ["ignore", log, log]);
-    closeSync(log);
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killTree(child);
-    }, timeoutMinutes * 60 * 1000);
-    const finish = (passed) => {
-      clearTimeout(timer);
-      const output = stripVTControlCharacters(readFileSync(logFile, "utf8"));
-      done({ outcome: timedOut ? "timed out" : passed ? "passed" : "failed", output });
-    };
-    child.on("exit", (code) => finish(code === 0));
-  });
+const breakIn = (path, aBreak) => {
+  if (!existsSync(path)) return { error: `there is no file ${aBreak.file}` };
+  const original = readFileSync(path);
+  const { broken, error } = applyBreak(original, aBreak);
+  return error ? { error: `${error} ${aBreak.file}` } : { original, broken };
+};
 
 const failureLines = (output, expect) => {
   const at = output.indexOf(expect);
@@ -69,11 +56,13 @@ const readCall = (argv) => {
   const command = dash === -1 ? [] : argv.slice(dash + 1);
   let call;
   try {
-    call = parseArgs({ args: argv.slice(0, dash), options: { timeout: { type: "string" } }, allowPositionals: true });
+    call = parseArgs({ args: argv.slice(0, dash), options: { timeout: { type: "string" }, lanes: { type: "string" }, prepare: { type: "string" } }, allowPositionals: true });
   } catch {}
   const timeoutMinutes = Number(call?.values.timeout ?? DEFAULT_TIMEOUT_MINUTES);
-  if (!command.length || call?.positionals.length !== 1 || !(timeoutMinutes > 0)) refuse(USAGE);
-  return { listFile: call.positionals[0], timeoutMinutes, command };
+  const { lanes: wantedLanes, prepare } = call?.values ?? {};
+  const lanes = wantedLanes === undefined ? undefined : Number(wantedLanes);
+  if (!command.length || call?.positionals.length !== 1 || !(timeoutMinutes > 0) || !(lanes === undefined || (Number.isInteger(lanes) && lanes > 0))) refuse(USAGE);
+  return { listFile: call.positionals[0], timeoutMinutes, lanes, prepare, command };
 };
 
 const readBreaks = (listFile) => {
@@ -91,18 +80,6 @@ const makeStateFolder = () => {
   const folder = resolve(git.stdout.trim());
   mkdirSync(folder, { recursive: true });
   return folder;
-};
-
-// SQLite holds its lock through the OS, which drops it when the process dies, so a killed run leaves no stale lock.
-const takeLock = (folder) => {
-  const lock = new DatabaseSync(join(folder, "lock"));
-  try {
-    lock.exec("BEGIN EXCLUSIVE");
-  } catch (error) {
-    if (error.errcode !== SQLITE_BUSY) throw error;
-    stop("another run of try-breaks is active in this worktree");
-  }
-  return lock;
 };
 
 const liveBreakIn = (folder) => {
@@ -134,56 +111,167 @@ Take the break out by hand. The original is ${originalFile}. Then delete ${liveF
   };
 };
 
-const main = async (argv) => {
-  const { listFile, timeoutMinutes, command } = readCall(argv);
-  const folder = makeStateFolder();
-  const lock = takeLock(folder);
+const reporter = (count) => {
+  const results = [];
+  let printed = 0;
+  return {
+    add: (index, result) => {
+      results[index] = result;
+      for (; results[printed]; printed += 1) {
+        const { result: verdict, name, detail } = results[printed];
+        console.log([`${verdict}: ${name}`, detail].filter(Boolean).join("\n"));
+      }
+    },
+    finish: (unbrokenOutput) => {
+      const caught = results.filter(({ result }) => result === "caught").length;
+      const lastOutput = results.findLast(({ output }) => output !== undefined)?.output ?? unbrokenOutput;
+      if (!caught) console.log(`no break was caught, so this run proves nothing: the tests may not have run\n${tail(lastOutput)}`);
+      process.exitCode = caught === count ? 0 : 1;
+    },
+  };
+};
+
+const groupByCommand = (breaks) =>
+  [...Map.groupBy(breaks, ({ argv }) => argv.join(" "))].map(([line, todo]) => ({ line, argv: todo[0].argv, todo, lanes: 0, unbrokenOutput: undefined }));
+
+const proveInTree = async ({ groups, folder, timeoutMinutes, report, lanesProblem }) => {
   const liveBreak = liveBreakIn(folder);
-  const left = liveBreak.restore();
-  if (left) console.log(`restored ${left.file}, which a killed run left with the break "${left.name}"`);
-  const logFile = join(folder, "output.log");
-
-  const breaks = readBreaks(listFile).map((aBreak) => ({ ...aBreak, argv: aBreak.command ? [aBreak.command] : command }));
-  const report = (result, name, detail) => console.log([`${result}: ${name}`, detail].filter(Boolean).join("\n"));
-
-  let lastOutput;
-  const unbrokenOutputs = new Map();
-  for (const { argv } of breaks) {
-    const line = argv.join(" ");
-    if (unbrokenOutputs.has(line)) continue;
-    const { outcome, output } = await runTests(argv, timeoutMinutes, logFile);
+  const run = (argv) => runTied(argv, { logFile: join(folder, "output.log"), timeoutMinutes });
+  for (const group of groups) {
+    const { outcome, output } = await run(group.argv);
     if (outcome !== "passed") {
-      report(`the unbroken run ${outcome}, so no break was applied`, line, tail(output));
-      process.exitCode = 1;
-      return;
+      console.log(`the unbroken run ${outcome}, so no break was applied: ${group.line}\n${tail(output)}`);
+      return false;
     }
-    unbrokenOutputs.set(line, output);
-    lastOutput = output;
+    group.unbrokenOutput = output;
   }
-
-  let caught = 0;
-  for (const aBreak of breaks) {
-    if (!existsSync(aBreak.file)) {
-      report("error", aBreak.name, `  there is no file ${aBreak.file}`);
-      continue;
-    }
-    const original = readFileSync(aBreak.file);
-    const { broken, error } = applyBreak(original, aBreak);
+  if (lanesProblem) console.log(`lanes did not work, so the breaks run one at a time in the working tree: ${lanesProblem}`);
+  for (const aBreak of groups.flatMap(({ todo }) => todo).toSorted((a, b) => a.index - b.index)) {
+    const { original, broken, error } = breakIn(aBreak.file, aBreak);
     if (error) {
-      report("error", aBreak.name, `  ${error} ${aBreak.file}`);
+      report.add(aBreak.index, { name: aBreak.name, result: "error", detail: `  ${error}` });
       continue;
     }
     liveBreak.write({ ...aBreak, original, broken });
-    const run = await runTests(aBreak.argv, timeoutMinutes, logFile);
+    const ran = await run(aBreak.argv);
     liveBreak.restore();
-    const { result, detail } = judge(run, unbrokenOutputs.get(aBreak.argv.join(" ")), aBreak.expect);
-    report(result, aBreak.name, detail);
-    if (result === "caught") caught += 1;
-    lastOutput = run.output;
+    report.add(aBreak.index, { name: aBreak.name, output: ran.output, ...judge(ran, aBreak.group.unbrokenOutput, aBreak.expect) });
   }
-  if (!caught) console.log(`no break was caught, so this run proves nothing: the tests may not have run\n${tail(lastOutput)}`);
+  return true;
+};
+
+const proveInLanes = async ({ lanes, groups, report, stopRuns }) => {
+  const unproven = [...groups];
+  const everyGroupPasses = Promise.withResolvers();
+  everyGroupPasses.promise.catch(() => {});
+  const problems = [];
+
+  const work = async (lane, passed) => {
+    const prove = async (group) => {
+      passed.add(group);
+      group.lanes += 1;
+      const { outcome, output } = await lane.run(group.argv);
+      if (outcome !== "passed") throw new Error(`the unbroken run ${outcome} in a lane: ${group.line}\n${tail(output)}`);
+      group.unbrokenOutput ??= output;
+      if (groups.every(({ unbrokenOutput }) => unbrokenOutput !== undefined)) everyGroupPasses.resolve(true);
+      return true;
+    };
+    const tryOne = async (group, aBreak) => {
+      const file = join(lane.tree, aBreak.path);
+      const { original, broken, error } = breakIn(file, aBreak);
+      if (error) {
+        report.add(aBreak.index, { name: aBreak.name, result: "error", detail: `  ${error}` });
+        return true;
+      }
+      let ran;
+      try {
+        writeFileSync(file, broken);
+        ran = await lane.run(group.argv);
+        writeFileSync(file, original);
+      } catch (problem) {
+        group.todo.unshift(aBreak);
+        throw problem;
+      }
+      report.add(aBreak.index, { name: aBreak.name, output: ran.output, ...judge(ran, group.unbrokenOutput, aBreak.expect) });
+      return true;
+    };
+    const share = (group) => group.todo.length / (group.lanes + 1);
+    const busiest = (candidates) => candidates.toSorted((a, b) => share(b) - share(a))[0];
+    const needsLane = () => busiest(groups.filter((group) => group.todo.length > group.lanes));
+
+    const nextStep = () => {
+      if (unproven.length) return prove(unproven.shift());
+      if (passed.size && groups.some(({ unbrokenOutput }) => unbrokenOutput === undefined)) return everyGroupPasses.promise;
+      const mine = busiest([...passed].filter(({ todo }) => todo.length));
+      if (mine) return tryOne(mine, mine.todo.shift());
+      const other = needsLane();
+      return other && prove(other);
+    };
+
+    await lane.makeReady();
+    do await lane.room();
+    while (await nextStep());
+  };
+
+  const leave = (error, passed) => {
+    problems.push(error.message);
+    for (const group of passed) group.lanes -= 1;
+    if (unproven.length || groups.every((group) => group.unbrokenOutput !== undefined || group.lanes)) return;
+    everyGroupPasses.reject(error);
+    stopRuns();
+  };
+  const start = async (lane) => {
+    const passed = new Set();
+    await work(lane, passed).catch((error) => leave(error, passed));
+    lane.close();
+  };
+  await Promise.all(lanes.map(start));
+  if (groups.some(({ todo }) => todo.length)) return problems[0];
+  for (const problem of problems) console.log(`one lane was left out: ${problem}`);
+  return undefined;
+};
+
+const main = async (argv) => {
+  const { listFile, timeoutMinutes, lanes, prepare, command } = readCall(argv);
+  const folder = makeStateFolder();
+  const lock = tryLock(join(folder, "lock"));
+  if (!lock) stop("another run of try-breaks is active in this worktree");
+  const live = liveBreakIn(folder).restore();
+  if (live) console.log(`restored ${live.file}, which a killed run left with the break "${live.name}"`);
+
+  const root = resolve(spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim());
+  const here = realpathSync.native(process.cwd());
+  const breaks = readBreaks(listFile).map((aBreak, index) => ({
+    ...aBreak,
+    index,
+    argv: aBreak.command ? [aBreak.command] : command,
+    path: relative(root, resolve(here, aBreak.file)),
+  }));
+  const groups = groupByCommand(breaks);
+  for (const group of groups) for (const aBreak of group.todo) aBreak.group = group;
+  const report = reporter(breaks.length);
+
+  const machineCount = () => (prepare ? laneCount({ breakCount: breaks.length, commands: groups.map(({ line }) => line), cores: budget() }) : 1);
+  const count = Math.min(lanes ?? machineCount(), breaks.length);
+  let lanesProblem;
+  if (count > 1) {
+    const stopping = new AbortController();
+    try {
+      const files = breaks.map(({ path }) => path.replaceAll("\\", "/"));
+      const wanted = { root, cwd: relative(root, here), count, files, prepare, timeoutMinutes };
+      const opened = await openLanes({ ...wanted, signal: stopping.signal });
+      lanesProblem = await proveInLanes({ lanes: opened, groups, report, stopRuns: () => stopping.abort() });
+    } catch (error) {
+      lanesProblem = error.message;
+    }
+  }
+  const left = groups.filter(({ todo }) => todo.length);
+  if (left.length && !(await proveInTree({ groups: left, folder, timeoutMinutes, report, lanesProblem }))) {
+    process.exitCode = 1;
+    return;
+  }
+  report.finish(groups.at(-1).unbrokenOutput);
   lock.close();
-  process.exitCode = caught === breaks.length ? 0 : 1;
 };
 
 await main(process.argv.slice(2));

@@ -22,9 +22,19 @@ const remove = (file) => {
 };
 const tag = () => Math.random().toString(36).slice(2, 8);
 
-const budget = () => {
+export const budget = () => {
   const set = Number(process.env.HEAVY_GATE_CORES);
   return Math.max(1, Number.isInteger(set) && set > 0 ? set : availableParallelism() - 2);
+};
+
+const coresToTake = ({ cores, exclusive }, total) =>
+  exclusive ? total : Math.min(total, Number.isInteger(cores) && cores > 0 ? cores : Math.ceil(total / 2));
+
+export const gatedRunsAtOnce = (commandLine, total) => {
+  const flags = /heavy-gate\.mjs["']?(\s.*?)?\s--\s/.exec(commandLine)?.[1] ?? "";
+  if (!commandLine.includes("heavy-gate.mjs")) return undefined;
+  const cores = Number(/--cores[\s=](\d+)/.exec(flags)?.[1]);
+  return Math.floor(total / coresToTake({ cores, exclusive: flags.includes("--exclusive") }, total));
 };
 
 const backfillWindowMs = () => {
@@ -85,7 +95,7 @@ export const takeSlot = async ({ cores, exclusive = false, label = "" } = {}) =>
   const dir = join(tmpdir(), "pmatt-heavy-gate");
   mkdirSync(dir, { recursive: true });
   const total = budget();
-  const want = exclusive ? total : Math.min(total, Number.isInteger(cores) && cores > 0 ? cores : Math.ceil(total / 2));
+  const want = coresToTake({ cores, exclusive }, total);
   const waitStart = Date.now();
   const waitName = `wait-${waitStart}-${process.pid}-${tag()}`;
   const waitFile = join(dir, waitName);
@@ -119,14 +129,14 @@ export const takeSlot = async ({ cores, exclusive = false, label = "" } = {}) =>
 
 const quote = (arg) => (/^[\w./:=@,+-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`);
 
-export const spawnTree = (argv, stdio) => {
+export const spawnTree = (argv, stdio, options = {}) => {
   const isShellLine = argv.length === 1;
   // Node spawns a .cmd shim such as pnpm.cmd only through a shell (CVE-2024-27980), and the shell takes one command line.
   const throughShell = process.platform === "win32" || isShellLine;
   const line = isShellLine ? argv[0] : argv.map(quote).join(" ");
   return throughShell
-    ? spawn(line, { stdio, shell: true, detached: process.platform !== "win32" })
-    : spawn(argv[0], argv.slice(1), { stdio, detached: true });
+    ? spawn(line, { ...options, stdio, shell: true, detached: process.platform !== "win32" })
+    : spawn(argv[0], argv.slice(1), { ...options, stdio, detached: true });
 };
 
 export const killTree = (child) => {
