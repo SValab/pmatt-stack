@@ -18,13 +18,13 @@ A failure that comes back on a rerun is a bug, never load. Brief every subagent 
 
 | Role | Runs |
 |---|---|
-| Implementer or fixer on a ticket branch | Static and Affected, as often as needed, through the gate with `--cores 2` |
+| Implementer or fixer on a ticket branch | Static and Affected, as often as needed, through the gate with the `--cores` that the test plan gives for each command, or else `--cores 2` |
 | Implementer of the ticket that sets up the check command | also Full once, from a fresh clone |
 | Merger; check subagent; fixer on the integration branch after a failed suite | Full once |
 | `merge-ticket.mjs finish` | Full once per batch |
 | Consolidation subagent, and you at step 9 | Full and Slow, as step 9 says |
 
-One Full run per merge batch is the safety net, so a ticket's Full run before the merge buys nothing but queue time. Static and Affected runs share the gate because lint and tests from several agents, run beside a full suite, make its tests time out. Write both commands into the brief with the gate command in front, and cap the test runner at the same two workers, such as with `VITEST_MAX_WORKERS=2`. A job on a worker machine takes the worker count that `docs/agents/machines.md` gives for that machine, in place of two.
+One Full run per merge batch is the safety net, so a ticket's Full run before the merge buys nothing but queue time. Static and Affected runs share the gate because lint and tests from several agents, run beside a full suite, make its tests time out. Write both commands into the brief with the gate command in front, and cap the test runner at the cores that its gate command takes, such as with `VITEST_MAX_WORKERS=2`. A Static command that runs many checks at once needs more than two cores: with too few, the gate starts test runs beside it, and their tests time out. A job on a worker machine takes the worker count that `docs/agents/machines.md` gives for that machine, in place of two.
 
 When the repo has `docs/agents/workspace.md`, it is a hub: read `<dir>/references/hub.md` before step 1.
 
