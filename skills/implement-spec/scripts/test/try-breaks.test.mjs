@@ -190,6 +190,28 @@ test("breaks run at the same time in lanes, and none enters the working tree", (
   assert.ok(!folders.includes(realpathSync.native(dir)));
 });
 
+test("the results keep the order of the list when a later break ends first", () => {
+  const dir = worktree();
+  writeFileSync(
+    join(dir, "end-last-first.mjs"),
+    `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const price = readFileSync("price.mjs", "utf8");
+if (price.includes("n * 4")) writeFileSync(process.env.SECOND_ENDED, "");
+for (const deadline = Date.now() + 10000; price.includes("n * 3") && !existsSync(process.env.SECOND_ENDED) && Date.now() < deadline; ) {
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+await import("./check.mjs");
+`,
+  );
+  const { status, output } = tryAndCheckRestored(dir, twoBreaks, {
+    flags: ["--lanes", "2"],
+    command: ["node", "end-last-first.mjs"],
+    env: { SECOND_ENDED: join(mkdtempSync(join(root, "order-")), "ended") },
+  });
+  assert.match(output, /^caught: first\n +.* got 60\ncaught: second\n +.* got 80$/m);
+  assert.equal(status, 0);
+});
+
 test("on a machine without memory for two runs, the lanes take turns", () => {
   const { status, output } = tryMeeting("ran alone", { flags: ["--lanes", "2"], env: { TRY_BREAKS_RUN_MEMORY_MB: "1000000000", MEET_MS: "1500" } });
   assert.match(output, /^caught: first\n +ran alone\ncaught: second\n +ran alone$/m);
