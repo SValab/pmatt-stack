@@ -138,8 +138,8 @@ export const killTree = (child) => {
   }
 };
 
-export const runGated = async ({ argv, cores, exclusive = false, timeoutMinutes = DEFAULT_TIMEOUT_MINUTES, stdio = "inherit" }) => {
-  const release = await takeSlot({ cores, exclusive, label: argv.join(" ") });
+export const runGated = async ({ argv, cores, exclusive = false, ungated = false, timeoutMinutes = DEFAULT_TIMEOUT_MINUTES, stdio = "inherit" }) => {
+  const release = ungated ? () => {} : await takeSlot({ cores, exclusive, label: argv.join(" ") });
   const child = spawnTree(argv, stdio);
   const interrupt = () => {
     killTree(child);
@@ -149,7 +149,7 @@ export const runGated = async ({ argv, cores, exclusive = false, timeoutMinutes 
   const signals = ["SIGINT", "SIGTERM", "SIGBREAK"];
   for (const signal of signals) process.on(signal, interrupt);
   let timedOut = false;
-  const timer = setTimeout(() => {
+  const timer = ungated ? undefined : setTimeout(() => {
     timedOut = true;
     console.error(`heavy-gate: killed after ${timeoutMinutes} min, the run's --timeout; find the hang or raise the timeout`);
     killTree(child);

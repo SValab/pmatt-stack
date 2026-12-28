@@ -6,6 +6,7 @@ import { DEFAULT_TIMEOUT_MINUTES, runGated } from "./heavy-gate.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CONFLICT = 3;
+const NO_RESULT = 125;
 
 class MergeError extends Error {}
 
@@ -114,10 +115,12 @@ const runSuite = async (job, entry) => {
     argv: [job.suite],
     cores: job.cores,
     exclusive: job.exclusive,
+    ungated: job.takesOwnCores,
     timeoutMinutes: job.timeoutMinutes,
     stdio: ["ignore", fd, fd],
   });
   closeSync(fd);
+  if (status === NO_RESULT) throw new MergeError(`The suite gave no result (exit ${NO_RESULT}), so nothing was recorded or pushed. Run finish again. Log ${log}:\n${readFileSync(log, "utf8").trim().split("\n").slice(-5).join("\n")}`);
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   const suite = status === 0 ? "pass" : timedOut ? `fail (timed out after ${job.timeoutMinutes} min)` : `fail (exit ${status})`;
   return { passed: status === 0, minutes, log, suite };
@@ -220,6 +223,7 @@ const finish = async (args) => {
     confirm: fact("Confirm command", "none"),
     cores: Number(fact("Suite cores", "")),
     exclusive: fact("Suite cores", "") === "exclusive",
+    takesOwnCores: fact("Suite cores", "") === "0",
     timeoutMinutes: Number(fact("Suite timeout", "")) || DEFAULT_TIMEOUT_MINUTES,
     branch: gitValue("symbolic-ref", "--short", "HEAD"),
   };

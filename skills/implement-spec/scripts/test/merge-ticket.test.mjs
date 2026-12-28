@@ -184,6 +184,42 @@ test("a failing batch is bisected to the merge that broke the suite, and the bra
   }
 });
 
+test("a suite that gave no result, at the last merge or during the bisection, records, pushes, and resets nothing", async (t) => {
+  const lostSuite = join(root, "lost.mjs");
+  writeFileSync(lostSuite, `import { spawnSync } from "node:child_process";
+const onBranch = spawnSync("git", ["symbolic-ref", "-q", "HEAD"]).status === 0;
+console.log("exec: the command gave no result: no answer from WORKER");
+process.exit(onBranch && process.argv[2] === "fails-first" ? 1 : 125);
+`);
+  for (const [name, argument, logs] of [["at the last merge", "", 1], ["during the bisection", " fails-first", 2]]) {
+    await t.test(name, () => {
+      const { dir, repo, bare, worktrees, batch, runLog } = setup({ tickets: 3 });
+      writeFileSync(runLog, LOG(`- Remote: origin\n- Suite command: node "${lostSuite}"${argument}`));
+      worktrees.forEach((worktree, i) => commit(worktree, `t${i + 1}.txt`, "t\n"));
+      run(repo, "merge", "int-01-x", "int-02-x", "int-03-x");
+      const [head, pushed] = [git(repo, "rev-parse", "HEAD"), git(bare, "rev-parse", "int")];
+      const finished = run(repo, "finish", runLog, ...batch);
+      assert.equal(finished.status, 1);
+      assert.match(finished.stderr, /The suite gave no result \(exit 125\), so nothing was recorded or pushed\. Run finish again\. Log .*:\nexec: the command gave no result: no answer from WORKER/);
+      assert.deepEqual([git(repo, "symbolic-ref", "--short", "HEAD"), git(repo, "rev-parse", "HEAD"), git(bare, "rev-parse", "int")], ["int", head, pushed]);
+      assert.deepEqual(mergesRows(runLog), []);
+      assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [true, true, true]);
+      assert.equal(readdirSync(join(dir, "suite-logs")).length, logs);
+    });
+  }
+});
+
+test("a suite with 0 cores takes its own cores, so finish neither gates nor times it", () => {
+  const slowSuite = join(root, "slow.mjs");
+  writeFileSync(slowSuite, "setTimeout(() => {}, 1500);\n");
+  const { repo, worktree, runLog } = setup({ suite: slowSuite, remote: false, facts: "\n- Suite cores: 0\n- Suite timeout: 0.01" });
+  commit(worktree, "b.txt", "b\n");
+  run(repo, "merge", "int-01-x");
+  const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree);
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  assert.doesNotMatch(finished.stderr, /heavy-gate/);
+});
+
 const confirmScript = join(root, "confirm.mjs");
 writeFileSync(
   confirmScript,
