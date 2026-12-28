@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
 const FAKE_SSH = `import { spawnSync } from "node:child_process";
@@ -373,6 +373,27 @@ test("a slot whose holder's runner died goes to the next job", (t) => {
   const next = slot("2-b", "acquire", "stack");
   assert.equal(next.stdout.trim(), "1");
   assert.match(next.stderr, /1-dead died with stack 1. Remove what it left there first/);
+});
+
+test("a job passes over a slot that Windows is still deleting", (t) => {
+  const { worker, run } = setUp(t, { session: "box-session", slots: { stack: 2 } });
+  run("run", "BOX", "1-a", "--brief", "brief.md");
+  const deleting = `${worker}/deleting.mjs`;
+  writeFileSync(
+    deleting,
+    `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const { mkdirSync } = fs;
+fs.mkdirSync = (folder, options) => {
+  if (folder.endsWith("stack-1")) throw Object.assign(new Error("still being deleted"), { code: "EPERM" });
+  return mkdirSync(folder, options);
+};
+syncBuiltinESMExports();
+`,
+  );
+  const slot = [`${worker}/.setup/jobs/1-a/slot.mjs`, "acquire", "stack"];
+  const { stdout, stderr } = spawnSync(process.execPath, ["--import", pathToFileURL(deleting).href, ...slot], { encoding: "utf8", timeout: 8000 });
+  assert.equal(stdout, "2\n", stderr);
 });
 
 test("a job that holds a slot gets a spare one only while it is free and nobody waits", async (t) => {

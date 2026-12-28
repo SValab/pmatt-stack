@@ -26,6 +26,8 @@ TypeScript, Vitest, 144 test files, 1,511 tests, Postgres in Docker, sign-in and
 | Each generated-code check run once | 714 s to 270 s | 1 |
 | Real pause in the pretend-clock loop, 25 ms to 1 ms | 123 s to 97 s for three files | 1 |
 | Module tests that mostly wait, side by side, with shorter waits | 94 s and 88 s to 46 s and 46 s | 2 |
+| Every static check command side by side, as many as free memory and half the threads allow, with the type-aware lint rules on the native TypeScript compiler | 244 s and 215 s to 67 s and 69 s on 24 threads | 2 |
+| Memory limit of a type checker written in Go, 2 GB to 4 GB. Near its live memory, it spent most of its CPU on garbage collection | 30 s and 28 s to 18 s and 17 s, and about 318 s of CPU to 77 s | 2 |
 | Pruning and shorter waits together, 36 tests fewer | 157 s to 129 s and 135 s for the main tests | 2 |
 
 The largest measured gains came from shared setup, shorter waits, and running work side by side. Pruning was never timed on its own.
@@ -37,6 +39,7 @@ The largest measured gains came from shared setup, shorter waits, and running wo
 | 8 workers in place of 6 | 151 s and 165 s against 153 s to 157 s: no steady gain |
 | Pretend clock in steps of 1 s | 109 s against 97 s for the shorter pause, and it broke a test |
 | Postgres with housekeeping off and minimal logging, already in memory | 116 s against 108 s for 122 of the files, one run each: no gain |
+| Prettier with `--cache --cache-strategy content` | saved about 3 s of 43 s, and from the second run on it passed a file with a syntax error (Prettier 3.10.3) |
 | ESLint with `--concurrency=4` | 56 s and 62 s against 64 s and 65 s: too little for the memory |
 | Tests at a lower process priority, so that lint ends sooner | 188 s and 196 s against 193 s to 213 s, and a race showed up |
 
