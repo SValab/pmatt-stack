@@ -35,7 +35,7 @@ const setUp = (t, change = {}) => {
   t.after(() => {
     for (const child of started) child.kill("SIGKILL");
     for (const jobs of [lead, worker].map((hub) => `${hub}/.setup/jobs`).filter(existsSync)) {
-      for (const name of readdirSync(jobs)) {
+      for (const name of readdirSync(jobs).filter((entry) => entry.startsWith("exec-"))) {
         try {
           process.kill(JSON.parse(readFileSync(`${jobs}/${name}/started.json`, "utf8")).pid, "SIGKILL");
         } catch {}
