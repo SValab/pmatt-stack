@@ -476,7 +476,10 @@ const HOLD = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 if (!readFileSync("price.mjs", "utf8").includes("n * 3")) process.exit(0);
 writeFileSync(process.env.HOLDING, String(process.pid));
 setInterval(() => existsSync("release") && process.exit(1), 50);
-setTimeout(() => process.exit(1), 60000);
+setTimeout(() => {
+  writeFileSync(process.env.HOLDING + "-to-the-end", "");
+  process.exit(1);
+}, 30000);
 `;
 const BROKEN = PRICE.replace("n * 2", "n * 3");
 const priceIn = (dir) => readFileSync(join(dir, "price.mjs"), "utf8");
@@ -517,6 +520,7 @@ test("the start after a killed run in lanes tries every break on the right code"
   const dir = await killedRun({ flags: ["--lanes", "2"], command: ["node", gate, "--cores", "1", "--", "node", "hold.mjs"] });
   const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: ["--lanes", "2"] });
   assert.match(output, /^caught: first\n +.* got 60\ncaught: second\n +.* got 80$/m);
+  assert.doesNotMatch(output, /lanes did not work|lane was left out/);
   assert.equal(status, 0);
 });
 
@@ -595,6 +599,7 @@ spawn(process.execPath, ["hold.mjs"], { stdio: "inherit" }).on("exit", (code) =>
   assert.equal(status, 1);
   const holderPid = Number(readFileSync(holding, "utf8"));
   assert.equal(isAlive(holderPid), false);
+  assert.equal(existsSync(`${holding}-to-the-end`), false);
 });
 
 test("a folder outside a git worktree is refused", () => {
