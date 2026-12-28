@@ -119,7 +119,10 @@ const takeTree = async () => {
 const deleteOldRuns = () => {
   for (const name of readdirSync(jobs).filter((entry) => entry.startsWith("exec-"))) {
     const [heard, folder] = [join(jobs, name, "heard"), join(jobs, name)].map((path) => statSync(path, { throwIfNoEntry: false }));
-    if (Date.now() - (heard ?? folder)?.mtimeMs > KEEP_MS) rmSync(join(jobs, name), { recursive: true, force: true });
+    const isOld = Date.now() - (heard ?? folder)?.mtimeMs > KEEP_MS;
+    try {
+      if (isOld) rmSync(join(jobs, name), { recursive: true, force: true });
+    } catch {}
   }
 };
 

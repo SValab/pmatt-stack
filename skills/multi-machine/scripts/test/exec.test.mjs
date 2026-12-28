@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -368,4 +369,19 @@ test("a run deletes what older runs left there after their lead or their machine
   }
   assert.equal(exec("BOX", "--", "true").status, 0);
   assert.deepEqual(readdirSync(jobs).sort(), ["1-build", "exec-new"]);
+});
+
+test("a run passes beside an old folder that a process still holds, and a later run deletes it", async (t) => {
+  const { worker, exec } = setUp(t);
+  const held = `${worker}/.setup/jobs/exec-held`;
+  mkdirSync(`${held}/out`, { recursive: true });
+  utimesSync(held, twoDaysAgo, twoDaysAgo);
+  const holder = spawn(process.execPath, ["-e", "console.log(1); setTimeout(() => {}, 20_000)"], { cwd: `${held}/out` });
+  await once(holder.stdout, "data");
+  assert.equal(exec("BOX", "--", "true").status, 0);
+  holder.kill();
+  await once(holder, "close");
+  if (existsSync(held)) utimesSync(held, twoDaysAgo, twoDaysAgo);
+  exec("BOX", "--", "true");
+  assert.ok(!existsSync(held));
 });
