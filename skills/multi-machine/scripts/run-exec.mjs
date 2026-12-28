@@ -1,35 +1,64 @@
 // Runs one command of machine.mjs exec on its machine: node run-exec.mjs <bytes of output that the lead has>
 // The first call starts "node run-exec.mjs run" as a process of its own, so the command outlives a dropped connection.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { timesFor } from "./lease.mjs";
 import { bash, git, publish } from "./shell.mjs";
 
 const LOCK_STALE_MS = 30_000;
+const START_MS = 30_000;
 const here = import.meta.dirname;
 const jobs = dirname(here);
 const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
 const out = join(here, "out");
 const resultFile = join(out, "result.json");
 const outputFile = join(out, "output.log");
+const heardFile = join(here, "heard");
 const onWindows = process.platform === "win32";
+const { heartbeatMs, silentMs } = timesFor(job.leaseMs);
 
-const start = (name, line, { cwd, env, log }) => {
+const killTree = ({ pid }) => {
+  // On Windows, in-job.ps1 takes everything it started with it.
+  if (onWindows) return process.kill(pid, "SIGKILL");
+  const processes = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).stdout.trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = [pid];
+  for (const parent of tree) tree.push(...processes.filter(([, ppid]) => ppid === parent).map(([child]) => child));
+  for (const target of [-pid, ...tree]) {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {}
+  }
+};
+
+let running;
+let abandoned = false;
+const watchLease = () => setInterval(() => {
+  if (abandoned || Date.now() - statSync(heardFile).mtimeMs <= job.leaseMs) return;
+  abandoned = true;
+  if (running) killTree(running);
+}, heartbeatMs);
+
+const start = async (name, line, { cwd, env, log }) => {
+  if (abandoned) throw new Error(`heard nothing from the lead for ${job.leaseMs / 1000} s, so ${name} did not start`);
   const script = join(here, `${name}.sh`);
   writeFileSync(script, `${line}\n`);
   const [program, args] = onWindows
     ? ["powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "in-job.ps1"), String(process.pid), bash, script]]
     : [bash, [script]];
-  const child = spawn(program, args, { cwd, env, stdio: ["ignore", log, log], windowsHide: true, detached: !onWindows });
-  return new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("exit", (code) => {
-      if (onWindows && !existsSync(`${script}.started`)) reject(new Error(`${name} did not start: ${readFileSync(outputFile, "utf8").slice(-1500)}`));
-      else resolve(code ?? 1);
-    });
-  });
+  running = spawn(program, args, { cwd, env, stdio: ["ignore", log, log], windowsHide: true, detached: !onWindows });
+  try {
+    const [code] = await once(running, "exit");
+    if (!onWindows) killTree(running);
+    if (abandoned) throw new Error(`heard nothing from the lead for ${job.leaseMs / 1000} s, so ${name} was ended`);
+    if (onWindows && !existsSync(`${script}.started`)) throw new Error(`${name} did not start: ${readFileSync(outputFile, "utf8").slice(-1500)}`);
+    return code ?? 1;
+  } finally {
+    running = undefined;
+  }
 };
 
 const alive = (pid) => {
@@ -118,6 +147,7 @@ const run = async () => {
   const started = Date.now();
   const log = openSync(outputFile, "w");
   const env = { ...process.env, ...job.env };
+  const watch = watchLease();
   let result;
   try {
     const tree = await takeTree();
@@ -128,22 +158,43 @@ const run = async () => {
   } catch (error) {
     result = { failed: error.message };
   }
+  clearInterval(watch);
   closeSync(log);
   publish(out, { ...result, minutes: (Date.now() - started) / 60_000 });
 };
 
+const runnerDied = (followedSince) => {
+  try {
+    return !alive(JSON.parse(readFileSync(join(here, "started.json"), "utf8")).pid);
+  } catch {
+    return Date.now() - followedSince > START_MS;
+  }
+};
+
 const follow = async (offset) => {
   const say = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
+  let lastHeard;
+  const hear = () => {
+    lastHeard = Date.now();
+    utimesSync(heardFile, new Date(), new Date());
+  };
+  hear();
   if (!existsSync(out)) spawn(process.execPath, [import.meta.filename, "run"], { cwd: job.hub, detached: true, stdio: "ignore", windowsHide: true }).unref();
   process.stdin.on("data", (words) => {
-    if (!words.includes("done")) return;
+    if (!words.includes("done")) return hear();
     rmSync(here, { recursive: true, maxRetries: 20, retryDelay: 100 });
     process.exit();
   });
   process.stdin.on("end", () => process.exit());
+  setInterval(() => {
+    say({});
+    if (Date.now() - lastHeard > silentMs) process.exit();
+  }, heartbeatMs);
   const chunk = Buffer.alloc(1 << 16);
+  const followedSince = Date.now();
   let log;
   for (;;) {
+    const died = runnerDied(followedSince);
     const ended = existsSync(resultFile);
     log ??= existsSync(outputFile) ? openSync(outputFile, "r") : undefined;
     for (let size = log === undefined ? 0 : readSync(log, chunk, 0, chunk.length, offset); size; size = readSync(log, chunk, 0, chunk.length, offset)) {
@@ -154,6 +205,7 @@ const follow = async (offset) => {
       if (log !== undefined) closeSync(log);
       return say({ ended: JSON.parse(readFileSync(resultFile, "utf8")) });
     }
+    if (died) return say({ ended: { failed: `the process that ran it on ${job.machine} died` } });
     await sleep(200);
   }
 };

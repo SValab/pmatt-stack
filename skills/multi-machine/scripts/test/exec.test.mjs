@@ -1,24 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
 // The files "off" and "cut" beside it stand for a machine that is off and for a connection that drops once.
-const FAKE_SSH = `import { spawn, spawnSync } from "node:child_process";
+const FAKE_SSH = `import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 const [off, cut] = ["off", "cut"].map((name) => import.meta.dirname + "/" + name);
 if (existsSync(off)) process.exit(255);
-const child = spawn(process.argv.at(-1), { shell: true, stdio: "inherit" });
+const [program, ...args] = process.argv.at(-1).split(" ");
+const child = spawn(program, args, { stdio: "inherit" });
 child.on("exit", (code) => process.exit(code ?? 1));
 setInterval(() => {
   if (!existsSync(off) && !existsSync(cut)) return;
   rmSync(cut, { force: true });
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-  else child.kill("SIGKILL");
+  child.kill("SIGKILL");
   process.exit(255);
 }, 50);
 `;
@@ -163,7 +163,7 @@ test("exec refuses uncommitted work, unless --from names the commit to run", (t)
   writeFileSync(`${lead}/app/untracked.txt`, "x");
   const refused = exec("BOX", "--", "true");
   assert.equal(refused.status, 125);
-  assert.match(refused.stderr, /has uncommitted work, which the run would leave out[^]*M new.txt\n\?\? untracked.txt[^]*--from HEAD/);
+  assert.match(refused.stderr, /has uncommitted work, which the run would leave out[^]*--from HEAD:\nM new.txt\n\?\? untracked.txt/);
   assert.equal(exec("BOX", "--from", "HEAD", "--", "cat new.txt; ls untracked.txt 2>/dev/null").stdout, "committed");
   assert.equal(exec("BOX", "--from", "HEAD~1", "--", "ls").stdout, "prepared.txt\n");
 });
@@ -178,4 +178,64 @@ test("exec works from a worktree in any folder, and from the project folder with
   assert.equal(machine(["exec", "BOX", "--repo", "app", "--", "ls"], lead).stdout, "new.txt\nprepared.txt\n");
   assert.equal(machine(["exec", "BOX", "--", "ls"], lead).status, 125, "the project folder is no repo here");
   assert.ok(existsSync(`${worker}/.worktrees/app/exec-1/new.txt`));
+});
+
+test("a command goes on while the connection is down, and none of its output is lost or shown twice", async (t) => {
+  const { root, start } = setUp(t);
+  const run = start("BOX", "--", `echo one; until [ -e "${root}/go" ]; do sleep 0.1; done; echo two; exit 4`);
+  await until(() => run.stdout === "one\n", run);
+  writeFileSync(`${root}/cut`, "");
+  await until(() => /lost the connection to BOX/.test(run.stderr), run);
+  writeFileSync(`${root}/go`, "");
+  assert.equal(await run.ended, 4);
+  assert.equal(run.stdout, "one\ntwo\n");
+});
+
+const beat = (root) => {
+  writeFileSync(`${root}/beat.mjs`, `import { appendFileSync } from "node:fs"; setInterval(() => appendFileSync("${root}/beats", "1"), 100);`);
+  return `sh -c 'exec sh -c "exec node ${root}/beat.mjs"'`;
+};
+const stopped = async (file) => {
+  let size;
+  await until(() => {
+    const before = size;
+    size = readFileSync(file).length;
+    return size === before;
+  });
+};
+
+test("a machine that stays away ends the run, and the command there ends too", async (t) => {
+  const { root, lead, start, machine } = setUp(t);
+  const run = start("BOX", "--", beat(root));
+  await until(() => existsSync(`${root}/beats`), run);
+  writeFileSync(`${root}/off`, "");
+  assert.equal(await run.ended, 125);
+  assert.match(run.stderr, /no result: no answer from BOX for \d+ s. BOX ends the command itself/);
+  rmSync(`${root}/off`);
+  await until(() => !/job exec/.test(machine(["check", "BOX"], lead).stdout));
+  await stopped(`${root}/beats`);
+});
+
+test("a command ends when its lead is killed", async (t) => {
+  const { root, start } = setUp(t);
+  const run = start("BOX", "--", beat(root));
+  await until(() => existsSync(`${root}/beats`), run);
+  run.child.kill("SIGKILL");
+  await run.ended;
+  const { size } = statSync(`${root}/beats`);
+  await until(() => statSync(`${root}/beats`).size > size);
+  await new Promise((resolve) => setTimeout(resolve, 9000));
+  await stopped(`${root}/beats`);
+});
+
+test("a run whose process on the worker dies gives no result", async (t) => {
+  const { root, worker, start } = setUp(t);
+  const run = start("BOX", "--", beat(root));
+  await until(() => existsSync(`${root}/beats`), run);
+  const [name] = readdirSync(`${worker}/.setup/jobs`);
+  process.kill(JSON.parse(readFileSync(`${worker}/.setup/jobs/${name}/started.json`, "utf8")).pid, "SIGKILL");
+  assert.equal(await run.ended, 125);
+  assert.match(run.stderr, /no result: the process that ran it on BOX died/);
+  if (process.platform === "win32") await stopped(`${root}/beats`);
+  else spawnSync("pkill", ["-9", "-f", `${root}/beat.mjs`]);
 });

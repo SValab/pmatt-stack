@@ -30,6 +30,8 @@ const DEFAULT_QUIET_MINUTES = 90;
 const RETRY_MS = Number(process.env.MULTI_MACHINE_RETRY_MS ?? 30_000);
 const TRIES_WITHOUT_ANSWER = 41;
 const LONGEST_FAILED_LOGIN_MS = 60_000;
+const LEASE_MS = Number(process.env.MULTI_MACHINE_LEASE_MS ?? 180_000);
+const RECONNECT_MS = Math.min(RETRY_MS, 5000);
 
 const scripts = import.meta.dirname;
 const isExec = process.argv[2] === "exec";
@@ -336,14 +338,20 @@ const exec = async (target, words) => {
   mkdirSync(folder, { recursive: true });
   try {
     bundleFor(machine, repo, { [`refs/sent/${name}/tip`]: sha }, `${folder}/send.bundle`);
-    for (const script of ["run-exec.mjs", "shell.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
+    for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
     const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, ...facts.repos[repo] };
-    writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, env: { ...facts.env, ...machine.env }, code, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
+    writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, env: { ...facts.env, ...machine.env }, code, leaseMs: LEASE_MS, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
+    writeFileSync(join(folder, "heard"), "");
     ship(machine, [`${facts.jobs}/${name}`]);
   } finally {
     rmSync(folder, { recursive: true });
   }
-  const ended = await follow((received) => [sshCommand, ...sshArgs, machine.ssh, `node ${machine.jobs}/${name}/run-exec.mjs ${received}`]);
+  const ended = await follow({
+    machine: machine.name,
+    commandFrom: (received) => [sshCommand, ...sshArgs, machine.ssh, `node ${machine.jobs}/${name}/run-exec.mjs ${received}`],
+    leaseMs: LEASE_MS,
+    retryMs: RECONNECT_MS,
+  });
   if (ended.failed) fail(ended.failed);
   console.error(`exec: on ${machine.name} the command ended with ${ended.code} after ${ended.minutes.toFixed(1)} min`);
   process.exitCode = ended.code === NO_RESULT || ended.code !== (ended.code & 255) ? 1 : ended.code;

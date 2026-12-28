@@ -4,6 +4,7 @@ import { availableParallelism, freemem, totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+const LEASE_MARGIN_MS = 60_000;
 const given = process.argv[2];
 const request = JSON.parse(given.endsWith(".json") ? readFileSync(given, "utf8") : Buffer.from(given, "base64").toString("utf8"));
 const read = (file) => {
@@ -29,6 +30,8 @@ const quietFor = (folder) => {
 };
 const stateOf = (folder) => {
   if (existsSync(join(folder, "out", "result.json"))) return "ended";
+  const { leaseMs } = read(join(folder, "job.json")) ?? {};
+  if (leaseMs && Date.now() - statSync(join(folder, "heard")).mtimeMs > leaseMs + LEASE_MARGIN_MS) return "died";
   const start = read(join(folder, "started.json"));
   if (!start) return "not started";
   return alive(start.pid) ? "running" : "died";
