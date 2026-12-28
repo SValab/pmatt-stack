@@ -173,6 +173,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
     const runInLane = laneRunner({ root, tree, number, cwd, logFile: join(pool, `${number}.log`), timeoutMinutes });
     const readyFile = join(pool, `${number}.ready`);
     const isNew = !existsSync(readyFile);
+    const startAfreshNextTime = () => rmSync(readyFile, { force: true });
     const run = async (argv, stopSignal) => {
       signal.throwIfAborted();
       running += 1;
@@ -191,13 +192,14 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
         await fillLane({ tree, cwd, snapshot, head, repo: { format, objects: join(store, ".git", "objects") }, exclude });
         const prepareWhenNeeded = async () => {
           if (!isNeeded()) return;
+          startAfreshNextTime();
           const { outcome, output } = prepare ? await run([prepare]) : { outcome: "passed" };
           if (outcome !== "passed") throw new Error(`the prepare command ${outcome}: ${prepare}\n${tail(output)}`);
           writeFileSync(readyFile, "");
         };
         return isNew ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
       },
-      startAfreshNextTime: () => rmSync(readyFile, { force: true }),
+      startAfreshNextTime,
       close: () => lock.close(),
     });
   }

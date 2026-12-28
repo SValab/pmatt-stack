@@ -158,7 +158,7 @@ const proveInTree = async ({ breaks, folder, timeoutMinutes, lanesProblem }) => 
   }
   if (lanesProblem) {
     console.log(`lanes did not work, so the breaks run one at a time in the working tree: ${lanesProblem.message}`);
-    lanesProblem.lane?.startAfreshNextTime();
+    lanesProblem.lanes?.forEach((lane) => lane.startAfreshNextTime());
   }
   const results = [];
   for (const aBreak of breaks) {
@@ -173,7 +173,7 @@ const proveInLanes = async ({ breaks, ...wanted }) => {
   const groups = groupByCommand(breaks);
   const results = [];
   const stopping = new AbortController();
-  const stop = (problem) => stopping.abort(problem);
+  const stop = (problem) => stopping.abort(Object.assign(problem, { lanes }));
   const breaksPerLane = ({ todo, lanes }) => todo.length / lanes;
   const busiest = (candidates) => candidates.toSorted((a, b) => breaksPerLane(b) - breaksPerLane(a))[0];
   const groupInNeed = () => busiest(groups.filter(({ todo, lanes }) => todo.length > lanes));
@@ -183,7 +183,7 @@ const proveInLanes = async ({ breaks, ...wanted }) => {
     const prove = async (group) => {
       group.lanes += 1;
       const { outcome, output } = await lane.run(group.argv);
-      if (outcome !== "passed") throw Object.assign(new Error(`the unbroken run ${outcome} in a lane: ${group.line}\n${tail(output)}`), { lane });
+      if (outcome !== "passed") throw new Error(`the unbroken run ${outcome} in a lane: ${group.line}\n${tail(output)}`);
       group.unbrokenOutput ??= output;
       passed.push(group);
     };

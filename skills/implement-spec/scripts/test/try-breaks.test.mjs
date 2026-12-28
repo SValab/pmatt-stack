@@ -643,6 +643,27 @@ await import("./check.mjs");
   assert.deepEqual(lanesFail, [false, true, false]);
 });
 
+test("lanes that all went stale are made afresh together, so they cost one call the time that lanes save", () => {
+  const dir = worktree();
+  writeFileSync(join(dir, ".gitignore"), "database\n");
+  writeFileSync(
+    join(dir, "keep-a-database.mjs"),
+    `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const schema = readFileSync("schema", "utf8");
+if (!existsSync("database")) writeFileSync("database", schema);
+if (readFileSync("database", "utf8") !== schema) throw new Error("the database is old");
+await import("./check.mjs");
+`,
+  );
+  const lanesFail = ["old", "new", "new"].map((schema) => {
+    for (const file of ["schema", "database"]) writeFileSync(join(dir, file), schema);
+    const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: twoLanes, command: ["node", "keep-a-database.mjs"] });
+    assert.equal(status, 0, output);
+    return output.includes("lanes did not work");
+  });
+  assert.deepEqual(lanesFail, [false, true, false]);
+});
+
 test("a path into the working tree, in the command or in the environment, leads to the lane, and the output names the tree again", () => {
   const dir = worktree();
   const root = realpathSync.native(dir);
@@ -713,12 +734,14 @@ const isAlive = (pid) => {
     return false;
   }
 };
-const killedRun = async (options) => {
-  const dir = worktree();
-  const run = await startHolding(dir, options);
+const killAndWait = async (run) => {
   run.kill();
   await run.exited;
   await until(() => !isAlive(run.holderPid), "the test command to end with the script");
+};
+const killedRun = async (options) => {
+  const dir = worktree();
+  await killAndWait(await startHolding(dir, options));
   return dir;
 };
 
@@ -728,6 +751,31 @@ test("the start after a killed run in lanes tries every break on the right code"
   assert.match(output, /^caught: first\n +.* got 60\ncaught: second\n +.* got 80$/m);
   assert.doesNotMatch(output, /lanes did not work|lane was left out/);
   assert.equal(status, 0);
+});
+
+test("the start after a run that was killed during prepare makes the half-prepared lanes afresh", async () => {
+  const dir = worktree();
+  writeFileSync(join(dir, ".gitignore"), "packages\n");
+  writeFileSync(
+    join(dir, "install.mjs"),
+    `import { existsSync, writeFileSync } from "node:fs";
+if (existsSync("packages")) throw new Error("ENOTEMPTY");
+if (process.env.HOLDING) {
+  writeFileSync("packages", "");
+  writeFileSync(process.env.HOLDING, String(process.pid));
+  setInterval(() => {}, 1000);
+}
+`,
+  );
+  const flags = [...twoLanes, "--prepare", "node install.mjs"];
+  const lanesWork = () => {
+    const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags });
+    assert.equal(status, 0, output);
+    assert.doesNotMatch(output, /lanes did not work/);
+  };
+  lanesWork();
+  await killAndWait(await startHolding(dir, { flags }));
+  lanesWork();
 });
 
 test("the start after a killed run restores the file, says so, and goes on", async () => {
