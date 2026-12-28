@@ -64,7 +64,7 @@ const setUp = (t, { leaseMs = 8000, ...change } = {}) => {
   sh(["commit", "-qm", "first"], `${lead}/app`);
   cpSync(`${lead}/app`, `${worker}/app`, { recursive: true });
   const env = { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "50", MULTI_MACHINE_LEASE_MS: String(leaseMs) };
-  const machine = (args, cwd = `${lead}/app`) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env });
+  const machine = (args, cwd = `${lead}/app`, more = {}) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...env, ...more } });
   const exec = (...args) => machine(["exec", ...args]);
   const start = (...args) => {
     const child = spawn(process.execPath, [script, "exec", ...args], { cwd: `${lead}/app`, env });
@@ -191,6 +191,16 @@ test("exec works from a worktree in any folder, and from the project folder with
   assert.equal(machine(["exec", "BOX", "--repo", "app", "--", "ls"], lead).stdout, "new.txt\nprepared.txt\n");
   assert.equal(machine(["exec", "BOX", "--", "ls"], lead).status, 125, "the project folder is no repo here");
   assert.ok(existsSync(`${worker}/.worktrees/app/exec-1/new.txt`));
+});
+
+test("exec from a git hook leaves the checkout of the hook alone, also when it runs on the lead", (t) => {
+  const { root, lead, machine, commit } = setUp(t);
+  commit("new.txt");
+  writeFileSync(`${root}/off`, "");
+  const fromHook = () => machine(["exec", "any", "--from", "HEAD~1", "--", "ls; echo in $GIT_DIR"], `${lead}/app`, { GIT_DIR: `${lead}/app/.git`, GIT_INDEX_FILE: `${lead}/app/.git/index` });
+  const shown = [fromHook().stdout, fromHook().stdout];
+  assert.equal(sh(["status", "--short", "--branch"], `${lead}/app`), "## main");
+  assert.deepEqual(shown, Array(2).fill("prepared.txt\nin\n"));
 });
 
 test("a command goes on while the connection is down, and none of its output is lost or shown twice", async (t) => {

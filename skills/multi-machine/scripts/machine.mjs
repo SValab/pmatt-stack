@@ -45,6 +45,8 @@ const fail = (message) => {
   process.exit(isExec ? NO_RESULT : 1);
 };
 process.on("uncaughtException", (error) => fail(error.message));
+// Git sets these for a hook and for "rebase -x", and they override the folder that a git command runs in.
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[name];
 const git = (args, cwd, input) => {
   const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
   if (run.status !== 0) throw new Error(`git ${args.slice(0, 4).join(" ")}: ${run.stderr || run.error?.message}`);
