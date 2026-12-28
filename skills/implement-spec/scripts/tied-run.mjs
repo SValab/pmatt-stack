@@ -2,9 +2,7 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { killTree, spawnTree } from "./heavy-gate.mjs";
-
-const GRACE_MS = 2000;
+import { spawnTree, stopTreeWithNestedGates } from "./heavy-gate.mjs";
 
 export const runTied =(argv, { cwd, env, logFile, timeoutMinutes, signal }) =>
   new Promise((done) => {
@@ -39,12 +37,7 @@ const keep = (argv) => {
   child.on("exit", (code) => process.exit(code ?? 1));
   process.stdin.resume().on("close", async () => {
     child.removeAllListeners("exit");
-    if (process.platform !== "win32") {
-      // heavy-gate.mjs gives its command a process group of its own, which only a signal that it can handle reaches.
-      process.kill(-child.pid, "SIGTERM");
-      await new Promise((resolve) => setTimeout(resolve, GRACE_MS));
-    }
-    killTree(child);
+    await stopTreeWithNestedGates(child);
     process.exit(1);
   });
 };

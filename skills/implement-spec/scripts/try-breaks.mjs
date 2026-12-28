@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { LANES_FOLDER, laneCount, openLanes, tail, tryLock } from "./lanes.mjs";
+import { LANES_FOLDER, laneCount, openLanes, tail, lockUntilProcessEnds } from "./lanes.mjs";
 import { budget } from "./heavy-gate.mjs";
 import { runTied } from "./tied-run.mjs";
 
@@ -234,7 +234,7 @@ const proveInLanes = async ({ lanes, groups, report, stopRuns }) => {
 const main = async (argv) => {
   const { listFile, timeoutMinutes, lanes, prepare, command } = readCall(argv);
   const folder = makeStateFolder();
-  const lock = tryLock(join(folder, "lock"));
+  const lock = lockUntilProcessEnds(join(folder, "lock"));
   if (!lock) stop("another run of try-breaks is active in this worktree");
   const live = liveBreakIn(folder).restore();
   if (live) console.log(`restored ${live.file}, which a killed run left with the break "${live.name}"`);

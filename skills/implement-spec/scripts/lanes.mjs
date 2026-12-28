@@ -25,17 +25,19 @@ const envOutsideGit = Object.fromEntries(
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
 const zeroEnded = (output) => output.split("\0").filter(Boolean);
 
-// A path may hold "/", "\", or an escaped "\\", and Git Bash writes the drive C: as /c.
+const ANY_SEPARATORS = String.raw`[\\/]+`;
+
 const pathMover = (from, to) => {
   const windows = process.platform === "win32";
   const [drive, ...folders] = from.split(/[\\/]/);
   const [newDrive, ...newFolders] = to.split(/[\\/]/);
-  const start = windows ? `${drive}|/${drive[0]}` : "";
-  const path = folders.map((folder) => folder.replace(/[^\w]/g, "\\$&")).join("[\\\\/]+");
-  const mention = new RegExp(`(?<![\\w.-])(${start})([\\\\/]+)${path}(?![\\w.-])`, windows ? "gi" : "g");
+  const gitBashForm = (windowsDrive) => `/${windowsDrive[0].toLowerCase()}`;
+  const start = windows ? `${drive}|${gitBashForm(drive)}` : "";
+  const path = folders.map((folder) => folder.replace(/[^\w]/g, "\\$&")).join(ANY_SEPARATORS);
+  const mention = new RegExp(`(?<![\\w.-])(${start})(${ANY_SEPARATORS})${path}(?![\\w.-])`, windows ? "gi" : "g");
   return (text) =>
     text.replace(mention, (_, foundDrive, separator) =>
-      [foundDrive.startsWith("/") ? `/${newDrive[0].toLowerCase()}` : newDrive, ...newFolders].join(separator),
+      [foundDrive.startsWith("/") ? gitBashForm(newDrive) : newDrive, ...newFolders].join(separator),
     );
 };
 
@@ -45,8 +47,7 @@ const git = async (args, { cwd, env, input = "" }) => {
   return (await run).stdout;
 };
 
-// SQLite holds its lock through the OS, which drops it when the process dies, so a killed run leaves no stale lock.
-export const tryLock = (file) => {
+export const lockUntilProcessEnds = (file) => {
   const lock = new DatabaseSync(file);
   try {
     lock.exec("BEGIN EXCLUSIVE");
@@ -104,6 +105,15 @@ const fillLane = async ({ tree, snapshot, head, format, storeObjects, exclude })
 
 export const tail = (output) => output.trimEnd().split("\n").slice(-TAIL_LINES).join("\n").replace(/^/gm, "  ");
 
+const oneAtATime = () => {
+  let last = Promise.resolve();
+  return (step) => {
+    const ended = last.then(step);
+    last = ended.catch(() => {});
+    return ended;
+  };
+};
+
 const prepareLane = async ({ run, prepare, snapshot, stampFile }) => {
   const stamp = `${snapshot} ${prepare}`;
   if (!prepare || (existsSync(stampFile) && readFileSync(stampFile, "utf8") === stamp)) return;
@@ -140,13 +150,13 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
   const snapshot = await takeSnapshot({ root, store, index: join(pool, "indexes", hash(root)), files });
 
   let running = 0;
-  let newLanesReady = Promise.resolve();
+  const firstPrepareInTurn = oneAtATime();
   const room = async () => {
     while (running > 0 && freeMemoryMb() < RUN_MEMORY_MB) await new Promise((resolve) => setTimeout(resolve, MEMORY_POLL_MS));
   };
   const lanes = [];
   for (let number = 1; lanes.length < count && number <= LANES_PER_POOL; number += 1) {
-    const lock = tryLock(join(pool, `${number}.lock`));
+    const lock = lockUntilProcessEnds(join(pool, `${number}.lock`));
     if (!lock) continue;
     const home = join(pool, String(number));
     const tree = join(home, "tree");
@@ -169,11 +179,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
         const prepareWhenNeeded = async () => {
           if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile });
         };
-        if (!isNew) return prepareWhenNeeded();
-        // The disk limits a first install, so several at once end no sooner and only delay the first lane.
-        const ready = newLanesReady.then(prepareWhenNeeded);
-        newLanesReady = ready.catch(() => {});
-        return ready;
+        return isNew ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
       },
       close: () => lock.close(),
     });

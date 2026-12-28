@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 
 const POLL_MS = 5000;
 const LOCK_RETRY_MS = 25;
+const NESTED_GATE_STOP_MS = 2000;
 const LOCK_STALE_MS = 30 * 1000;
 const RUN_STALE_MS = 6 * 60 * 60 * 1000;
 const WAIT_STALE_MS = 12 * POLL_MS;
@@ -149,6 +150,14 @@ export const killTree = (child) => {
       process.kill(-child.pid, "SIGKILL");
     } catch {}
   }
+};
+
+export const stopTreeWithNestedGates = async (child) => {
+  if (process.platform !== "win32") {
+    process.kill(-child.pid, "SIGTERM");
+    await sleep(NESTED_GATE_STOP_MS);
+  }
+  killTree(child);
 };
 
 export const runGated = async ({ argv, cores, exclusive = false, timeoutMinutes = DEFAULT_TIMEOUT_MINUTES, stdio = "inherit" }) => {
