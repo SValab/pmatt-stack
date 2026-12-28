@@ -53,7 +53,7 @@ With worker machines, let the suite run on one of them, through the `exec` comma
 - Suite command: `node <multi-machine>/scripts/machine.mjs exec any -- "node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- <the Full run>"`
 ```
 
-`any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Take `<workers>` that every machine in `priority` can give. A gate that gets more than it has takes all of it. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
+`any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
 
 Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`.
 

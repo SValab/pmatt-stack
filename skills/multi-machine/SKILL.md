@@ -63,7 +63,7 @@ node <dir>/scripts/machine.mjs exec DANTE -- npm test
 - **How to write the command.** One argument is a line for Bash, such as `-- ". scripts/env.sh && npm test"`. Several arguments reach the command as they are. The command runs at the root of the repo, with the machine's `env` from the facts file, and without your own shell's variables. Its output comes back as one stream, on stdout. What `exec` itself says is on stderr.
 - **Put the worker's own gate in front** of a heavy command: `-- node <gate script> --cores 14 -- npm test`, with the script's path on that machine.
 - **Which machine.** `any` in place of the name takes the first worker in `priority` that has room, and else the lead's own machine. A machine with a `session` takes no commands, because the message to its session brings back no exit code.
-- **A shared resource.** With `--needs <slot>`, the command waits for a slot, finds its number in `MULTI_MACHINE_SLOT`, and gives it back when it ends. It first removes what an earlier job left there, as a job does.
+- **A shared resource.** With `--needs <slot>`, the command waits for a slot, finds its number in `MULTI_MACHINE_SLOT`, and gives it back when it ends. Let the command first remove what an earlier job left in the slot.
 
 | Exit code | What it means |
 |---|---|

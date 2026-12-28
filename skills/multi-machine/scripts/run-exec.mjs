@@ -11,6 +11,7 @@ import { bash, git, publish } from "./shell.mjs";
 
 const LOCK_STALE_MS = 30_000;
 const START_MS = 30_000;
+const KEEP_MS = 24 * 3_600_000;
 const here = import.meta.dirname;
 const jobs = dirname(here);
 const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
@@ -104,6 +105,13 @@ const takeTree = async () => {
   }
 };
 
+const deleteOldRuns = () => {
+  for (const name of readdirSync(jobs).filter((entry) => entry.startsWith("exec-"))) {
+    const heard = statSync(join(jobs, name, "heard"), { throwIfNoEntry: false });
+    if (heard && Date.now() - heard.mtimeMs > KEEP_MS) rmSync(join(jobs, name), { recursive: true, force: true });
+  }
+};
+
 const checkOut = (tree) => {
   const { repo, sha } = job.code;
   const bundle = join(here, "send.bundle");
@@ -129,7 +137,7 @@ const prepareState = (tree) => {
   return createHash("sha256").update(JSON.stringify([prepare, job.env, process.version, files])).digest("hex");
 };
 
-const preparedOnce = async (tree, env) => {
+const prepareWhenNeeded = async (tree, env) => {
   const stamp = git(["rev-parse", "--path-format=absolute", "--git-path", "multi-machine-prepared"], tree);
   const state = prepareState(tree);
   const isPrepared = existsSync(stamp) && readFileSync(stamp, "utf8") === state;
@@ -139,7 +147,7 @@ const preparedOnce = async (tree, env) => {
     const code = await start("prepare", job.code.prepare, { cwd: tree, env, log: openSync(log, "w") });
     if (code !== 0) throw new Error(`prepare ended with ${code}: ${readFileSync(log, "utf8").slice(-1500)}`);
   }
-  return { isPrepared, keep: () => writeFileSync(stamp, state) };
+  return () => writeFileSync(stamp, state);
 };
 
 const takeSlot = async (log) => {
@@ -161,11 +169,12 @@ const run = async () => {
   let result;
   try {
     const tree = await takeTree();
+    deleteOldRuns();
     checkOut(tree);
-    const prepared = job.code.prepare && await preparedOnce(tree, env);
+    const keepPrepared = job.code.prepare && await prepareWhenNeeded(tree, env);
     const slot = job.needs && await takeSlot(log);
     result = { code: await start("command", job.line, { cwd: tree, env: { ...env, ...(slot && { MULTI_MACHINE_SLOT: slot }) }, log }) };
-    if (result.code === 0) prepared?.keep();
+    if (result.code === 0) keepPrepared?.();
   } catch (error) {
     result = { failed: error.message };
   }
