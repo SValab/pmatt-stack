@@ -330,6 +330,7 @@ const commitToRun = (checkout, from) => {
 const exec = async (target, words) => {
   const machine = machineNamed(target);
   if (machine.session) fail(`${machine.name} starts its jobs through a session, which cannot give back a command's exit code`);
+  if (values.needs && !machine.slots[values.needs]) fail(`${machine.name} shares no ${values.needs}`);
   const { repo, checkout } = checkoutOf(values.repo);
   const sha = commitToRun(checkout, values.from);
   refuseWithoutRoom(machine);
@@ -338,9 +339,9 @@ const exec = async (target, words) => {
   mkdirSync(folder, { recursive: true });
   try {
     bundleFor(machine, repo, { [`refs/sent/${name}/tip`]: sha }, `${folder}/send.bundle`);
-    for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
+    for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "slot.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
     const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, ...facts.repos[repo] };
-    writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, env: { ...facts.env, ...machine.env }, code, leaseMs: LEASE_MS, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
+    writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, needs: values.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, leaseMs: LEASE_MS, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
     writeFileSync(join(folder, "heard"), "");
     ship(machine, [`${facts.jobs}/${name}`]);
   } finally {

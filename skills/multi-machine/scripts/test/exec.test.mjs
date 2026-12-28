@@ -30,8 +30,19 @@ const sh = (args, cwd) => {
 };
 const setUp = (t, change = {}) => {
   const root = mkdtempSync(join(tmpdir(), "exec-")).replaceAll("\\", "/");
-  t.after(() => rmSync(root, { recursive: true, maxRetries: 20, retryDelay: 250 }));
   const [lead, worker] = [`${root}/lead`, `${root}/worker`];
+  const started = [];
+  t.after(() => {
+    for (const child of started) child.kill("SIGKILL");
+    for (const jobs of [lead, worker].map((hub) => `${hub}/.setup/jobs`).filter(existsSync)) {
+      for (const name of readdirSync(jobs)) {
+        try {
+          process.kill(JSON.parse(readFileSync(`${jobs}/${name}/started.json`, "utf8")).pid, "SIGKILL");
+        } catch {}
+      }
+    }
+    rmSync(root, { recursive: true, maxRetries: 20, retryDelay: 250 });
+  });
   mkdirSync(`${lead}/docs/agents`, { recursive: true });
   mkdirSync(`${lead}/app`);
   mkdirSync(worker);
@@ -56,7 +67,7 @@ const setUp = (t, change = {}) => {
   const exec = (...args) => machine(["exec", ...args]);
   const start = (...args) => {
     const child = spawn(process.execPath, [script, "exec", ...args], { cwd: `${lead}/app`, env });
-    t.after(() => child.kill());
+    started.push(child);
     const run = { child, stdout: "", stderr: "" };
     for (const stream of ["stdout", "stderr"]) child[stream].on("data", (data) => { run[stream] += data; });
     run.ended = new Promise((resolve) => child.on("close", (status) => resolve(status)));
@@ -238,4 +249,22 @@ test("a run whose process on the worker dies gives no result", async (t) => {
   assert.match(run.stderr, /no result: the process that ran it on BOX died/);
   if (process.platform === "win32") await stopped(`${root}/beats`);
   else spawnSync("pkill", ["-9", "-f", `${root}/beat.mjs`]);
+});
+
+test("--needs gives the command a slot of a shared resource, and takes it back at the end", async (t) => {
+  const { root, lead, exec, start, machine } = setUp(t);
+  const first = start("BOX", "--needs", "stack", "--", `echo slot $MULTI_MACHINE_SLOT; ${holdUntil(`${root}/go`)}; exit 3`);
+  await until(() => /slot 1/.test(first.stdout), first);
+  assert.match(machine(["check", "BOX"], lead).stdout, /slot stack-1: exec-/);
+  assert.match(machine(["place", "27:stack", "28", "--lead", "none"], lead).stdout, /^27 -> waits$/m);
+  const second = start("BOX", "--needs", "stack", "--", "echo slot $MULTI_MACHINE_SLOT");
+  await new Promise((resolve) => setTimeout(resolve, 4000));
+  assert.equal(second.stdout, "", "it waits for the slot");
+  writeFileSync(`${root}/go`, "");
+  assert.equal(await first.ended, 3);
+  assert.equal(await second.ended, 0);
+  assert.equal(second.stdout, "slot 1\n");
+  const none = exec("BOX", "--needs", "printer", "--", "true");
+  assert.equal(none.status, 125);
+  assert.match(none.stderr, /BOX shares no printer/);
 });

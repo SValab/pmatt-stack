@@ -142,6 +142,16 @@ const preparedOnce = async (tree, env) => {
   return { isPrepared, keep: () => writeFileSync(stamp, state) };
 };
 
+const takeSlot = async (log) => {
+  running = spawn(process.execPath, [join(here, "slot.mjs"), "acquire", job.needs], { stdio: ["ignore", "pipe", log], windowsHide: true, detached: !onWindows });
+  let number = "";
+  running.stdout.setEncoding("utf8").on("data", (text) => { number += text; });
+  await once(running, "close");
+  running = undefined;
+  if (!number) throw new Error(`got no slot of ${job.needs}`);
+  return number.trim();
+};
+
 const run = async () => {
   mkdirSync(out);
   const started = Date.now();
@@ -153,11 +163,13 @@ const run = async () => {
     const tree = await takeTree();
     checkOut(tree);
     const prepared = job.code.prepare && await preparedOnce(tree, env);
-    result = { code: await start("command", job.line, { cwd: tree, env, log }) };
+    const slot = job.needs && await takeSlot(log);
+    result = { code: await start("command", job.line, { cwd: tree, env: { ...env, ...(slot && { MULTI_MACHINE_SLOT: slot }) }, log }) };
     if (result.code === 0) prepared?.keep();
   } catch (error) {
     result = { failed: error.message };
   }
+  if (job.needs) spawnSync(process.execPath, [join(here, "slot.mjs"), "release", job.needs], { stdio: "ignore", windowsHide: true });
   clearInterval(watch);
   closeSync(log);
   publish(out, { ...result, minutes: (Date.now() - started) / 60_000 });
