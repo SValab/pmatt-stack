@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, statfsSync } from "node:fs";
 import { availableParallelism, freemem, totalmem } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const LEASE_MARGIN_MS = 60_000;
@@ -41,12 +41,13 @@ const git = (args, cwd) => {
   if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr || run.error?.message}`);
   return run.stdout.trim();
 };
+const existing = (folder) => (existsSync(folder) ? folder : existing(dirname(folder)));
 const GB = (bytes) => Math.round(bytes / 2 ** 30);
 
 const actions = {
   check: ({ jobs, repos }) => {
     const folders = existsSync(jobs) ? readdirSync(jobs).filter((name) => existsSync(join(jobs, name, "job.json"))) : [];
-    const disk = statfsSync(jobs.slice(0, 3));
+    const disk = statfsSync(existing(jobs));
     const slots = existsSync(join(jobs, ".slots")) ? readdirSync(join(jobs, ".slots")).map((slot) => ({ slot, job: read(join(jobs, ".slots", slot, "owner.json"))?.job })) : [];
     const needs = (name) => read(join(jobs, name, "job.json"))?.needs ?? slots.find(({ job }) => job === name)?.slot.replace(/-\d+$/, "");
     return {
