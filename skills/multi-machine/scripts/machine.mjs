@@ -311,7 +311,7 @@ const exec = async (target, words) => {
   try {
     bundleFor(machine, repo, { [`refs/sent/${name}/tip`]: sha }, `${folder}/send.bundle`);
     for (const script of ["run-exec.mjs", "shell.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
-    const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, prepare: facts.repos[repo].prepare };
+    const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, ...facts.repos[repo] };
     writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, env: { ...facts.env, ...machine.env }, code, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
     ship(machine, [`${facts.jobs}/${name}`]);
   } finally {

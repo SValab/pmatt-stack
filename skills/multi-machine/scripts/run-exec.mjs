@@ -1,8 +1,9 @@
 // Runs one command of machine.mjs exec on its machine: node run-exec.mjs <bytes of output that the lead has>
 // The first call starts "node run-exec.mjs run" as a process of its own, so the command outlives a dropped connection.
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { bash, git, publish } from "./shell.mjs";
 
@@ -33,7 +34,38 @@ const checkOut = (tree) => {
   const { repo, sha } = job.code;
   const bundle = join(here, "send.bundle");
   if (existsSync(bundle)) git(["fetch", "-q", bundle, `refs/sent/${job.name}/tip`], repo);
-  git(["worktree", "add", "-q", "--detach", tree, sha], repo);
+  // Without this ref, the next bundle would send every commit that is on no branch there again.
+  git(["update-ref", `refs/exec/${basename(tree)}`, sha], repo);
+  const withoutHooks = ["-c", `core.hooksPath=${join(here, "no-hooks")}`];
+  if (!existsSync(join(tree, ".git"))) {
+    rmSync(tree, { recursive: true, force: true });
+    git(["worktree", "prune"], repo);
+    git([...withoutHooks, "worktree", "add", "-q", "--detach", tree, sha], repo);
+    return;
+  }
+  // A command that was ended while git ran leaves this lock, and only this run uses the worktree now.
+  rmSync(git(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], tree), { force: true });
+  git([...withoutHooks, "checkout", "-q", "--force", "--detach", sha], tree);
+  git(["clean", "-ffdq"], tree);
+};
+
+const prepareState = (tree) => {
+  const { prepare, prepareReads = ["."] } = job.code;
+  const files = git(["ls-files", "--stage", "--error-unmatch", "--", ...prepareReads], tree);
+  return createHash("sha256").update(JSON.stringify([prepare, job.env, process.version, files])).digest("hex");
+};
+
+const preparedOnce = async (tree, env) => {
+  const stamp = git(["rev-parse", "--path-format=absolute", "--git-path", "multi-machine-prepared"], tree);
+  const state = prepareState(tree);
+  const isPrepared = existsSync(stamp) && readFileSync(stamp, "utf8") === state;
+  rmSync(stamp, { force: true });
+  if (!isPrepared) {
+    const log = join(out, "prepare.log");
+    const code = await start("prepare", job.code.prepare, { cwd: tree, env, log: openSync(log, "w") });
+    if (code !== 0) throw new Error(`prepare ended with ${code}: ${readFileSync(log, "utf8").slice(-1500)}`);
+  }
+  return { isPrepared, keep: () => writeFileSync(stamp, state) };
 };
 
 const run = async () => {
@@ -46,12 +78,9 @@ const run = async () => {
   let result;
   try {
     checkOut(tree);
-    if (job.code.prepare) {
-      const prepareLog = join(out, "prepare.log");
-      const code = await start("prepare", job.code.prepare, { cwd: tree, env, log: openSync(prepareLog, "w") });
-      if (code !== 0) throw new Error(`prepare ended with ${code}: ${readFileSync(prepareLog, "utf8").slice(-1500)}`);
-    }
+    const prepared = job.code.prepare && await preparedOnce(tree, env);
     result = { code: await start("command", job.line, { cwd: tree, env, log }) };
+    if (result.code === 0) prepared?.keep();
   } catch (error) {
     result = { failed: error.message };
   }

@@ -79,3 +79,30 @@ test("exec runs the lead's last commit on the worker, and ends with the command'
   assert.deepEqual(readdirSync(`${worker}/.setup/jobs`), []);
 });
 
+test("a second run uses the same worktree, without what the first one left there", (t) => {
+  const { exec, commit } = setUp(t);
+  exec("BOX", "--", "echo x > left.txt; echo x > .gitignore; echo cached >> prepared.txt");
+  commit("new.txt");
+  assert.equal(exec("BOX", "--", "basename $(pwd); ls -A; tr -d '\\r' < .gitignore").stdout, "exec-1\n.git\n.gitignore\nnew.txt\nprepared.txt\nprepared.txt\n");
+  assert.equal(exec("BOX", "--", "node", "-e", "console.log(process.argv[1])", "a 'b' $HOME").stdout, "a 'b' $HOME\n", "several arguments reach the command as they are");
+});
+
+test("prepare runs again only when a file it reads changed, or after a command that failed", (t) => {
+  const { exec, commit } = setUp(t, { repo: { prepareReads: ["*.lock"] } });
+  const prepared = (command = "true") => exec("BOX", "--", `grep -c ran prepared.txt; ${command}`).stdout.trim();
+  commit("a.lock");
+  assert.equal(prepared(), "1");
+  commit("code.txt");
+  assert.equal(prepared(), "1", "no lock file changed");
+  commit("a.lock", "newer");
+  assert.equal(prepared("exit 1"), "2", "the lock file changed");
+  assert.equal(prepared(), "3", "the command before it failed, and may have left a half-done install");
+});
+
+test("without prepareReads, prepare runs for each new commit", (t) => {
+  const { exec, commit } = setUp(t);
+  const prepared = () => exec("BOX", "--", "grep -c ran prepared.txt").stdout.trim();
+  assert.deepEqual([prepared(), prepared()], ["1", "1"]);
+  commit("code.txt");
+  assert.equal(prepared(), "2");
+});
