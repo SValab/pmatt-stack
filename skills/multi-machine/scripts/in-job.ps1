@@ -1,6 +1,4 @@
-# Runs a script in a Windows job object: powershell -File in-job.ps1 <pid of the runner> <program> <script>
-# When this process or the runner ends, Windows ends every process that the script started.
-# taskkill /T is not enough: Git Bash replaces a process instead of starting a child, and that cuts the tree.
+# taskkill /T misses processes: Git Bash replaces a process instead of starting a child, and that cuts the tree. A job object holds them all.
 param([int]$RunnerPid, [string]$Program, [string]$Script)
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @"

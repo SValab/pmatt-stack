@@ -1,5 +1,3 @@
-// Runs one command of machine.mjs exec on its machine: node run-exec.mjs <bytes of output that the lead has>
-// The first call starts "node run-exec.mjs run" as a process of its own, so the command outlives a dropped connection.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -9,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { timesFor } from "./lease.mjs";
 import { bash, git, publish } from "./shell.mjs";
 
+const USAGE = "usage: node run-exec.mjs run | <bytes of output that the lead already has>";
 const LOCK_STALE_MS = 30_000;
 const START_MS = 30_000;
 const KEEP_MS = 24 * 3_600_000;
@@ -23,7 +22,6 @@ const onWindows = process.platform === "win32";
 const { heartbeatMs, silentMs } = timesFor(job.leaseMs);
 
 const killTree = ({ pid }) => {
-  // On Windows, in-job.ps1 takes everything it started with it.
   if (onWindows) return process.kill(pid, "SIGKILL");
   const processes = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).stdout.trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number));
   const tree = [pid];
@@ -128,8 +126,8 @@ const checkOut = (tree) => {
   const { repo, sha } = job.code;
   const bundle = join(here, "send.bundle");
   if (existsSync(bundle)) git(["fetch", "-q", bundle, `refs/sent/${job.name}/tip`], repo);
-  // Without this ref, the next bundle would send every commit that is on no branch there again.
-  git(["update-ref", `refs/exec/${basename(tree)}`, sha], repo);
+  const refThatTheNextBundleBuildsOn = `refs/exec/${basename(tree)}`;
+  git(["update-ref", refThatTheNextBundleBuildsOn, sha], repo);
   const withoutHooks = ["-c", `core.hooksPath=${join(here, "no-hooks")}`];
   if (!existsSync(join(tree, ".git"))) {
     rmSync(tree, { recursive: true, force: true });
@@ -137,8 +135,8 @@ const checkOut = (tree) => {
     git([...withoutHooks, "worktree", "add", "-q", "--detach", tree, sha], repo);
     return;
   }
-  // A command that was ended while git ran leaves this lock, and only this run uses the worktree now.
-  rmSync(git(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], tree), { force: true });
+  const lockOfAnEndedGit = git(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], tree);
+  rmSync(lockOfAnEndedGit, { force: true });
   git([...withoutHooks, "checkout", "-q", "--force", "--detach", sha], tree);
   git(["clean", "-ffdq"], tree);
 };
@@ -243,5 +241,10 @@ const follow = async (offset) => {
   }
 };
 
-if (process.argv[2] === "run") await run();
-else await follow(Number(process.argv[2]));
+const [mode] = process.argv.slice(2);
+if (mode === "run") await run();
+else if (/^\d+$/.test(mode)) await follow(Number(mode));
+else {
+  console.error(USAGE);
+  process.exitCode = 2;
+}

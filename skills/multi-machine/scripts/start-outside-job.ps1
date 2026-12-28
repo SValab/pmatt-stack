@@ -1,4 +1,3 @@
-# Starts a program that outlives this SSH session: powershell -File start-outside-job.ps1 <command line>
 # Windows OpenSSH runs a session in a job object that ends all its processes with the connection. A process leaves it
 # only when it is started with CREATE_BREAKAWAY_FROM_JOB, and Node has no option for that flag.
 param([string]$CommandLine)

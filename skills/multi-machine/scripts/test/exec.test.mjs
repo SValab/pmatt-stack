@@ -7,20 +7,18 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
-// The files "off" and "cut" beside it stand for a machine that is off and for a connection that drops once.
-// "session.ps1" makes it end every process of a session with the connection, as Windows OpenSSH does.
 const FAKE_SSH = `import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-const [off, cut, session] = ["off", "cut", "session.ps1"].map((name) => import.meta.dirname + "/" + name);
-if (existsSync(off)) process.exit(255);
+const [machineIsOff, dropsOnce, session] = ["off", "cut", "session.ps1"].map((name) => import.meta.dirname + "/" + name);
+if (existsSync(machineIsOff)) process.exit(255);
 const command = process.argv.at(-1).split(" ");
 const inSession = existsSync(session) && command[1].endsWith("run-exec.mjs");
 const [program, ...args] = inSession ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", session, String(process.pid), command[0], command.slice(1).join(" ")] : command;
 const child = spawn(program, args, { stdio: "inherit" });
 child.on("exit", (code) => process.exit(code ?? 1));
 setInterval(() => {
-  if (!existsSync(off) && !existsSync(cut)) return;
-  rmSync(cut, { force: true });
+  if (!existsSync(machineIsOff) && !existsSync(dropsOnce)) return;
+  rmSync(dropsOnce, { force: true });
   child.kill("SIGKILL");
   process.exit(255);
 }, 50);
