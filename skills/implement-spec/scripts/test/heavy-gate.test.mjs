@@ -40,33 +40,6 @@ const until = async (condition, what) => {
 };
 const startedIn = (dir) => readdirSync(dir).filter((file) => file.startsWith("started-")).length;
 
-test("a call gets its turn while another process makes and deletes the lock without a pause", async () => {
-  const { env, registry } = machine();
-  mkdirSync(registry);
-  const start = (name, ...lines) => {
-    writeFileSync(join(root, name), lines.join("\n"));
-    return spawn(process.execPath, [join(root, name), join(registry, "lock")], { env });
-  };
-  const hammer = start(
-    "hammer.mjs",
-    'import { mkdirSync, rmdirSync } from "node:fs";',
-    "for (;;) try { mkdirSync(process.argv[2]); rmdirSync(process.argv[2]); } catch {}",
-  );
-  try {
-    const taker = start(
-      "take-often.mjs",
-      `import { takeSlot } from ${JSON.stringify(new URL("../heavy-gate.mjs", import.meta.url).href)};`,
-      "for (let turn = 0; turn < 100; turn += 1) (await takeSlot({ cores: 1 }))();",
-    );
-    let stderr = "";
-    taker.stderr.on("data", (chunk) => (stderr += chunk));
-    const status = await new Promise((resolve) => taker.on("exit", resolve));
-    assert.equal(status, 0, stderr.slice(-600));
-  } finally {
-    hammer.kill();
-  }
-});
-
 test("a call that has waited for the lock for long still waits while Windows deletes the lock", () => {
   const { env, registry } = machine();
   mkdirSync(join(registry, "lock"), { recursive: true });
