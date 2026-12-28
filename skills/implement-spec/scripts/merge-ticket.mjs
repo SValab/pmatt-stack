@@ -106,7 +106,13 @@ const mergesOf = (tickets, head) => {
 
 const logOf = (job, entry) => join(dirname(resolve(job.runLog)), "suite-logs", `${entry.ticket}-${short(entry.sha)}.log`);
 
+const refuseNewerCommits = ({ sha, passed }, now) => {
+  if (now === sha) return;
+  throw new MergeError(`HEAD moved from ${short(sha)} to ${short(now)} while finish ran, so nothing was recorded or pushed. Take the newer commits off the branch, and run finish again${passed ? ` with --passed ${short(sha)}` : ""}.`);
+};
+
 const runSuite = async (job, entry) => {
+  const sha = gitValue("rev-parse", "HEAD");
   const log = logOf(job, entry);
   mkdirSync(dirname(log), { recursive: true });
   const fd = openSync(log, "w");
@@ -123,7 +129,9 @@ const runSuite = async (job, entry) => {
   if (status === NO_RESULT) throw new MergeError(`The suite gave no result (exit ${NO_RESULT}), so nothing was recorded or pushed. Run finish again. Log ${log}:\n${readFileSync(log, "utf8").trim().split("\n").slice(-5).join("\n")}`);
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   const suite = status === 0 ? "pass" : timedOut ? `fail (timed out after ${job.timeoutMinutes} min)` : `fail (exit ${status})`;
-  return { passed: status === 0, minutes, log, suite };
+  const run = { sha, passed: status === 0, minutes, log, suite };
+  refuseNewerCommits(run, gitValue("rev-parse", "HEAD"));
+  return run;
 };
 
 const changedFiles = () => git("diff", "--name-only").out.split("\n").filter(Boolean);
@@ -143,25 +151,23 @@ const confirmFormal = (command, logFile, gateName, sha) => {
   if (!moved.length) return { note: "sync commits already current" };
   const committed = git("commit", "-q", "-m", `Confirm formal checks at ${sha}`, "--", ...moved);
   if (!committed.ok) return { problem: `confirm commit failed: ${committed.out}` };
-  return { note: `sync commits moved to ${sha} in ${gitValue("rev-parse", "--short=7", "HEAD")}` };
+  return { hasCommitted: true, note: `sync commits moved to ${sha} in ${gitValue("rev-parse", "--short=7", "HEAD")}` };
 };
 
 const settle = (job, merges, run) => {
   const last = merges.at(-1);
   const sha = short(last.sha);
-  const shared = run.passed ? [] : [`suite failed, log ${run.log}`];
-  const notes = [];
-  if (job.confirm !== "none") {
-    const confirmed = confirmFormal(job.confirm, run.log.replace(/\.log$/, "-confirm.log"), job.branch, sha);
-    if (confirmed.problem) shared.push(confirmed.problem);
-    else notes.push(confirmed.note);
-  }
+  const confirmed = job.confirm === "none" ? {} : confirmFormal(job.confirm, run.log.replace(/\.log$/, "-confirm.log"), job.branch, sha);
+  const shared = [...(run.passed ? [] : [`suite failed, log ${run.log}`]), ...(confirmed.problem ? [confirmed.problem] : [])];
+  const notes = confirmed.note ? [confirmed.note] : [];
+  const tip = gitValue("rev-parse", "HEAD");
+  refuseNewerCommits(run, confirmed.hasCommitted ? gitValue("rev-parse", `${tip}^`) : tip);
   const rows = merges.map((entry) => {
     const [suite, minutes] = entry === last ? [run.suite, run.minutes] : [`pass (batch ${sha})`, "0"];
     const recorded = node("run-log.mjs", job.runLog, "add-merge", entry.ticket, entry.ticketBranch, entry.kind, short(entry.sha), suite, minutes);
     return { entry, suite, minutes, recorded: recorded.ok ? [] : [`run log not updated: ${recorded.out}`] };
   });
-  const pushed = job.remote === "none" ? { ok: true } : git("push", job.remote, job.branch);
+  const pushed = job.remote === "none" ? { ok: true } : git("push", job.remote, `${tip}:refs/heads/${job.branch}`);
   const pushProblems = pushed.ok ? [] : [`push to ${job.remote} failed: ${pushed.out}`];
   const pushNote = job.remote === "none" ? "no remote" : `pushed to ${job.remote}`;
   return rows.map(({ entry, suite, minutes, recorded }) => {
@@ -234,7 +240,7 @@ const finish = async (args) => {
   );
   const last = merges.at(-1);
   const tested = passed !== null && git("rev-parse", `${passed}^{commit}`).out === head;
-  const run = tested ? { passed: true, minutes: "0", log: logOf(job, last), suite: `skipped (passed at ${short(head)})` } : await runSuite(job, last);
+  const run = tested ? { sha: head, passed: true, minutes: "0", log: logOf(job, last), suite: `skipped (passed at ${short(head)})` } : await runSuite(job, last);
   const results = run.passed || merges.length === 1 ? settle(job, merges, run) : await bisect(job, merges, run);
   for (const { line } of results) console.log(line);
   return results.every(({ ok }) => ok) ? 0 : 1;

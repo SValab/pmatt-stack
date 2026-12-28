@@ -209,6 +209,39 @@ process.exit(onBranch && process.argv[2] === "fails-first" ? 1 : 125);
   }
 });
 
+test("a commit that lands while finish runs stays on the branch, and finish records and pushes nothing", async (t) => {
+  const lateCommit = join(root, "late.mjs");
+  writeFileSync(lateCommit, `import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+writeFileSync("late.txt", "x");
+for (const args of [["add", "late.txt"], ["commit", "-qm", "late"]]) spawnSync("git", args);
+if (process.argv[2] === "sync") writeFileSync("a.txt", "moved sync commit");
+process.exit(process.argv[2] === "fail" ? 1 : 0);
+`);
+  for (const [name, suite, confirm, again] of [
+    ["beside a suite that passes", `node "${lateCommit}"`, "none", / with --passed [0-9a-f]{7}\.$/],
+    ["beside a suite that fails", `node "${lateCommit}" fail`, "none", /run finish again\.$/],
+    ["beside a confirm command that moves nothing", `node "${passSuite}"`, `node "${lateCommit}"`, / with --passed [0-9a-f]{7}\.$/],
+    ["beside a confirm command that moves a sync commit", `node "${passSuite}"`, `node "${lateCommit}" sync`, / with --passed [0-9a-f]{7}\.$/],
+  ]) {
+    await t.test(name, () => {
+      const { repo, bare, worktrees, batch, runLog } = setup({ tickets: 2 });
+      writeFileSync(runLog, LOG(`- Remote: origin\n- Suite command: ${suite}\n- Confirm command: ${confirm}`));
+      worktrees.forEach((worktree, i) => commit(worktree, `t${i + 1}.txt`, "t\n"));
+      run(repo, "merge", "int-01-x", "int-02-x");
+      const [tested, pushed] = [git(repo, "rev-parse", "--short=7", "HEAD"), git(bare, "rev-parse", "int")];
+      const finished = run(repo, "finish", runLog, ...batch);
+      assert.equal(git(bare, "rev-parse", "int"), pushed);
+      assert.deepEqual(mergesRows(runLog), []);
+      assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [true, true]);
+      const late = git(repo, "log", "--format=%h", "--abbrev=7", "--grep=^late$", "int");
+      assert.equal(finished.status, 1);
+      assert.match(finished.stderr, new RegExp(`HEAD moved from ${tested} to ${late} while finish ran, so nothing was recorded or pushed\\.`));
+      assert.match(finished.stderr.trim(), again);
+    });
+  }
+});
+
 test("a suite with 0 cores takes its own cores, so finish neither gates nor times it", () => {
   const slowSuite = join(root, "slow.mjs");
   writeFileSync(slowSuite, "setTimeout(() => {}, 1500);\n");
