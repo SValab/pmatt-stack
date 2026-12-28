@@ -208,7 +208,7 @@ const proveInLanes = async ({ lanes, groups, report, stopRuns }) => {
       return other && prove(other);
     };
 
-    await lane.makeReady();
+    await lane.makeReady(() => unproven.length || needsLane());
     do await lane.room();
     while (await nextStep());
   };

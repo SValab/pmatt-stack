@@ -140,6 +140,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
   const snapshot = await takeSnapshot({ root, store, index: join(pool, "indexes", hash(root)), files });
 
   let running = 0;
+  let newLanesReady = Promise.resolve();
   const room = async () => {
     while (running > 0 && freeMemoryMb() < RUN_MEMORY_MB) await new Promise((resolve) => setTimeout(resolve, MEMORY_POLL_MS));
   };
@@ -151,6 +152,8 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
     const tree = join(home, "tree");
     mkdirSync(tree, { recursive: true });
     const runInLane = laneRunner({ root, tree, cwd, logFile: join(home, "output.log"), timeoutMinutes, signal });
+    const stampFile = join(home, "prepared");
+    const isNew = !existsSync(stampFile);
     const run = async (argv) => {
       running += 1;
       const result = await runInLane(argv);
@@ -161,9 +164,16 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
       tree,
       room,
       run,
-      makeReady: async () => {
+      makeReady: async (isNeeded) => {
         await fillLane({ tree, snapshot, head, format, storeObjects: join(store, ".git", "objects"), exclude });
-        await prepareLane({ run, prepare, snapshot, stampFile: join(home, "prepared") });
+        const prepareWhenNeeded = async () => {
+          if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile });
+        };
+        if (!isNew) return prepareWhenNeeded();
+        // The disk limits a first install, so several at once end no sooner and only delay the first lane.
+        const ready = newLanesReady.then(prepareWhenNeeded);
+        newLanesReady = ready.catch(() => {});
+        return ready;
       },
       close: () => lock.close(),
     });
