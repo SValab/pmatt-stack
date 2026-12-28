@@ -128,3 +128,54 @@ test("two runs at once use a worktree each, and count as jobs until they end", a
   assert.deepEqual(await Promise.all(runs.map(({ ended }) => ended)), [0, 0]);
   assert.doesNotMatch(machine(["check", "BOX"], lead).stdout, /job exec/);
 });
+
+test("a run whose command gave no result ends with 125 and says why", (t) => {
+  const { root, exec } = setUp(t);
+  const refused = (args, reason) => {
+    const { status, stdout, stderr } = exec(...args);
+    assert.deepEqual([status, stdout], [125, ""], stderr);
+    assert.match(stderr, new RegExp(`^exec: the command gave no result: ${reason}`, "m"));
+  };
+  refused(["RELAY", "--", "true"], "RELAY starts its jobs through a session");
+  refused(["NOBODY", "--", "true"], "unknown machine NOBODY");
+  refused(["BOX", "true"], "put the command after --");
+  refused(["BOX", "--typo", "--", "true"], "Unknown option '--typo'");
+  refused(["BOX", "--from", "gone", "--", "true"], "git rev-parse");
+  writeFileSync(`${root}/off`, "");
+  refused(["BOX", "--", "true"], "BOX takes no job now: no answer from BOX");
+  rmSync(`${root}/off`);
+  const { status, stderr } = exec("BOX", "--", "exit 125");
+  assert.equal(status, 1, "a command that itself ends with 125 is a failed command");
+  assert.match(stderr, /the command ended with 125/);
+});
+
+test("a failed prepare gives no result, and shows what prepare printed", (t) => {
+  const { exec } = setUp(t, { repo: { prepare: "echo no such package; exit 3" } });
+  const { status, stderr } = exec("BOX", "--", "true");
+  assert.equal(status, 125);
+  assert.match(stderr, /no result: prepare ended with 3: no such package/);
+});
+
+test("exec refuses uncommitted work, unless --from names the commit to run", (t) => {
+  const { lead, exec, commit } = setUp(t);
+  commit("new.txt", "committed");
+  writeFileSync(`${lead}/app/new.txt`, "edited");
+  writeFileSync(`${lead}/app/untracked.txt`, "x");
+  const refused = exec("BOX", "--", "true");
+  assert.equal(refused.status, 125);
+  assert.match(refused.stderr, /has uncommitted work, which the run would leave out[^]*M new.txt\n\?\? untracked.txt[^]*--from HEAD/);
+  assert.equal(exec("BOX", "--from", "HEAD", "--", "cat new.txt; ls untracked.txt 2>/dev/null").stdout, "committed");
+  assert.equal(exec("BOX", "--from", "HEAD~1", "--", "ls").stdout, "prepared.txt\n");
+});
+
+test("exec works from a worktree in any folder, and from the project folder with --repo", (t) => {
+  const { root, lead, worker, machine, commit } = setUp(t);
+  commit("new.txt");
+  sh(["worktree", "add", "-q", "--detach", `${root}/elsewhere`, "HEAD~1"], `${lead}/app`);
+  mkdirSync(`${root}/elsewhere/docs/agents`, { recursive: true });
+  writeFileSync(`${root}/elsewhere/docs/agents/machines.md`, "a copy that git holds, which is not the project's");
+  assert.equal(machine(["exec", "BOX", "--from", "HEAD", "--", "ls"], `${root}/elsewhere`).stdout, "prepared.txt\n");
+  assert.equal(machine(["exec", "BOX", "--repo", "app", "--", "ls"], lead).stdout, "new.txt\nprepared.txt\n");
+  assert.equal(machine(["exec", "BOX", "--", "ls"], lead).status, 125, "the project folder is no repo here");
+  assert.ok(existsSync(`${worker}/.worktrees/app/exec-1/new.txt`));
+});

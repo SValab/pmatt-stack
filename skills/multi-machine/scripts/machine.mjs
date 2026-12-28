@@ -33,11 +33,13 @@ const LONGEST_FAILED_LOGIN_MS = 60_000;
 
 const scripts = import.meta.dirname;
 const isExec = process.argv[2] === "exec";
+// docker run ends with 125 too when docker itself fails, and git bisect run skips such a commit.
 const NO_RESULT = 125;
 const fail = (message) => {
   console.error(isExec ? `exec: the command gave no result: ${message}` : message);
   process.exit(isExec ? NO_RESULT : 1);
 };
+process.on("uncaughtException", (error) => fail(error.message));
 const git = (args, cwd, input) => {
   const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
   if (run.status !== 0) throw new Error(`git ${args.slice(0, 4).join(" ")}: ${run.stderr || run.error?.message}`);
@@ -53,9 +55,10 @@ const projectOf = (folder) => {
 };
 const commonGitFolder = (folder) => git(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder);
 const here = process.cwd().replaceAll("\\", "/");
-const home = isExec ? projectOf(here) : here;
+const isLinkedWorktree = isExec && gitOk(["rev-parse"], here) && git(["rev-parse", "--absolute-git-dir"], here) !== commonGitFolder(here);
+const home = !isExec ? here : !isLinkedWorktree ? projectOf(here) : projectOf(dirname(git(["rev-parse", "--show-toplevel"], here))) ?? projectOf(dirname(commonGitFolder(here)));
 const doc = join(home ?? here, FACTS_FILE);
-if (!existsSync(doc)) fail(`no docs/agents/machines.md in ${here}`);
+if (!existsSync(doc)) fail(`no docs/agents/machines.md in ${here}${isExec ? " or above it" : ""}`);
 const block = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(doc, "utf8"));
 if (!block) fail("docs/agents/machines.md has no json block");
 const facts = JSON.parse(block[1]);
@@ -307,11 +310,27 @@ const wait = (machine, name, quietMinutes) => {
 
 const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
 
+const checkoutOf = (repo) => {
+  const names = Object.keys(facts.repos ?? {});
+  const common = gitOk(["rev-parse"], here) && commonGitFolder(here);
+  const repoHere = names.find((name) => gitOk(["rev-parse"], `${home}/${name}`) && commonGitFolder(`${home}/${name}`) === common);
+  const chosen = repo ?? repoHere;
+  if (!names.includes(chosen)) fail(`run exec in a checkout of the repo, or give --repo one of: ${names.join(", ")}`);
+  return { repo: chosen, checkout: chosen === repoHere ? here : `${home}/${chosen}` };
+};
+
+const commitToRun = (checkout, from) => {
+  const uncommitted = from ? "" : git(["status", "--porcelain"], checkout);
+  if (uncommitted) fail(`${checkout} has uncommitted work, which the run would leave out. Commit it, or run the last commit without it by adding --from HEAD:\n${uncommitted}`);
+  return git(["rev-parse", "--verify", `${from ?? "HEAD"}^{commit}`], checkout);
+};
+
 const exec = async (target, words) => {
   const machine = machineNamed(target);
+  if (machine.session) fail(`${machine.name} starts its jobs through a session, which cannot give back a command's exit code`);
+  const { repo, checkout } = checkoutOf(values.repo);
+  const sha = commitToRun(checkout, values.from);
   refuseWithoutRoom(machine);
-  const repo = Object.keys(facts.repos).find((name) => commonGitFolder(`${home}/${name}`) === commonGitFolder(here));
-  const sha = git(["rev-parse", "HEAD"], here);
   const name = `exec-${sha.slice(0, 7)}-${Date.now().toString(36)}-${process.pid}`;
   const folder = `${home}/${facts.jobs}/${name}`;
   mkdirSync(folder, { recursive: true });
@@ -327,7 +346,7 @@ const exec = async (target, words) => {
   const ended = await follow((received) => [sshCommand, ...sshArgs, machine.ssh, `node ${machine.jobs}/${name}/run-exec.mjs ${received}`]);
   if (ended.failed) fail(ended.failed);
   console.error(`exec: on ${machine.name} the command ended with ${ended.code} after ${ended.minutes.toFixed(1)} min`);
-  process.exitCode = ended.code;
+  process.exitCode = ended.code === NO_RESULT || ended.code !== (ended.code & 255) ? 1 : ended.code;
 };
 
 const dash = isExec ? process.argv.indexOf("--") : -1;
@@ -346,7 +365,8 @@ const thisMachine = Object.keys(facts.machines).find((key) => key.toLowerCase() 
 if (["place", "run"].includes(command) && facts.machines[thisMachine]?.ssh) fail(`${thisMachine} is a worker. Only ${Object.keys(facts.machines).find((key) => !facts.machines[key].ssh)} hands out jobs`);
 try {
   if (command === "check") check(positionals.slice(1));
-  else if (command === "exec" && target && dash !== -1) await exec(target, process.argv.slice(dash + 1));
+  else if (isExec && (dash === -1 || dash === process.argv.length - 1)) fail("put the command after --, as in: exec <machine> -- <command> [args...]");
+  else if (isExec && target) await exec(target, process.argv.slice(dash + 1));
   else if (command === "place" && target && values.lead) place(positionals.slice(1).map(jobFrom), values.lead.filter((job) => job !== "none").map(jobFrom));
   else if (command === "run" && name) {
     const machine = machineNamed(target);
