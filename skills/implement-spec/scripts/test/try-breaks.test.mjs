@@ -281,6 +281,19 @@ const bytesIn = (dir) =>
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
 
+test("a list with room for lanes goes into lanes only with --tests-share-nothing", () => {
+  const breaks = ["3", "4", "5", "6", "7", "8"].map((factor) => breakOf({ name: factor, replace: `n * ${factor}` }));
+  const ranInTheTree = [["--tests-share-nothing"], []].map((flags) => {
+    const dir = worktree();
+    const folders = join(mkdtempSync(join(root, "folders-")), "log");
+    writeFileSync(join(dir, "where.mjs"), `import { appendFileSync, realpathSync } from "node:fs";\nappendFileSync(process.env.FOLDERS, realpathSync.native(".") + "\\n");\nawait import("./check.mjs");\n`);
+    const command = ["node", gate, "--cores", "1", "--", "node", "where.mjs"];
+    assert.equal(tryAndCheckRestored(dir, breaks, { flags, command, env: { FOLDERS: folders, HEAVY_GATE_CORES: "8" } }).status, 0);
+    return readFileSync(folders, "utf8").trim().split("\n").map((folder) => folder === realpathSync.native(dir));
+  });
+  assert.deepEqual(ranInTheTree.map((runs) => [...new Set(runs)]), [[false], [true]]);
+});
+
 test("a lane holds the working tree byte for byte, work that no commit holds included, and leaves no trace in the repo", () => {
   const dir = worktree();
   const git = (...args) => {
@@ -480,10 +493,12 @@ test("lanes that no call used for a week are deleted, and what their links lead 
   });
   tryInLanes();
   assert.deepEqual([existsSync(unused), existsSync(join(used, "lane", "link", "package.txt")), existsSync(join(kept, "package.txt"))], [false, true, true]);
-  const own = readdirSync(lanesFolder).filter((name) => name !== "used").map((name) => join(lanesFolder, name));
-  for (const pool of own) utimesSync(pool, new Date(0), new Date(0));
+  for (const pool of readdirSync(lanesFolder).filter((name) => name !== "used").map((name) => join(lanesFolder, name))) {
+    writeFileSync(join(pool, "mark"), "");
+    utimesSync(pool, new Date(0), new Date(0));
+  }
   tryInLanes();
-  assert.equal(readdirSync(lanesFolder).length, 2);
+  assert.deepEqual(readdirSync(lanesFolder).map((name) => existsSync(join(lanesFolder, name, "mark"))).sort(), [false, true]);
 });
 
 test("lanes still work after git deleted a file's content that only they still know", () => {

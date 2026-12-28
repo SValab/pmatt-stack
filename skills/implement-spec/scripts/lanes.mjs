@@ -20,7 +20,8 @@ const SPOILED = "spoiled";
 const RAW_BYTES = "* -text !filter !ident !working-tree-encoding\n";
 const OWN_CONFIG = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tfsmonitor = false\n";
 
-export const LANES_FOLDER = join(realpathSync.native(tmpdir()), "pmatt-try-breaks");
+const ofThisUser = process.getuid ? `-${process.getuid()}` : "";
+export const LANES_FOLDER = join(realpathSync.native(tmpdir()), `pmatt-try-breaks${ofThisUser}`);
 
 const envOutsideGit = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)$/.test(name)),
@@ -160,7 +161,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
   const head = await git(["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: root }).then((sha) => sha.trim(), () => undefined);
   const pool = join(LANES_FOLDER, hash(common));
   const store = join(pool, "snapshots", hash(root));
-  mkdirSync(pool, { recursive: true });
+  mkdirSync(pool, { recursive: true, mode: 0o700 });
   utimesSync(pool, new Date(), new Date());
   deleteUnusedPools();
   const takeOwnSnapshot = () => takeSnapshot({ root, store, repo: { format, objects }, files });
