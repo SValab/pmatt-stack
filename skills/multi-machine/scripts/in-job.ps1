@@ -1,4 +1,4 @@
-# taskkill /T misses processes: Git Bash replaces a process instead of starting a child, and that cuts the tree. A job object holds them all.
+# taskkill /T misses processes: on "exec", Git Bash starts a new process and ends the old one, and that cuts the tree. A job object holds them all.
 param([int]$RunnerPid, [string]$Program, [string]$Script)
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @"

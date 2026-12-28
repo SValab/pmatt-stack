@@ -39,7 +39,6 @@ const RECONNECT_MS = Math.min(RETRY_MS, 5000);
 
 const scripts = import.meta.dirname;
 const isExec = process.argv[2] === "exec";
-// docker run ends with 125 too when docker itself fails, and git bisect run skips such a commit.
 const NO_RESULT = 125;
 const fail = (message) => {
   console.error(isExec ? `exec: the command gave no result: ${message}` : message);
