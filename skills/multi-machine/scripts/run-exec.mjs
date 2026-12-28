@@ -5,7 +5,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rea
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { timesFor } from "./lease.mjs";
-import { bash, git, publish } from "./shell.mjs";
+import { attempt, bash, git, publish } from "./shell.mjs";
 
 const USAGE = "usage: node run-exec.mjs run | <bytes of output that the lead already has>";
 const LOCK_STALE_MS = 30_000;
@@ -135,6 +135,8 @@ const checkOut = (tree) => {
     git([...withoutHooks, "worktree", "add", "-q", "--detach", tree, sha], repo);
     return;
   }
+  const branch = attempt(["symbolic-ref", "-q", "--short", "HEAD"], tree).text;
+  if (branch) throw new Error(`${tree} is on the branch ${branch}, so someone may work there. Remove that worktree once its work is safe`);
   const lockOfAnEndedGit = git(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], tree);
   rmSync(lockOfAnEndedGit, { force: true });
   git([...withoutHooks, "checkout", "-q", "--force", "--detach", sha], tree);

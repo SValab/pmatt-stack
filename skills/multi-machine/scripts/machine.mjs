@@ -229,6 +229,7 @@ const send = (machine, name, options) => {
   if (options.repo) {
     const repo = facts.repos?.[options.repo];
     if (!repo || !options.branch) fail(`--repo needs --branch and one of: ${Object.keys(facts.repos ?? {}).join(", ")}`);
+    if (/^exec-\d+$/i.test(options.branch)) fail(`exec keeps its own worktree under the name ${options.branch}. Give the branch another name`);
     code = {
       repo: `${machine.hub}/${options.repo}`,
       branch: options.branch,

@@ -110,6 +110,9 @@ test("run sends a branch the worker lacks, and brings back its commit, report, a
   const again = run("run", "BOX", "1-build", "--brief", "brief.md");
   assert.equal(again.status, 1);
   assert.match(again.stderr, /Give each job a new name/);
+  const inTheWorktreeOfExec = run("run", "BOX", "2-build", "--brief", "brief.md", "--repo", "app", "--branch", "exec-1", "--from", "main");
+  assert.equal(inTheWorktreeOfExec.status, 1);
+  assert.match(inTheWorktreeOfExec.stderr, /exec keeps its own worktree under the name exec-1/);
 
   writeFileSync(`${back}/review.txt`, "x");
   sh(["add", "."], back);

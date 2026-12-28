@@ -203,6 +203,17 @@ test("exec from a git hook leaves the checkout of the hook alone, also when it r
   assert.deepEqual(shown, Array(2).fill("prepared.txt\nin\n"));
 });
 
+test("exec leaves a worktree that is on a branch alone, because someone works there", (t) => {
+  const { worker, exec } = setUp(t);
+  const tree = `${worker}/.worktrees/app/exec-1`;
+  sh(["worktree", "add", "-q", "-b", "mine", tree], `${worker}/app`);
+  writeFileSync(`${tree}/work.txt`, "not committed");
+  const { status, stderr } = exec("BOX", "--", "true");
+  assert.equal(readFileSync(`${tree}/work.txt`, "utf8"), "not committed");
+  assert.equal(status, 125);
+  assert.match(stderr, /no result: \S+\/exec-1 is on the branch mine/);
+});
+
 test("a command goes on while the connection is down, and none of its output is lost or shown twice", async (t) => {
   const { root, start } = setUp(t, { leaseMs: 120_000 });
   const jobThatAllowsBreakaway = "0x2800";
