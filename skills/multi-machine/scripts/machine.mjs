@@ -407,9 +407,12 @@ const { values, positionals } = parseArgs({
   args: process.argv.slice(2, dash === -1 ? undefined : dash),
   allowPositionals: true,
   options: {
-    brief: { type: "string" }, repo: { type: "string" }, branch: { type: "string" }, from: { type: "string" }, report: { type: "string" },
-    file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
-    lead: { type: "string", multiple: true }, needs: { type: "string" }, with: { type: "string", multiple: true }, without: { type: "string", multiple: true },
+    repo: { type: "string" }, from: { type: "string" }, needs: { type: "string" },
+    ...(!isExec && {
+      brief: { type: "string" }, branch: { type: "string" }, report: { type: "string" },
+      file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
+      lead: { type: "string", multiple: true }, with: { type: "string", multiple: true }, without: { type: "string", multiple: true },
+    }),
   },
 });
 const [command, target, name] = positionals;
@@ -419,8 +422,8 @@ const thisMachine = Object.keys(facts.machines).find((key) => key.toLowerCase() 
 if (["place", "run", "exec"].includes(command) && facts.machines[thisMachine]?.ssh) fail(`${thisMachine} is a worker. Only ${leadName} hands out jobs`);
 try {
   if (command === "check") check(positionals.slice(1));
-  else if (isExec && (dash === -1 || dash === process.argv.length - 1)) fail("put the command after --, as in: exec <machine> -- <command> [args...]");
-  else if (isExec && target) await exec(target, process.argv.slice(dash + 1));
+  else if (isExec && (dash === -1 || name || !process.argv.slice(dash + 1).join("").trim())) fail("put the command after --, as in: exec <machine> -- <command> [args...]");
+  else if (isExec) await exec(target ?? fail("name a machine, or any"), process.argv.slice(dash + 1));
   else if (command === "place" && target && values.lead) place(positionals.slice(1).map(jobFrom), values.lead.filter((job) => job !== "none").map(jobFrom));
   else if (command === "run" && name) {
     const machine = machineNamed(target);

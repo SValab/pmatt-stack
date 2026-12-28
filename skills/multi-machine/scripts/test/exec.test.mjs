@@ -150,8 +150,9 @@ test("a run whose command gave no result ends with 125 and says why", (t) => {
   };
   refused(["RELAY", "--", "true"], "RELAY starts its jobs through a session");
   refused(["NOBODY", "--", "true"], "unknown machine NOBODY");
-  refused(["BOX", "true"], "put the command after --");
-  refused(["BOX", "--typo", "--", "true"], "Unknown option '--typo'");
+  refused(["--", "true"], "name a machine, or any");
+  for (const args of [["true"], ["ls", "--", "true"], ["--", ""], ["--", " ", ""]]) refused(["BOX", ...args], "put the command after --");
+  for (const option of ["--typo", "--branch", "--with"]) refused(["BOX", option, "main", "--", "true"], `Unknown option '${option}'`);
   refused(["BOX", "--from", "gone", "--", "true"], "git rev-parse");
   writeFileSync(`${root}/off`, "");
   refused(["BOX", "--", "true"], "BOX takes no job now: no answer from BOX");
