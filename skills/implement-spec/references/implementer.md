@@ -39,7 +39,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
 
 ## Prove that the tests can fail
 
-Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never by hand or with a script of your own. The `try-breaks.mjs` run in step 9 is also the breaking edit of the `tdd` skill's "Red again after green" rule, so run no break after each slice. `try-breaks.mjs` runs the tests on many breaks at the same time. Each break goes into a **lane**: a copy of your worktree, uncommitted work included, that the script keeps outside the repo for the next run.
+Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never by hand or with a script of your own. The `try-breaks.mjs` run in step 9 is also the breaking edit of the `tdd` skill's "Red again after green" rule, so run no break after each slice. By default, `try-breaks.mjs` applies one break at a time, runs the tests, and restores the file. In a project whose docs allow it, the script tries many breaks at the same time, as [Lanes](#lanes) says.
 
 1. Write the breaks to a JSON file under `.scratch/` in your worktree:
 
@@ -60,28 +60,35 @@ Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never
 2. From the worktree's root, run the script on the test files that cover the breaks. Start the test command through the gate:
 
    ```bash
-   node <dir>/scripts/try-breaks.mjs .scratch/breaks.json --timeout <minutes> --prepare "<install command>" -- <gate command> -- <test command>
+   node <dir>/scripts/try-breaks.mjs .scratch/breaks.json --timeout <minutes> -- <gate command> -- <test command>
    ```
 
-   `<dir>` is the `implement-spec` skill's folder. `--timeout` is the time limit for each test run, 30 minutes by default. The limit includes the time the run waits in the gate's queue.
-
-   `--prepare` makes a lane ready when it is new or behind your worktree. Give the command that installs the project's packages and makes each ignored file that the tests read. When the tests need neither, give `--prepare ""`. Pick a command that is cheap in both cases:
-
-   - When nothing changed, it ends at once: `npm install`, not `npm ci`.
-   - In a new folder, it reuses the packages that the machine already holds, when the package manager can do that. With pnpm, for example, add `--config.enableGlobalVirtualStore=true`.
-
-   The gate's cores, the free memory, and the length of the list set the number of lanes. The breaks go into your worktree one at a time when these allow fewer than three lanes, without `--prepare`, or with `--lanes 1`.
-
-   When the output says `lanes did not work`, the results still count, but the breaks went into your worktree one at a time. Correct the `--prepare` command before the next run.
+   `<dir>` is the `implement-spec` skill's folder. `--timeout` is the time limit for each test run, 30 minutes by default. The limit includes the time the run waits in the gate's queue. Add `--tests-share-nothing` only when the project's docs give it for this script. Put it, and the flags that the docs give with it, before the first `--`.
 
 3. Act on each result. The script first runs the tests on the unbroken code. When that run fails, the script applies no break: make the tests pass first. The script exits 0 only when every break was caught.
 
    | Result | What to do |
    |---|---|
    | `caught` | Check that the failure line below it comes from the test you meant. |
-   | `survived` | No test covers the break, or the command ran no tests. Check that the tests ran, then strengthen one as step 9 says. When you know that a test covers the break, run the script on it again with `--lanes 1`: the test may load the code from a fixed path outside the lane. |
+   | `survived` | No test covers the break, or the command ran no tests. Check that the tests ran, then strengthen one as step 9 says. |
    | `wrong failure` | The tests failed for another reason, such as a syntax error, or the unbroken run prints the `expect` text too. Correct the break or its `expect` text. |
    | `timed out` | If the run was waiting in the gate's queue, raise `--timeout`. Otherwise, pick a break that lets the tests end. |
    | `error` | The `find` text is missing or repeated, or the file does not exist. Correct the break. |
 
 If a run of the script is killed, start the script again before you edit or commit anything. A killed run can leave its break in the code, and the next start takes the break out.
+
+### Lanes
+
+A **lane** is a copy of your worktree, uncommitted work included. With `--tests-share-nothing`, the script tries many breaks at the same time, each in a lane, and leaves your worktree as it is. When the gate's cores, the free memory, or the number of breaks allow fewer than three lanes, or a test command lacks the gate, the breaks go into your worktree one at a time.
+
+When you write a project's docs, give the flag only if the tests use no fixed port, database, or folder outside their lane, and the `--prepare` command changes nothing outside the folder it runs in, except a package cache. A test that needs a port can add the lane's number, from `TRY_BREAKS_LANE`, to a base port.
+
+If the tests need packages or ignored files, also give `--prepare "<command>"`, to install packages and copy the ignored files from the worktree that `TRY_BREAKS_WORKTREE` names. It runs in each lane at every call, so pick a command that ends at once when no package changed: `npm install`, not `npm ci`. Put the gate in front of a heavy command, such as a build.
+
+In a run with lanes, handle these cases:
+
+- When the output says `lanes did not work`, the results still count, because the script tried every break in your worktree. List the printed reason under `## Comments`.
+- When a test that covers the break has a short time limit, set `expect` to the assertion message. On a busy machine the test can run out of time, and its name then makes the break look `caught`.
+- When a break `survived` and you know that a test covers it, run the script on it again without the flags from the project's docs. The test may load the code from your worktree through a symbolic link, which the script does not detect.
+
+The lanes stay for the next call, in the temp folder's `pmatt-try-breaks*` folder. Each call that uses lanes deletes those of every repo that used none for a week.

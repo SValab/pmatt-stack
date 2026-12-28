@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { freemem, tmpdir } from "node:os";
 import { basename, isAbsolute, join, posix } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,7 +16,6 @@ const BREAKS_PER_LANE = 2;
 const FEWEST_LANES_THAT_SAVE_TIME = 3;
 const RUN_MEMORY_MB = Number(process.env.TRY_BREAKS_RUN_MEMORY_MB) || 2048;
 const KEEP_UNUSED_POOL_MS = 7 * 24 * 60 * 60 * 1000;
-const SPOILED = "spoiled";
 const RAW_BYTES = "* -text !filter !ident !working-tree-encoding\n";
 const OWN_CONFIG = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tfsmonitor = false\n";
 
@@ -127,15 +126,6 @@ const oneAtATime = () => {
   };
 };
 
-const prepareLane = async ({ run, prepare, snapshot, stampFile, lastStamp }) => {
-  const stamp = `${snapshot} ${prepare}`;
-  if (!prepare || lastStamp === stamp) return;
-  rmSync(stampFile, { force: true });
-  const { outcome, output } = await run([prepare]);
-  if (outcome !== "passed") throw new Error(`the prepare command ${outcome}: ${prepare}\n${tail(output)}`);
-  writeFileSync(stampFile, stamp);
-};
-
 const laneRunner = ({ root, tree, number, cwd, logFile, timeoutMinutes }) => {
   const intoLane = pathMover(root, tree);
   const outOfLane = pathMover(tree, root);
@@ -181,8 +171,8 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
     if (!lock) continue;
     const tree = join(pool, `${basename(pool)}-${number}`);
     const runInLane = laneRunner({ root, tree, number, cwd, logFile: join(pool, `${number}.log`), timeoutMinutes });
-    const stampFile = join(pool, `${number}.prepared`);
-    const lastStamp = existsSync(stampFile) ? readFileSync(stampFile, "utf8") : undefined;
+    const readyFile = join(pool, `${number}.ready`);
+    const isNew = !existsSync(readyFile);
     const run = async (argv, stopSignal) => {
       signal.throwIfAborted();
       running += 1;
@@ -197,14 +187,17 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
       room,
       run: (argv) => run(argv, signal),
       makeReady: async (isNeeded) => {
-        if (lastStamp === SPOILED) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
+        if (isNew) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
         await fillLane({ tree, cwd, snapshot, head, repo: { format, objects: join(store, ".git", "objects") }, exclude });
         const prepareWhenNeeded = async () => {
-          if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile, lastStamp });
+          if (!isNeeded()) return;
+          const { outcome, output } = prepare ? await run([prepare]) : { outcome: "passed" };
+          if (outcome !== "passed") throw new Error(`the prepare command ${outcome}: ${prepare}\n${tail(output)}`);
+          writeFileSync(readyFile, "");
         };
-        return lastStamp === undefined ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
+        return isNew ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
       },
-      startAfreshNextTime: () => writeFileSync(stampFile, SPOILED),
+      startAfreshNextTime: () => rmSync(readyFile, { force: true }),
       close: () => lock.close(),
     });
   }

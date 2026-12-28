@@ -10,8 +10,8 @@ const DEFAULT_TIMEOUT_MINUTES = 30;
 const USAGE = `usage: node try-breaks.mjs <breaks.json> [--timeout <minutes>] [--tests-share-nothing [--prepare <command>] [--lanes <count>]] -- <test command> [args...]
 breaks.json: [{ "name", "file", "find", "replace", "expect", "command" (optional) }, ...]
 --tests-share-nothing: many copies of the tests can run at once, because they use no fixed port, database, or folder outside the working tree. Breaks then run at the same time in lanes, which are copies of the tree.
---prepare: makes a lane ready for the tests, such as "npm install". It must change nothing outside the current folder.
---lanes: how many lanes. The default follows the gate's cores, the free memory, and the list. When they allow fewer than 3, the breaks go into the working tree one at a time.
+--prepare: makes a lane ready for the tests, such as "npm install". It runs in each lane at every call, and must change nothing outside the current folder, except a package cache.
+--lanes: how many lanes. The default follows the gate's cores, the free memory, and the list. When they allow fewer than 3, or a test command lacks the gate, the breaks go into the working tree one at a time.
 Each command in a lane gets the lane's number, from 1, in TRY_BREAKS_LANE, and the path of the working tree in TRY_BREAKS_WORKTREE.
 The lanes stay in ${LANES_FOLDER} for the next call.`;
 

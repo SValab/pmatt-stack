@@ -375,10 +375,9 @@ const withPackages = () => {
   return { dir, options, installed: () => readFileSync(installs, "utf8").trim().split("\n").filter(Boolean) };
 };
 
-test("the prepare command puts the packages in each lane, and runs again only after the tree changed", () => {
+test("the prepare command puts the packages in each lane, and runs again at each call, for an ignored file that changed", () => {
   const { dir, options, installed } = withPackages();
-  for (const [run, installsSoFar] of [["first run", 2], ["nothing changed", 2], ["a file changed", 4]]) {
-    if (run === "a file changed") writeFileSync(join(dir, "packages.txt"), "one more package");
+  for (const [run, installsSoFar] of [["first run", 2], ["second run", 4]]) {
     const { status, output } = tryAndCheckRestored(dir, twoBreaks, options);
     assert.match(output, /^caught: first\n[^]*got 60\ncaught: second\n[^]*got 80$/m, run);
     assert.equal(status, 0, run);
