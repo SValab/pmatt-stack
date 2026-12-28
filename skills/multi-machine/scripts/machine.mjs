@@ -344,7 +344,7 @@ const sendCommand = (machine, repo, sha, line) => {
   mkdirSync(folder, { recursive: true });
   let isSent = false;
   try {
-    for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "slot.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
+    for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "slot.mjs", "in-job.ps1", "start-outside-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
     writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
     writeFileSync(join(folder, "heard"), "");
     if (machine.ssh) {

@@ -43,12 +43,24 @@ const watchLease = () => setInterval(() => {
   if (running) killTree(running);
 }, heartbeatMs);
 
+const powershell = (script, ...args) => ["powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, script), ...args]];
+
+const startRunner = async () => {
+  if (!onWindows) {
+    spawn(process.execPath, [import.meta.filename, "run"], { cwd: job.hub, detached: true, stdio: "ignore" }).unref();
+    return;
+  }
+  const [program, args] = powershell("start-outside-job.ps1", `"${process.execPath}" "${import.meta.filename}" run`);
+  const [code] = await once(spawn(program, args, { cwd: job.hub, stdio: ["ignore", "ignore", "inherit"], windowsHide: true }), "exit");
+  if (code !== 0) throw new Error("the run did not start");
+};
+
 const start = async (name, line, { cwd, env, log }) => {
   if (abandoned) throw new Error(`heard nothing from the lead for ${job.leaseMs / 1000} s, so ${name} did not start`);
   const script = join(here, `${name}.sh`);
   writeFileSync(script, `${line}\n`);
   const [program, args] = onWindows
-    ? ["powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "in-job.ps1"), String(process.pid), bash, script]]
+    ? powershell("in-job.ps1", String(process.pid), bash, script)
     : [bash, [script]];
   running = spawn(program, args, { cwd, env, stdio: ["ignore", log, log], windowsHide: true, detached: !onWindows });
   try {
@@ -200,7 +212,6 @@ const follow = async (offset) => {
     utimesSync(heardFile, new Date(), new Date());
   };
   hear();
-  if (!existsSync(out)) spawn(process.execPath, [import.meta.filename, "run"], { cwd: job.hub, detached: true, stdio: "ignore", windowsHide: true }).unref();
   process.stdin.on("data", (words) => {
     if (!words.includes("done")) return hear();
     rmSync(here, { recursive: true, maxRetries: 20, retryDelay: 100 });
@@ -211,6 +222,7 @@ const follow = async (offset) => {
     say({});
     if (Date.now() - lastHeard > silentMs) process.exit();
   }, heartbeatMs);
+  if (!existsSync(out)) await startRunner();
   const chunk = Buffer.alloc(1 << 16);
   const followedSince = Date.now();
   let log;
