@@ -67,6 +67,36 @@ test("a call gets its turn while another process makes and deletes the lock with
   }
 });
 
+test("a call that has waited for the lock for long still waits while Windows deletes the lock", () => {
+  const { env, registry } = machine();
+  mkdirSync(join(registry, "lock"), { recursive: true });
+  const taker = join(root, "take-late.mjs");
+  writeFileSync(
+    taker,
+    `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const { mkdirSync } = fs;
+const start = Date.now();
+let clock = start;
+Date.now = () => clock;
+let tries = 0;
+fs.mkdirSync = (folder, options) => {
+  if (!String(folder).endsWith("lock")) return mkdirSync(folder, options);
+  tries += 1;
+  if (tries === 2) clock = start + 60000;
+  if (tries === 3) throw Object.assign(new Error("still being deleted"), { code: "EPERM" });
+  return mkdirSync(folder, options);
+};
+syncBuiltinESMExports();
+const { takeSlot } = await import(${JSON.stringify(new URL("../heavy-gate.mjs", import.meta.url).href)});
+await takeSlot({ cores: 1 });
+console.log("took a slot after " + tries + " tries");
+`,
+  );
+  const { stdout, stderr } = spawnSync(process.execPath, [taker], { env, encoding: "utf8" });
+  assert.equal(stdout, "took a slot after 4 tries\n", stderr);
+});
+
 test("runs go at once while their cores fit the budget, and the next run waits until cores free", async () => {
   const { env, registry } = machine();
   const dir = mkdtempSync(join(root, "runs-"));

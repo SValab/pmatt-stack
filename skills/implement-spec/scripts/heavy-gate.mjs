@@ -45,15 +45,16 @@ const backfillWindowMs = () => {
 
 const locked = async (dir, decide) => {
   const lock = join(dir, "lock");
-  const start = Date.now();
-  // Windows answers EPERM instead of EEXIST while it is still deleting the folder.
-  const isHeld = ({ code }) => code === "EEXIST" || (code === "EPERM" && Date.now() - start < LOCK_STALE_MS);
+  let refusedSince;
   for (;;) {
     try {
       mkdirSync(lock);
       break;
     } catch (error) {
-      if (!isHeld(error)) throw error;
+      // Windows answers EPERM instead of EEXIST while it is still deleting the folder.
+      refusedSince = error.code === "EPERM" ? (refusedSince ?? Date.now()) : undefined;
+      const isBeingDeleted = refusedSince !== undefined && Date.now() - refusedSince < LOCK_STALE_MS;
+      if (error.code !== "EEXIST" && !isBeingDeleted) throw error;
       try {
         if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmdirSync(lock);
       } catch {}
