@@ -62,6 +62,7 @@ const start = async (name, line, { cwd, env, log }) => {
     ? powershell("in-job.ps1", String(process.pid), bash, script)
     : [bash, [script]];
   running = spawn(program, args, { cwd, env, stdio: ["ignore", log, log], windowsHide: true, detached: !onWindows });
+  const killerWhenThisProcessDies = onWindows ? undefined : spawn(bash, ["-c", `read -r; kill -9 -${running.pid}`], { stdio: ["pipe", "ignore", "ignore"], detached: true });
   try {
     const [code] = await once(running, "exit");
     if (!onWindows) killTree(running);
@@ -69,6 +70,7 @@ const start = async (name, line, { cwd, env, log }) => {
     if (onWindows && !existsSync(`${script}.started`)) throw new Error(`${name} did not start: ${readFileSync(outputFile, "utf8").slice(-1500)}`);
     return code ?? 1;
   } finally {
+    killerWhenThisProcessDies?.kill();
     running = undefined;
   }
 };

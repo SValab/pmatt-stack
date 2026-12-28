@@ -242,11 +242,11 @@ const beat = (root) => {
   return `sh -c 'exec sh -c "exec node ${root}/beat.mjs"'`;
 };
 const stopped = async (file) => {
-  let size;
+  let [size, lastBeat] = [0, Date.now()];
   await until(() => {
-    const before = size;
-    size = readFileSync(file).length;
-    return size === before;
+    const now = statSync(file).size;
+    if (now !== size) [size, lastBeat] = [now, Date.now()];
+    return Date.now() - lastBeat > 2000;
   });
 };
 
@@ -282,8 +282,7 @@ test("a run whose process on the worker dies gives no result", async (t) => {
   process.kill(JSON.parse(readFileSync(`${worker}/.setup/jobs/${name}/started.json`, "utf8")).pid, "SIGKILL");
   assert.equal(await run.ended, 125);
   assert.match(run.stderr, /no result: the process that ran it on BOX died/);
-  if (process.platform === "win32") await stopped(`${root}/beats`);
-  else spawnSync("pkill", ["-9", "-f", `${root}/beat.mjs`]);
+  await stopped(`${root}/beats`);
 });
 
 test("--needs gives the command a slot of a shared resource, and takes it back at the end", async (t) => {
