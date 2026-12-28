@@ -1,6 +1,6 @@
 ---
 name: multi-machine
-description: Runs jobs on several machines from one lead session. Use when the user wants work spread over machines or names another machine for it, or when a repo with docs/agents/machines.md has two or more jobs ready to hand out.
+description: Runs jobs, or one heavy command, on other machines from one lead session. Use when the user wants work spread over machines or names another machine for it, when a repo with docs/agents/machines.md has two or more jobs ready to hand out, or when a full test suite would hold up the lead's machine.
 ---
 
 # Multi-machine
@@ -25,7 +25,7 @@ Run every command from the project folder, the one that contains `docs/agents/`.
    node <dir>/scripts/machine.mjs place 27 28:stack 31 33 --lead review-26
    ```
 
-   `28:stack` is a ticket that needs a `stack` slot. Give `--lead` once for each subagent, review, and test suite that runs on the lead now, or pass `--lead none`. `place` reads the workers' jobs itself.
+   `28:stack` is a ticket that needs a `stack` slot. Give `--lead` once for each subagent, review, and test suite that you started on the lead yourself and that runs now, or pass `--lead none`. `place` reads the workers' jobs itself, and the commands of `exec` on every machine.
 
    `place` gives each ticket to the machine with the fewest jobs, and a tie goes to the machine that comes first in `priority` in the facts file. So idle machines get one ticket each before any of them gets a second. A machine at its `maxJobs` is out until a job there ends.
 
@@ -50,6 +50,29 @@ Run every command from the project folder, the one that contains `docs/agents/`.
 6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED` and `UNCOMMITTED` lines above the report first. Then review the branch like any other. Run `place` for the next ready tickets, and in the same turn start each one that it gives a machine, because the machine stays idle until you send one.
 
 7. **Clean up** when the branch has merged: run `machine.mjs clean <machine> <job> --worktree`. It deletes the job folder on both machines, and the worktree and the branch on the worker. It refuses while the worker holds work that the lead lacks. When several jobs ran on one branch, pass `--worktree` for the last one only. For a machine with a `session`, `clean` deletes nothing, because the account that ran the job owns its files. It prints a message instead: send that message to the session, which does the deletion. When the session has answered, run the same `clean` again to delete the job folder on the lead.
+
+## Run one command on another machine
+
+`exec` runs one command, such as a full test suite, on a worker, and ends with that command's exit code. No agent session starts there. Use it wherever a command fits: by hand, in a script, or behind a gate:
+
+```bash
+node <dir>/scripts/machine.mjs exec DANTE -- npm test
+```
+
+- **What it runs.** The last commit of the checkout that you are in, or of `--repo`. Commit first: `exec` refuses a checkout with uncommitted work, because a pass that leaves out your last edit looks like a pass of it. With `--from <ref>`, such as `--from HEAD`, it runs that commit and leaves the checkout alone.
+- **How to write the command.** One argument is a line for Bash, such as `-- ". scripts/env.sh && npm test"`. Several arguments reach the command as they are. The command runs at the root of the repo, with the machine's `env` from the facts file, and without your own shell's variables. Its output comes back as one stream, on stdout. What `exec` itself says is on stderr.
+- **Put the worker's own gate in front** of a heavy command: `-- node <gate script> --cores 14 -- npm test`, with the script's path on that machine.
+- **Which machine.** `any` in place of the name takes the first worker in `priority` that has room, and else the lead's own machine. A machine with a `session` takes no commands, because the message to its session brings back no exit code.
+- **A shared resource.** With `--needs <slot>`, the command waits for a slot, finds its number in `MULTI_MACHINE_SLOT`, and gives it back when it ends. It first removes what an earlier job left there, as a job does.
+
+| Exit code | What it means |
+|---|---|
+| any code except 125 | The command's own. When the command itself ends with 125, or with a code above 255, `exec` ends with 1 |
+| 125 | The command gave no result: a refusal, no room, no answer, a failed transfer, a failed `prepare`, or a connection that did not come back. Stderr says which. Run it again, and count it neither as a pass nor as a failure |
+
+The command outlives a dropped connection: `exec` connects again and goes on with the output where it stopped. When the worker hears nothing from `exec` for 3 minutes, also because `exec` was killed, it ends the command. Until then the run still counts as a job there. When a command ends, every process that it started ends too, on Linux and macOS except one that has left the command's process group.
+
+The command runs in a worktree named `exec-<number>` in the machine's `.worktrees/<repo>/`, which stays for the next run. Two runs at the same time get one each. Before each run, `exec` puts it on the commit and deletes every file that git neither holds nor ignores. It runs `prepare` again when a file named in `prepareReads` changed, or after a command that did not end with 0. Ignored files, such as packages and caches, stay. To start from nothing, delete the worktree there with `git worktree remove --force`.
 
 ## Shared resources
 

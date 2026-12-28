@@ -22,10 +22,14 @@ const USAGE = `usage: node machine.mjs <command>
                             lead/<branch> there. --without names a file or branch that the job does not need.
   wait <machine> <job> [--quiet <minutes>]
                             waits until the job ends, then brings back its branch, report, and files
+  exec <machine|any> [--repo <repo>] [--from <ref>] [--needs <slot>] -- <command> [args...]
+                            runs one command on the last commit of this checkout, in a worktree there that stays for the next
+                            run, and ends with the command's exit code, or with 125 when the command gave no result. One argument
+                            is a line for Bash. "any" takes the first worker with room, or else the lead's own machine.
   clean <machine> <job> [--worktree]
                             deletes a job folder there and here, and with --worktree also the branch and worktree there, once
                             the job has come back
-Run "run" and "wait" as background commands: their exit is the wake-up.`;
+Run "run", "wait", and a long "exec" as background commands: their exit is the wake-up.`;
 const DEFAULT_QUIET_MINUTES = 90;
 const RETRY_MS = Number(process.env.MULTI_MACHINE_RETRY_MS ?? 30_000);
 const TRIES_WITHOUT_ANSWER = 41;

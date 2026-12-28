@@ -23,10 +23,10 @@ The JSON block takes these keys:
 |---|---|
 | `jobs` | The folder that holds one folder per job, relative to the project folder. Keep it out of the temp folder and out of git |
 | `claude` | The command that runs a headless session, with the permission mode the user chose |
-| `repos` | Each code repo, by its folder name in the project folder, or `"."` for the project folder itself. `prepare` is a command, such as the install, that runs in the worktree with Git Bash before each job |
+| `repos` | Each code repo, by its folder name in the project folder, or `"."` for the project folder itself. `prepare` is a command, such as the install, that runs in the worktree with Git Bash before each job. `prepareReads` lists the tracked files that `prepare` depends on, as git pathspecs, such as `["package-lock.json", "*package.json"]`. `exec` then runs `prepare` again only when one of them changed. Without the list, it runs `prepare` for each new commit. Name every file that can change the result, such as lockfiles, manifests, patches, and files with tool versions: with a file missing from the list, a command can run on old packages |
 | `priority` | The order in which the machines take tickets: a list that names each machine once, the lead included, or `"any"` for the highest specs first. `machine.mjs place` refuses to run without it |
 | `machines` | Each machine by the name that `hostname` prints on it. The lead has no `ssh`. Each worker has `ssh`, the host name that SSH reaches without a password |
-| `maxJobs` | How many jobs run at once on that machine. On the lead, reviews and test suites count too |
+| `maxJobs` | How many jobs run at once on that machine. A command that `exec` runs there counts as one. On the lead, reviews and test suites count too |
 | `minFreeGB` | How much free memory the machine needs before it takes one more job. Leave it out when any amount will do |
 | `slots` | Each thing the machine's jobs share, and how many of it there are |
 | `hub` | The project folder's path on a worker. Set it only when that path differs from the lead's |
@@ -45,7 +45,7 @@ The machines that can take jobs from a session in this project. The `multi-machi
 {
   "jobs": ".setup/jobs",
   "claude": ["claude", "-p", "--agent", "pmatt-stack:pmatt-worker", "--permission-mode", "auto", "--permission-prompts", "none"],
-  "repos": { "app": { "prepare": "npm ci" } },
+  "repos": { "app": { "prepare": "npm ci", "prepareReads": ["package-lock.json", "package.json"] } },
   "priority": ["LEAD-PC", "WORKER-PC"],
   "machines": {
     "LEAD-PC": { "maxJobs": 3 },

@@ -13,8 +13,8 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 - Affected command: `<the test plan's Affected run: only the tests a change reaches>`
 - Suite command: `<the test plan's Full run, after the lockfile's dependency install, such as npm ci, so a merge that adds a dependency installs it>`
 - Suite minutes: <minutes of one full run on the base>
-- Suite cores: <the suite's worker count, or exclusive when the run holds fixed names or ports; finish passes it to the gate>
-- Suite timeout: <minutes after which the gate kills a hung suite, about three times Suite minutes>
+- Suite cores: <the suite's worker count, or exclusive when the run holds fixed names or ports; finish passes it to the gate. 0 when the suite command takes its cores itself>
+- Suite timeout: <minutes after which the gate kills a hung suite, about three times Suite minutes. finish leaves it out when Suite cores is 0>
 - Slow command: `<the test plan's Slow run, or none>`
 - Slow cores: <the Slow run's worker count, or exclusive>, for its gate command
 - Confirm command: `<the command that runs every formal skill's merge tier and moves its sync commit, such as its check command with --confirm, or none>`
@@ -46,6 +46,14 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 ```
 
 `merge-ticket.mjs finish` reads `Remote:` and `Suite command:` from the Facts block, and refuses to run without them. It reads `Suite cores:`, `Suite timeout:`, and `Confirm command:` when present. In a hub, write one of each per code repo, as `- Remote (<repo folder>): ...`. A scoped line wins over the plain one.
+
+With worker machines, let the suite run on one of them, through the `exec` command of the `multi-machine` skill, and set `Suite cores: 0`. The command then takes its cores from the gate of the machine that runs it, and its timeout is that gate's `--timeout`:
+
+```
+- Suite command: `node <multi-machine>/scripts/machine.mjs exec any -- "node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- <the Full run>"`
+```
+
+`any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Take `<workers>` that every machine in `priority` can give. A gate that gets more than it has takes all of it. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
 
 Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`.
 
