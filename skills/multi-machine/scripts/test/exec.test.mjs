@@ -29,7 +29,7 @@ const sh = (args, cwd) => {
   assert.equal(run.status, 0, run.stderr);
   return run.stdout.trim();
 };
-const setUp = (t, change = {}) => {
+const setUp = (t, { leaseMs = 8000, ...change } = {}) => {
   const root = mkdtempSync(join(tmpdir(), "exec-")).replaceAll("\\", "/");
   const [lead, worker] = [`${root}/lead`, `${root}/worker`];
   const started = [];
@@ -63,7 +63,7 @@ const setUp = (t, change = {}) => {
   sh(["add", "."], `${lead}/app`);
   sh(["commit", "-qm", "first"], `${lead}/app`);
   cpSync(`${lead}/app`, `${worker}/app`, { recursive: true });
-  const env = { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "50", MULTI_MACHINE_LEASE_MS: "8000" };
+  const env = { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "50", MULTI_MACHINE_LEASE_MS: String(leaseMs) };
   const machine = (args, cwd = `${lead}/app`) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env });
   const exec = (...args) => machine(["exec", ...args]);
   const start = (...args) => {
@@ -193,10 +193,10 @@ test("exec works from a worktree in any folder, and from the project folder with
 });
 
 test("a command goes on while the connection is down, and none of its output is lost or shown twice", async (t) => {
-  const { root, start } = setUp(t);
+  const { root, start } = setUp(t, { leaseMs: 120_000 });
   const jobThatAllowsBreakaway = "0x2800";
   const inJob = readFileSync(new URL("../in-job.ps1", import.meta.url), "utf8");
-  if (process.platform === "win32") writeFileSync(`${root}/session.ps1`, inJob.replace("0x2000", jobThatAllowsBreakaway).replace('"`"$Script`""', "$Script"));
+  if (process.platform === "win32") writeFileSync(`${root}/session.ps1`, inJob.replace("0x2000", jobThatAllowsBreakaway).replace('"`"$Script`""', "$Script").replace(/^New-Item .*$/m, ""));
   const run = start("BOX", "--", `echo one; until [ -e "${root}/go" ]; do sleep 0.1; done; echo two; exit 4`);
   await until(() => run.stdout === "one\n", run);
   writeFileSync(`${root}/cut`, "");
