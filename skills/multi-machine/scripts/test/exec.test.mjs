@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -307,4 +307,17 @@ test("a machine at its Claude usage limit still runs a command", (t) => {
   assert.match(machine(["place", "27", "--lead", "none"], lead).stdout, /BOX gets none: 1-build is at the usage limit/);
   assert.equal(exec("BOX", "--", "echo ran").stdout, "ran\n");
   rmSync(job, { recursive: true });
+});
+
+test("a run deletes what older runs left there after their lead or their machine went down", (t) => {
+  const { worker, exec } = setUp(t);
+  const jobs = `${worker}/.setup/jobs`;
+  const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000);
+  for (const name of ["exec-old", "exec-new", "1-build"]) {
+    mkdirSync(`${jobs}/${name}`, { recursive: true });
+    writeFileSync(`${jobs}/${name}/heard`, "");
+    if (name !== "exec-new") utimesSync(`${jobs}/${name}/heard`, twoDaysAgo, twoDaysAgo);
+  }
+  assert.equal(exec("BOX", "--", "true").status, 0);
+  assert.deepEqual(readdirSync(jobs).sort(), ["1-build", "exec-new"]);
 });
