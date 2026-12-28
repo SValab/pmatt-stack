@@ -516,6 +516,13 @@ test("a hook that the prepare command turns on does not run while the script fil
   assert.equal(existsSync(log), false);
 });
 
+test("no other user of the machine can read the lanes", { skip: process.platform === "win32" }, () => {
+  tryAndCheckRestored(worktree(), twoBreaks, { flags: twoLanes });
+  const lanesFolder = readdirSync(root).find((name) => name.startsWith("pmatt-try-breaks"));
+  assert.equal(lanesFolder, `pmatt-try-breaks-${process.getuid()}`);
+  assert.equal(statSync(join(root, lanesFolder)).mode & 0o777, 0o700);
+});
+
 test("a call from a folder that the lanes lack tries every break in lanes", () => {
   const dir = worktree();
   writeFileSync(join(dir, ".gitignore"), "output/\n");

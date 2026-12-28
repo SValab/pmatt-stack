@@ -126,9 +126,9 @@ const oneAtATime = () => {
   };
 };
 
-const prepareLane = async ({ run, prepare, snapshot, stampFile }) => {
+const prepareLane = async ({ run, prepare, snapshot, stampFile, lastStamp }) => {
   const stamp = `${snapshot} ${prepare}`;
-  if (!prepare || (existsSync(stampFile) && readFileSync(stampFile, "utf8") === stamp)) return;
+  if (!prepare || lastStamp === stamp) return;
   rmSync(stampFile, { force: true });
   const { outcome, output } = await run([prepare]);
   if (outcome !== "passed") throw new Error(`the prepare command ${outcome}: ${prepare}\n${tail(output)}`);
@@ -181,7 +181,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
     const tree = join(pool, `${basename(pool)}-${number}`);
     const runInLane = laneRunner({ root, tree, number, cwd, logFile: join(pool, `${number}.log`), timeoutMinutes });
     const stampFile = join(pool, `${number}.prepared`);
-    const isNew = !existsSync(stampFile);
+    const lastStamp = existsSync(stampFile) ? readFileSync(stampFile, "utf8") : undefined;
     const run = async (argv, stopSignal) => {
       signal.throwIfAborted();
       running += 1;
@@ -196,12 +196,12 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
       room,
       run: (argv) => run(argv, signal),
       makeReady: async (isNeeded) => {
-        if (existsSync(stampFile) && readFileSync(stampFile, "utf8") === SPOILED) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
+        if (lastStamp === SPOILED) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
         await fillLane({ tree, cwd, snapshot, head, repo: { format, objects: join(store, ".git", "objects") }, exclude });
         const prepareWhenNeeded = async () => {
-          if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile });
+          if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile, lastStamp });
         };
-        return isNew ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
+        return lastStamp === undefined ? firstPrepareInTurn(prepareWhenNeeded) : prepareWhenNeeded();
       },
       startAfreshNextTime: () => writeFileSync(stampFile, SPOILED),
       close: () => lock.close(),

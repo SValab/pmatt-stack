@@ -76,11 +76,11 @@ const readCall = (argv) => {
   } catch {}
   const { timeout = DEFAULT_TIMEOUT_MINUTES, "tests-share-nothing": useLanes = false, prepare, lanes } = call?.values ?? {};
   const timeoutMinutes = Number(timeout);
-  const laneCount = lanes === undefined ? undefined : Number(lanes);
-  const isLaneCount = laneCount === undefined || (Number.isInteger(laneCount) && laneCount > 0);
-  const asksForLanes = prepare !== undefined || lanes !== undefined;
-  if (!command.length || call?.positionals.length !== 1 || !(timeoutMinutes > 0) || !isLaneCount || (asksForLanes && !useLanes)) refuse(USAGE);
-  return { listFile: call.positionals[0], timeoutMinutes, useLanes, laneCount, prepare, command };
+  const wantedLanes = lanes === undefined ? undefined : Number(lanes);
+  const isCount = wantedLanes === undefined || (Number.isInteger(wantedLanes) && wantedLanes > 0);
+  const hasFlagsForLanes = prepare !== undefined || lanes !== undefined;
+  if (!command.length || call?.positionals.length !== 1 || !(timeoutMinutes > 0) || !isCount || (hasFlagsForLanes && !useLanes)) refuse(USAGE);
+  return { listFile: call.positionals[0], timeoutMinutes, useLanes, wantedLanes, prepare, command };
 };
 
 const readBreaks = (listFile) => {
@@ -213,7 +213,7 @@ const proveInLanes = async ({ breaks, ...wanted }) => {
 };
 
 const main = async (argv) => {
-  const { listFile, timeoutMinutes, useLanes, laneCount: wantedLanes, prepare, command } = readCall(argv);
+  const { listFile, timeoutMinutes, useLanes, wantedLanes, prepare, command } = readCall(argv);
   const folder = makeStateFolder();
   const lock = lockUntilProcessEnds(join(folder, "lock"));
   if (!lock) stop("another run of try-breaks is active in this worktree");
