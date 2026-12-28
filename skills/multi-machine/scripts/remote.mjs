@@ -31,7 +31,8 @@ const quietFor = (folder) => {
 const stateOf = (folder) => {
   if (existsSync(join(folder, "out", "result.json"))) return "ended";
   const { leaseMs } = read(join(folder, "job.json")) ?? {};
-  if (leaseMs && Date.now() - statSync(join(folder, "heard")).mtimeMs > leaseMs + LEASE_MARGIN_MS) return "died";
+  const heardAt = statSync(join(folder, "heard"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  if (leaseMs && Date.now() - heardAt > leaseMs + LEASE_MARGIN_MS) return "died";
   const start = read(join(folder, "started.json"));
   if (!start) return "not started";
   return alive(start.pid) ? "running" : "died";

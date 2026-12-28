@@ -343,10 +343,24 @@ test("a machine at its Claude usage limit still runs a command", (t) => {
   rmSync(job, { recursive: true });
 });
 
+const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000);
+
+test("a folder that a cut transfer left without its heard file blocks nothing, and is deleted when it is old", (t) => {
+  const { lead, worker, exec, machine } = setUp(t, { box: { maxJobs: 1 } });
+  const half = `${worker}/.setup/jobs/exec-half`;
+  mkdirSync(half, { recursive: true });
+  writeFileSync(`${half}/job.json`, JSON.stringify({ leaseMs: 8000 }));
+  assert.match(machine(["check", "BOX"], lead).stdout, /^ {2}job exec-half: died/m);
+  assert.equal(exec("BOX", "--", "echo ran").stdout, "ran\n");
+  assert.ok(existsSync(half), "it is new, so its transfer may still run");
+  utimesSync(half, twoDaysAgo, twoDaysAgo);
+  exec("BOX", "--", "true");
+  assert.ok(!existsSync(half));
+});
+
 test("a run deletes what older runs left there after their lead or their machine went down", (t) => {
   const { worker, exec } = setUp(t);
   const jobs = `${worker}/.setup/jobs`;
-  const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000);
   for (const name of ["exec-old", "exec-new", "1-build"]) {
     mkdirSync(`${jobs}/${name}`, { recursive: true });
     writeFileSync(`${jobs}/${name}/heard`, "");
