@@ -65,9 +65,14 @@ Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never
 
    `<dir>` is the `implement-spec` skill's folder. `--timeout` is the time limit for each test run, 30 minutes by default. The limit includes the time the run waits in the gate's queue.
 
-   `--prepare` runs in each lane that is new or behind your worktree. Give the command that installs the project's packages and makes any ignored file that the tests read. Pick the form that ends at once when nothing changed, such as `npm install`, not `npm ci`. When the tests need neither, give `--prepare ""`. The gate's cores, the free memory, and the length of the list set how many lanes run. Without `--prepare`, or with `--lanes 1`, the breaks go into your worktree one at a time.
+   `--prepare` makes a lane ready when it is new or behind your worktree. Give the command that installs the project's packages and makes each ignored file that the tests read. When the tests need neither, give `--prepare ""`. Pick a command that is cheap in both cases:
 
-   When the output says `lanes did not work`, the results still count, but they came one at a time from your worktree. Correct the `--prepare` command before the next run.
+   - When nothing changed, it ends at once: `npm install`, not `npm ci`.
+   - In a new folder, it reuses the packages that the machine already holds, when the package manager can do that. With pnpm, for example, add `--config.enableGlobalVirtualStore=true`.
+
+   The gate's cores, the free memory, and the length of the list set the number of lanes. Without `--prepare`, or with `--lanes 1`, the breaks go into your worktree one at a time.
+
+   When the output says `lanes did not work`, the results still count, but the breaks went into your worktree one at a time. Correct the `--prepare` command before the next run.
 
 3. Act on each result. The script first runs the tests on the unbroken code. When that run fails, the script applies no break: make the tests pass first. The script exits 0 only when every break was caught.
 
