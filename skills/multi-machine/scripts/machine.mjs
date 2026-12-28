@@ -110,15 +110,15 @@ const check = (names) => {
 const clock = (time) => new Date(time).toTimeString().slice(0, 5);
 
 const refuseWithoutRoom = (machine) => {
-  const { noRoom } = withRoom(machine);
+  const { noRoom } = withRoom(machine, { isCommand: isExec });
   if (noRoom) fail(`${machine.name} takes no job now: ${noRoom}`);
 };
 
-const withRoom = (machine, leadJobs) => {
+const withRoom = (machine, { leadJobs, isCommand = false } = {}) => {
   const { error, cores = 0, memoryGB = 0, freeGB, jobs = [] } = ask(machine, { action: "check", jobs: machine.jobs, repos: {} });
-  const running = leadJobs ? [...leadJobs, ...jobs.filter(({ isCommand, state }) => isCommand && state === "running")] : jobs.filter(({ state }) => state !== "died");
+  const running = leadJobs ? [...leadJobs, ...jobs.filter((job) => job.isCommand && job.state === "running")] : jobs.filter(({ state }) => state !== "died");
   const { maxJobs, minFreeGB = 0 } = machine;
-  const limited = jobs.find(({ state, limit }) => state === "running" && limit);
+  const limited = !isCommand && jobs.find(({ state, limit }) => state === "running" && limit);
   let noRoom = error;
   if (limited) noRoom = `${limited.name} is at the usage limit until ${clock(limited.limit)}`;
   else if (!error && running.length >= maxJobs) noRoom = `it runs ${running.length} of ${maxJobs} jobs (${running.map(({ name }) => name).join(", ")})`;
@@ -146,7 +146,7 @@ const place = (tickets, leadJobs) => {
   if (unknown) fail(`${unknown.name} needs ${unknown.needs}, and no machine shares it. Shared: ${shared.join(", ") || "nothing"}`);
   const machines = inPriority().map((name) => {
     const machine = machineNamed(name);
-    return withRoom(machine, machine.ssh ? undefined : leadJobs);
+    return withRoom(machine, machine.ssh ? {} : { leadJobs });
   });
   if (facts.priority === "any") bySpecs(machines);
   console.log(`priority: ${machines.map(({ name }) => name).join(", ")}`);
@@ -357,14 +357,14 @@ const sendCommand = (machine, repo, sha, line) => {
 
 const noRoomFor = (machine, needs) => {
   if (needs && !machine.slots[needs]) return `it shares no ${needs}`;
-  const { noRoom, running } = withRoom(machine);
+  const { noRoom, running } = withRoom(machine, { isCommand: true });
   if (noRoom) return noRoom;
   return running.filter((job) => job.needs === needs).length >= machine.slots[needs] ? `each of its ${needs} slots is taken` : undefined;
 };
 
 const sendToAnyWorker = (send) => {
-  const workers = inPriority().map(machineNamed).filter(({ ssh: host, session }) => host && !session);
-  if (facts.priority === "any") bySpecs(workers.splice(0).map((machine) => withRoom(machine))).forEach((machine) => workers.push(machine));
+  let workers = inPriority().map(machineNamed).filter(({ ssh: host, session }) => host && !session);
+  if (facts.priority === "any") workers = bySpecs(workers.map((machine) => withRoom(machine)));
   for (const machine of workers) {
     let reason = noRoomFor(machine, values.needs);
     if (!reason) {

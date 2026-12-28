@@ -298,3 +298,13 @@ test("any sends a command that needs a slot only to a machine with a free one", 
   writeFileSync(`${root}/go`, "");
   assert.equal(await holder.ended, 0);
 });
+
+test("a machine at its Claude usage limit still runs a command", (t) => {
+  const { lead, worker, exec, machine } = setUp(t);
+  const job = `${worker}/.setup/jobs/1-build`;
+  mkdirSync(job, { recursive: true });
+  for (const [file, holds] of Object.entries({ job: { name: "1-build" }, started: { pid: process.pid }, limit: { until: Date.now() + 3_600_000 } })) writeFileSync(`${job}/${file}.json`, JSON.stringify(holds));
+  assert.match(machine(["place", "27", "--lead", "none"], lead).stdout, /BOX gets none: 1-build is at the usage limit/);
+  assert.equal(exec("BOX", "--", "echo ran").stdout, "ran\n");
+  rmSync(job, { recursive: true });
+});
