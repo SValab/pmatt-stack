@@ -50,8 +50,10 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 With worker machines, let the suite run on one of them, through the `exec` command of the `multi-machine` skill, and set `Suite cores: 0`. The command then takes its cores from the gate of the machine that runs it, and its timeout is that gate's `--timeout`:
 
 ```
-- Suite command: `node <multi-machine>/scripts/machine.mjs exec any -- "node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- <the Full run>"`
+- Suite command: `node <multi-machine>/scripts/machine.mjs exec any -- "node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the Full run>'"`
 ```
+
+The single quotes keep all of a Full run such as `npm run lint && npm test` in the gate: without them, Bash ends the gate's command at `&&`. The gate runs that line with the machine's default shell, which is `cmd` on Windows. When the Full run itself holds a quote, put it in a script.
 
 `any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
 
