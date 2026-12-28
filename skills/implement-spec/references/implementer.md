@@ -81,7 +81,7 @@ If a run of the script is killed, start the script again before you edit or comm
 
 A **lane** is a copy of your worktree, uncommitted work included. With `--tests-share-nothing`, the script tries many breaks at the same time, each in a lane, and leaves your worktree as it is. When the gate's cores, the free memory, or the number of breaks allow fewer than three lanes, or a test command lacks the gate, the breaks go into your worktree one at a time.
 
-When you write a project's docs, give the flag only if the tests use no fixed port, database, or folder outside their lane, and the `--prepare` command changes nothing outside the folder it runs in, except a package cache. A test that needs a port can add the lane's number, from `TRY_BREAKS_LANE`, to a base port.
+When you write a project's docs, give the flag only if the tests use no fixed port, database, or folder outside their lane, and the `--prepare` command changes nothing outside the folder it runs in, except a package cache. A test that needs a port can add the lane's number, from `TRY_BREAKS_LANE`, to a base port. No two lanes of one clone share a number.
 
 If the tests need packages or ignored files, also give `--prepare "<command>"`, to install packages and copy the ignored files from the worktree that `TRY_BREAKS_WORKTREE` names. It runs in each lane at every call, so pick a command that ends at once when no package changed: `npm install`, not `npm ci`. Put the gate in front of a heavy command, such as a build.
 
