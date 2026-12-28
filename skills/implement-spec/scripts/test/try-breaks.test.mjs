@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -461,6 +461,59 @@ if (readFileSync(LOGS + "/prepares", "utf8") !== ".") {
   const inTheFirstLaneAndTheTree = "..";
   assert.equal(readFileSync(join(logs, "runs"), "utf8"), inTheFirstLaneAndTheTree);
   assert.equal(readFileSync(join(logs, "prepares"), "utf8").length, 2);
+});
+
+test("lanes that no call used for a week are deleted, and what their links lead to is kept", () => {
+  const dir = worktree();
+  const tryInLanes = () => assert.equal(tryAndCheckRestored(dir, twoBreaks, { flags: twoLanes }).status, 0);
+  tryInLanes();
+  const lanesFolder = join(root, readdirSync(root).find((name) => name.startsWith("pmatt-try-breaks")));
+  const kept = mkdtempSync(join(root, "kept-"));
+  writeFileSync(join(kept, "package.txt"), "");
+  const [unused, used] = [["unused", 8], ["used", 6]].map(([name, daysAgo]) => {
+    const pool = join(lanesFolder, name);
+    mkdirSync(join(pool, "lane"), { recursive: true });
+    symlinkSync(kept, join(pool, "lane", "link"), "junction");
+    const time = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+    utimesSync(pool, time, time);
+    return pool;
+  });
+  tryInLanes();
+  assert.deepEqual([existsSync(unused), existsSync(join(used, "lane", "link", "package.txt")), existsSync(join(kept, "package.txt"))], [false, true, true]);
+  const own = readdirSync(lanesFolder).filter((name) => name !== "used").map((name) => join(lanesFolder, name));
+  for (const pool of own) utimesSync(pool, new Date(0), new Date(0));
+  tryInLanes();
+  assert.equal(readdirSync(lanesFolder).length, 2);
+});
+
+test("lanes still work after git deleted a file's content that only they still know", () => {
+  const dir = worktree();
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir }).status, 0);
+  const tryInLanes = () => {
+    const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: twoLanes });
+    assert.doesNotMatch(output, /lanes did not work/);
+    assert.equal(status, 0);
+  };
+  writeFileSync(join(dir, "staged-once.txt"), "staged once");
+  git("add", "staged-once.txt");
+  tryInLanes();
+  git("rm", "-q", "--cached", "staged-once.txt");
+  git("gc", "-q", "--prune=now");
+  writeFileSync(join(dir, "new.txt"), "");
+  tryInLanes();
+});
+
+test("a hook that the prepare command turns on does not run while the script fills a lane", () => {
+  const dir = worktree();
+  mkdirSync(join(dir, "hooks"));
+  writeFileSync(join(dir, "hooks", "post-index-change"), '#!/bin/sh\necho ran >> "$HOOK_LOG"\n', { mode: 0o755 });
+  const log = join(mkdtempSync(join(root, "hook-")), "log");
+  for (const text of ["first call", "second call"]) {
+    writeFileSync(join(dir, "note.txt"), text);
+    const flags = [...twoLanes, "--prepare", "git config core.hooksPath hooks"];
+    assert.equal(tryAndCheckRestored(dir, twoBreaks, { flags, env: { HOOK_LOG: log.replaceAll("\\", "/") } }).status, 0);
+  }
+  assert.equal(existsSync(log), false);
 });
 
 test("a call from a folder that the lanes lack tries every break in lanes", () => {
