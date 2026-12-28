@@ -141,7 +141,11 @@ test("a job cannot move the branch of the worker's main checkout, and can commit
   writeFileSync(`${lead}/brief.md`, "MOVE MAIN");
   const { stdout, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "evidence");
   assert.equal(status, 0, stdout);
-  assert.deepEqual(JSON.parse(readFileSync(`${lead}/evidence/commits.json`, "utf8")), { mainCheckout: false, fromWorktree: false, packRefs: true, otherRepo: true, clone: true });
+  const commits = JSON.parse(readFileSync(`${lead}/evidence/commits.json`, "utf8"));
+  const oldGit = !spawnSync("git", ["hook", "list", "-h"], { encoding: "utf8" }).stdout.includes("git hook list");
+  assert.equal(/^UNGUARDED on BOX/m.test(stdout), oldGit);
+  if (oldGit) return;
+  assert.deepEqual(commits, { mainCheckout: false, fromWorktree: false, packRefs: true, otherRepo: true, clone: true });
   assert.equal(sh(["rev-parse", "main"], `${worker}/app`), before);
   assert.equal(readFileSync(`${lead}/.worktrees/app/ticket/made.txt`, "utf8").trim(), "ready");
 });

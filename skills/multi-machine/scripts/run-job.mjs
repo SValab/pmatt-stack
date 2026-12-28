@@ -45,6 +45,9 @@ const keepsBranch = () => {
   };
 };
 
+const gitKnowsHooksInConfig = () =>
+  attempt(["-c", "hook.probe.event=reference-transaction", "-c", "hook.probe.command=true", "hook", "list", "reference-transaction"], job.code.repo).ok;
+
 const session = (extra, input) => {
   const [command, ...args] = job.claude;
   const log = join(here, "claude.jsonl");
@@ -128,6 +131,7 @@ try {
   result = { ...result, ok: false, text: `${result.text}\nThe work was not brought out: ${error.message}` };
 }
 releaseSlots();
+result.unguarded = Boolean(job.code) && !gitKnowsHooksInConfig();
 result.minutes = Math.round((Date.now() - started) / 6000) / 10;
 publish(out, result);
 console.log(`${job.name}: ${result.ok ? "done" : "failed"} in ${result.minutes} min`);

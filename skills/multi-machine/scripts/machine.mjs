@@ -298,6 +298,7 @@ const bringBack = (machine, name) => {
   }
   console.log(`${name} on ${machine.name}: ${result.ok ? "done" : "FAILED"} in ${result.minutes} min`);
   for (const denial of result.denied) console.log(`DENIED ${denial}`);
+  if (result.unguarded) console.log(`UNGUARDED on ${machine.name}: its Git has no "git hook list", so nothing kept this job from moving the branch of the main checkout there`);
   if (result.uncommitted) console.log(`UNCOMMITTED on ${machine.name}:\n${result.uncommitted}`);
   if (job.code && result.head) console.log(`branch ${job.code.branch}:\n${takeBranch(job, folder, result.head)}`);
   console.log(`\n${report}`);

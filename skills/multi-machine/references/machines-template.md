@@ -10,7 +10,7 @@
    - Which permission mode may a headless job use?
    - Which data, services, or accounts must a job never touch?
 3. **Write the file.** Copy everything below the horizontal line to `docs/agents/machines.md`, and fill it in. Take cores, memory, and disk space from `machine.mjs check`, read the processor's name on each machine, and never ask the user for them. When the user gave no job count, suggest one from what `check` prints.
-4. **Prepare each worker.** A worker needs Node, Git, Claude Code signed in, this plugin, and a clone of each repo in the project folder. Tell the user what is missing, and ask before you install anything there.
+4. **Prepare each worker.** A worker needs Node, a Git that has `git hook list`, Claude Code signed in, this plugin, and a clone of each repo in the project folder. Tell the user what is missing, and ask before you install anything there.
 5. **Prove each worker** with one small real job that installs, runs a test, and commits. Until that job comes back, give the machine no other work.
 
 When the project folder is itself the repo, name it `"."` in `repos`, and pass `--repo .` to `run`. Add `/.setup/`, `/.worktrees/`, and `/docs/agents/machines.md` to `.git/info/exclude` on every machine. These lines keep the job folders and the names of the user's machines out of the repo's history.
