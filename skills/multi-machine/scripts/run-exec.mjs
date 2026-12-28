@@ -11,6 +11,7 @@ const USAGE = "usage: node run-exec.mjs run | <bytes of output that the lead alr
 const LOCK_STALE_MS = 30_000;
 const START_MS = 30_000;
 const KEEP_MS = 24 * 3_600_000;
+const PREPARED = "multi-machine-prepared";
 const here = import.meta.dirname;
 const jobs = dirname(here);
 const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
@@ -122,6 +123,8 @@ const deleteOldRuns = () => {
   }
 };
 
+const inGitFolder = (tree, name) => git(["rev-parse", "--path-format=absolute", "--git-path", name], tree);
+
 const checkOut = (tree) => {
   const { repo, sha } = job.code;
   const bundle = join(here, "send.bundle");
@@ -137,9 +140,11 @@ const checkOut = (tree) => {
   }
   const branch = attempt(["symbolic-ref", "-q", "--short", "HEAD"], tree).text;
   if (branch) throw new Error(`${tree} is on the branch ${branch}, so someone may work there. Remove that worktree once its work is safe`);
-  const lockOfAnEndedGit = git(["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], tree);
+  const lockOfAnEndedGit = inGitFolder(tree, "index.lock");
   rmSync(lockOfAnEndedGit, { force: true });
   git([...withoutHooks, "checkout", "-q", "--force", "--detach", sha], tree);
+  const mayDeleteWhatPrepareMade = git(["clean", "-ffdn"], tree);
+  if (mayDeleteWhatPrepareMade) rmSync(inGitFolder(tree, PREPARED), { force: true });
   git(["clean", "-ffdq"], tree);
 };
 
@@ -150,7 +155,7 @@ const prepareState = (tree) => {
 };
 
 const prepareWhenNeeded = async (tree, env) => {
-  const stamp = git(["rev-parse", "--path-format=absolute", "--git-path", "multi-machine-prepared"], tree);
+  const stamp = inGitFolder(tree, PREPARED);
   const state = prepareState(tree);
   const isPrepared = existsSync(stamp) && readFileSync(stamp, "utf8") === state;
   rmSync(stamp, { force: true });

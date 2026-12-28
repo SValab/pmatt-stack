@@ -120,6 +120,14 @@ test("without prepareReads, prepare runs for each new commit", (t) => {
   assert.equal(prepared(), "2");
 });
 
+test("a commit that does not ignore what prepare makes still finds it, on each run", (t) => {
+  const { exec, commit } = setUp(t, { repo: { prepare: "mkdir pkgs; echo made > pkgs/a", prepareReads: ["*.lock"] } });
+  commit("a.lock");
+  commit(".gitignore", "prepared.txt\npkgs/\n");
+  const found = (from) => exec("BOX", "--from", from, "--", "cat pkgs/a").stdout;
+  assert.deepEqual(["HEAD", "HEAD~1", "HEAD~1", "HEAD"].map(found), Array(4).fill("made\n"));
+});
+
 const until = async (condition, run) => {
   for (let tries = 0; tries < 400 && !condition(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.ok(condition(), `${condition}\n${run?.stdout}\n${run?.stderr}`);
