@@ -116,7 +116,7 @@ const refuseWithoutRoom = (machine) => {
 
 const withRoom = (machine, leadJobs) => {
   const { error, cores = 0, memoryGB = 0, freeGB, jobs = [] } = ask(machine, { action: "check", jobs: machine.jobs, repos: {} });
-  const running = leadJobs ?? jobs.filter(({ state }) => state !== "died");
+  const running = leadJobs ? [...leadJobs, ...jobs.filter(({ isCommand, state }) => isCommand && state === "running")] : jobs.filter(({ state }) => state !== "died");
   const { maxJobs, minFreeGB = 0 } = machine;
   const limited = jobs.find(({ state, limit }) => state === "running" && limit);
   let noRoom = error;
@@ -131,19 +131,24 @@ const jobFrom = (text) => {
   return { name, needs };
 };
 
-const place = (tickets, leadJobs) => {
-  const shared = [...new Set(Object.values(facts.machines).flatMap(({ slots }) => Object.keys(slots ?? {})))];
-  const unknown = [...tickets, ...leadJobs].find(({ needs }) => needs && !shared.includes(needs));
-  if (unknown) fail(`${unknown.name} needs ${unknown.needs}, and no machine shares it. Shared: ${shared.join(", ") || "nothing"}`);
+const inPriority = () => {
   const names = Object.keys(facts.machines);
   const { priority } = facts;
   if (!priority) fail('docs/agents/machines.md has no "priority". Ask the user in which order the machines take tickets: the exact order, or "any" for the highest specs first. Then add it to the json block.');
   if (priority !== "any" && String([...priority].sort()) !== String(names.toSorted())) fail(`"priority" in docs/agents/machines.md must be "any", or name each of ${names.join(", ")} once`);
-  const machines = (priority === "any" ? names : priority).map((name) => {
+  return priority === "any" ? names : priority;
+};
+const bySpecs = (machines) => machines.sort((a, b) => b.cores - a.cores || b.memoryGB - a.memoryGB);
+
+const place = (tickets, leadJobs) => {
+  const shared = [...new Set(Object.values(facts.machines).flatMap(({ slots }) => Object.keys(slots ?? {})))];
+  const unknown = [...tickets, ...leadJobs].find(({ needs }) => needs && !shared.includes(needs));
+  if (unknown) fail(`${unknown.name} needs ${unknown.needs}, and no machine shares it. Shared: ${shared.join(", ") || "nothing"}`);
+  const machines = inPriority().map((name) => {
     const machine = machineNamed(name);
     return withRoom(machine, machine.ssh ? undefined : leadJobs);
   });
-  if (priority === "any") machines.sort((a, b) => b.cores - a.cores || b.memoryGB - a.memoryGB);
+  if (facts.priority === "any") bySpecs(machines);
   console.log(`priority: ${machines.map(({ name }) => name).join(", ")}`);
   for (const { job, machine } of spread(machines.filter(({ noRoom }) => !noRoom), tickets)) console.log(`${job} -> ${machine ?? "waits"}`);
   for (const { name, noRoom } of machines) if (noRoom) console.log(`${name} gets none: ${noRoom}`);
@@ -327,32 +332,68 @@ const commitToRun = (checkout, from) => {
   return git(["rev-parse", "--verify", `${from ?? "HEAD"}^{commit}`], checkout);
 };
 
-const exec = async (target, words) => {
-  const machine = machineNamed(target);
-  if (machine.session) fail(`${machine.name} starts its jobs through a session, which cannot give back a command's exit code`);
-  if (values.needs && !machine.slots[values.needs]) fail(`${machine.name} shares no ${values.needs}`);
-  const { repo, checkout } = checkoutOf(values.repo);
-  const sha = commitToRun(checkout, values.from);
-  refuseWithoutRoom(machine);
+const sendCommand = (machine, repo, sha, line) => {
   const name = `exec-${sha.slice(0, 7)}-${Date.now().toString(36)}-${process.pid}`;
   const folder = `${home}/${facts.jobs}/${name}`;
+  const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, ...facts.repos[repo] };
+  const job = { name, machine: machine.name, hub: machine.hub, needs: values.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, leaseMs: LEASE_MS, line };
   mkdirSync(folder, { recursive: true });
+  let isSent = false;
   try {
-    bundleFor(machine, repo, { [`refs/sent/${name}/tip`]: sha }, `${folder}/send.bundle`);
     for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "slot.mjs", "in-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
-    const code = { repo: `${machine.hub}/${repo}`, trees: `${machine.hub}/.worktrees/${repo}`, sha, ...facts.repos[repo] };
-    writeFileSync(join(folder, "job.json"), JSON.stringify({ name, machine: machine.name, hub: machine.hub, needs: values.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, leaseMs: LEASE_MS, line: words.length === 1 ? words[0] : words.map(quote).join(" ") }, null, 1));
+    writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
     writeFileSync(join(folder, "heard"), "");
-    ship(machine, [`${facts.jobs}/${name}`]);
+    if (machine.ssh) {
+      bundleFor(machine, repo, { [`refs/sent/${name}/tip`]: sha }, `${folder}/send.bundle`);
+      ship(machine, [`${facts.jobs}/${name}`]);
+    }
+    isSent = true;
   } finally {
-    rmSync(folder, { recursive: true });
+    if (machine.ssh || !isSent) rmSync(folder, { recursive: true });
   }
-  const ended = await follow({
-    machine: machine.name,
-    commandFrom: (received) => [sshCommand, ...sshArgs, machine.ssh, `node ${machine.jobs}/${name}/run-exec.mjs ${received}`],
-    leaseMs: LEASE_MS,
-    retryMs: RECONNECT_MS,
-  });
+  const script = `${machine.jobs}/${name}/run-exec.mjs`;
+  return (received) => (machine.ssh ? [sshCommand, ...sshArgs, machine.ssh, `node ${script} ${received}`] : [process.execPath, script, String(received)]);
+};
+
+const noRoomFor = (machine, needs) => {
+  if (needs && !machine.slots[needs]) return `it shares no ${needs}`;
+  const { noRoom, running } = withRoom(machine);
+  if (noRoom) return noRoom;
+  return running.filter((job) => job.needs === needs).length >= machine.slots[needs] ? `each of its ${needs} slots is taken` : undefined;
+};
+
+const sendToAnyWorker = (send) => {
+  const workers = inPriority().map(machineNamed).filter(({ ssh: host, session }) => host && !session);
+  if (facts.priority === "any") bySpecs(workers.splice(0).map((machine) => withRoom(machine))).forEach((machine) => workers.push(machine));
+  for (const machine of workers) {
+    let reason = noRoomFor(machine, values.needs);
+    if (!reason) {
+      try {
+        return { machine, commandFrom: send(machine) };
+      } catch (error) {
+        reason = error.message;
+      }
+    }
+    console.error(`exec: not on ${machine.name}: ${reason}`);
+  }
+  return undefined;
+};
+
+const sendTo = (machine, send) => {
+  if (machine.session) fail(`${machine.name} starts its jobs through a session, which cannot give back a command's exit code`);
+  if (values.needs && !machine.slots[values.needs]) fail(`${machine.name} shares no ${values.needs}`);
+  if (machine.ssh) refuseWithoutRoom(machine);
+  return { machine, commandFrom: send(machine) };
+};
+
+const exec = async (target, words) => {
+  const { repo, checkout } = checkoutOf(values.repo);
+  const sha = commitToRun(checkout, values.from);
+  const line = words.length === 1 ? words[0] : words.map(quote).join(" ");
+  const send = (machine) => sendCommand(machine, repo, sha, line);
+  const { machine, commandFrom } = (target === "any" && sendToAnyWorker(send)) || sendTo(machineNamed(target === "any" ? leadName : target), send);
+  console.error(`exec: runs ${sha.slice(0, 10)} on ${machine.name}`);
+  const ended = await follow({ machine: machine.name, commandFrom, leaseMs: LEASE_MS, retryMs: RECONNECT_MS });
   if (ended.failed) fail(ended.failed);
   console.error(`exec: on ${machine.name} the command ended with ${ended.code} after ${ended.minutes.toFixed(1)} min`);
   process.exitCode = ended.code === NO_RESULT || ended.code !== (ended.code & 255) ? 1 : ended.code;
@@ -370,8 +411,9 @@ const { values, positionals } = parseArgs({
 });
 const [command, target, name] = positionals;
 const quiet = Number(values.quiet ?? DEFAULT_QUIET_MINUTES);
+const leadName = Object.keys(facts.machines).find((key) => !facts.machines[key].ssh);
 const thisMachine = Object.keys(facts.machines).find((key) => key.toLowerCase() === hostname().toLowerCase());
-if (["place", "run"].includes(command) && facts.machines[thisMachine]?.ssh) fail(`${thisMachine} is a worker. Only ${Object.keys(facts.machines).find((key) => !facts.machines[key].ssh)} hands out jobs`);
+if (["place", "run", "exec"].includes(command) && facts.machines[thisMachine]?.ssh) fail(`${thisMachine} is a worker. Only ${leadName} hands out jobs`);
 try {
   if (command === "check") check(positionals.slice(1));
   else if (isExec && (dash === -1 || dash === process.argv.length - 1)) fail("put the command after --, as in: exec <machine> -- <command> [args...]");

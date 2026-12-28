@@ -268,3 +268,33 @@ test("--needs gives the command a slot of a shared resource, and takes it back a
   assert.equal(none.status, 125);
   assert.match(none.stderr, /BOX shares no printer/);
 });
+
+test("any takes the first worker in the priority that has room, and else runs on the lead's own machine", async (t) => {
+  const { root, lead, exec, start, machine } = setUp(t, { box: { maxJobs: 1 } });
+  const onWorker = start("any", "--", holdUntil(`${root}/go`));
+  await until(() => onWorker.stdout, onWorker);
+  assert.match(machine(["check", "BOX"], lead).stdout, /job exec-/);
+
+  const onLead = start("any", "--", `pwd; cat prepared.txt; ${holdUntil(`${root}/go`)}; exit 6`);
+  await until(() => /in exec-1/.test(onLead.stdout), onLead);
+  assert.match(onLead.stdout, /lead\/\.worktrees\/app\/exec-1\nran\n/);
+  assert.match(onLead.stderr, /exec: not on BOX: it runs 1 of 1 jobs/);
+  assert.match(machine(["place", "27", "--lead", "none"], lead).stdout, /LEAD gets none: it runs 1 of 1 jobs \(exec-/);
+  writeFileSync(`${root}/go`, "");
+  assert.deepEqual([await onWorker.ended, await onLead.ended], [0, 6]);
+
+  writeFileSync(`${root}/off`, "");
+  assert.match(exec("any", "--", "pwd").stdout, /lead\/\.worktrees\/app\/exec-1\n$/);
+  assert.deepEqual(readdirSync(`${lead}/.setup/jobs`), []);
+});
+
+test("any sends a command that needs a slot only to a machine with a free one", async (t) => {
+  const { root, exec, start } = setUp(t);
+  const holder = start("any", "--needs", "stack", "--", holdUntil(`${root}/go`));
+  await until(() => holder.stdout, holder);
+  const { status, stderr } = exec("any", "--needs", "stack", "--", "true");
+  assert.equal(status, 125);
+  assert.match(stderr, /not on BOX: each of its stack slots is taken[^]*no result: LEAD shares no stack/);
+  writeFileSync(`${root}/go`, "");
+  assert.equal(await holder.ended, 0);
+});

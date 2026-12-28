@@ -54,7 +54,7 @@ const actions = {
       freeGB: GB(freemem()),
       memoryGB: GB(totalmem()),
       diskGB: GB(disk.bavail * disk.bsize),
-      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)), limit: limitOf(join(jobs, name)), needs: needs(name) })).filter((job) => job.state !== "ended"),
+      jobs: folders.map((name) => ({ name, state: stateOf(join(jobs, name)), quiet: quietFor(join(jobs, name)), limit: limitOf(join(jobs, name)), needs: needs(name), isCommand: Boolean(read(join(jobs, name, "job.json"))?.leaseMs) })).filter((job) => job.state !== "ended"),
       slots: slots.map(({ slot, job }) => `${slot}: ${job ?? "waiting"}`),
       repos: Object.fromEntries(Object.entries(repos).map(([name, path]) => [name, existsSync(path) ? git(["log", "-1", "--format=%h %D"], path) : "missing"])),
     };
