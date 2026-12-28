@@ -342,6 +342,39 @@ test("the prepare command puts the packages in each lane, and runs again only af
   assert.ok(!installed().includes(realpathSync.native(dir)));
 });
 
+test("new lanes are prepared one after another, and only while there is work for them", () => {
+  const dir = worktree();
+  const logs = mkdtempSync(join(root, "logs-"));
+  writeFileSync(
+    join(dir, "count-runs.mjs"),
+    `import { appendFileSync } from "node:fs";
+appendFileSync(process.env.LOGS + "/runs", ".");
+await import("./check.mjs");
+`,
+  );
+  writeFileSync(
+    join(dir, "slow-second-install.mjs"),
+    `import { appendFileSync, existsSync, readFileSync } from "node:fs";
+const { LOGS } = process.env;
+const read = (name) => (existsSync(LOGS + "/" + name) ? readFileSync(LOGS + "/" + name, "utf8") : "");
+const isSecond = read("installs") !== "";
+appendFileSync(LOGS + "/installs", "start ");
+const allRuns = 4;
+for (const deadline = Date.now() + 15000; isSecond && read("runs").length < allRuns && Date.now() < deadline; ) {
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+appendFileSync(LOGS + "/installs", "end ");
+`,
+  );
+  const { status, output } = tryAndCheckRestored(dir, [...twoBreaks, breakOf({ name: "third" })], {
+    flags: ["--lanes", "3", "--prepare", "node slow-second-install.mjs"],
+    command: ["node", "count-runs.mjs"],
+    env: { LOGS: logs },
+  });
+  assert.equal(status, 0, output);
+  assert.equal(readFileSync(join(logs, "installs"), "utf8"), "start end start end ");
+});
+
 test("when lanes cannot run the tests, the breaks run one at a time in the working tree, and the output says why", async (t) => {
   for (const [name, change, reason] of [
     ["the prepare command fails", { flags: ["--lanes", "2", "--prepare", "node no-such-install.mjs"] }, /no-such-install\.mjs/],

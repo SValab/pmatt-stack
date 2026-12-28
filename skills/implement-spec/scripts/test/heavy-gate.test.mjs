@@ -40,6 +40,25 @@ const until = async (condition, what) => {
 };
 const startedIn = (dir) => readdirSync(dir).filter((file) => file.startsWith("started-")).length;
 
+test("calls that take and free cores at the same moment all get their turn", async () => {
+  const { env, registry } = machine();
+  const taker = join(root, "take-often.mjs");
+  writeFileSync(
+    taker,
+    `import { takeSlot } from ${JSON.stringify(new URL("../heavy-gate.mjs", import.meta.url).href)};
+for (let turn = 0; turn < 150; turn += 1) (await takeSlot({ cores: 1 }))();
+`,
+  );
+  const runs = Array.from({ length: 8 }, () => {
+    const child = spawn(process.execPath, [taker], { env: { ...env, HEAVY_GATE_CORES: "100" } });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    return new Promise((resolve) => child.on("exit", (status) => resolve(status === 0 ? "ended" : stderr.slice(-600))));
+  });
+  assert.deepEqual(await Promise.all(runs), Array(8).fill("ended"));
+  assert.deepEqual(readdirSync(registry), []);
+});
+
 test("runs go at once while their cores fit the budget, and the next run waits until cores free", async () => {
   const { env, registry } = machine();
   const dir = mkdtempSync(join(root, "runs-"));
