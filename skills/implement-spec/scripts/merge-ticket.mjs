@@ -167,9 +167,10 @@ const settle = (job, merges, run) => {
     const recorded = node("run-log.mjs", job.runLog, "add-merge", entry.ticket, entry.ticketBranch, entry.kind, short(entry.sha), suite, minutes);
     return { entry, suite, minutes, recorded: recorded.ok ? [] : [`run log not updated: ${recorded.out}`] };
   });
-  const pushed = job.remote === "none" ? { ok: true } : git("push", job.remote, `${tip}:refs/heads/${job.branch}`);
+  const noPush = job.remote === "none" ? "no remote" : run.passed ? undefined : "not pushed";
+  const pushed = noPush ? { ok: true } : git("push", job.remote, `${tip}:refs/heads/${job.branch}`);
   const pushProblems = pushed.ok ? [] : [`push to ${job.remote} failed: ${pushed.out}`];
-  const pushNote = job.remote === "none" ? "no remote" : `pushed to ${job.remote}`;
+  const pushNote = noPush ?? `pushed to ${job.remote}`;
   return rows.map(({ entry, suite, minutes, recorded }) => {
     const cleaned = node("cleanup-worktree.mjs", entry.worktree, entry.ticketBranch);
     const problems = [...shared, ...recorded, ...pushProblems, ...(cleaned.ok ? [] : [`worktree not removed: ${cleaned.out}`])];

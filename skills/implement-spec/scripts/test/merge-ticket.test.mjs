@@ -290,13 +290,15 @@ test("finish runs the confirm command through the gate and commits only the file
   }
 });
 
-test("a failing suite records the failure, still cleans up, and exits 1", () => {
-  const { repo, worktree, runLog } = setup({ suite: failSuite, remote: false });
+test("a failing suite records the failure, pushes nothing, still cleans up, and exits 1", () => {
+  const { repo, bare, worktree, runLog } = setup({ suite: failSuite });
+  const pushed = git(bare, "rev-parse", "int");
   commit(worktree, "b.txt", "b\n");
   run(repo, "merge", "int-01-x");
   const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree);
   assert.equal(finished.status, 1);
-  assert.match(finished.stdout, /suite failed, log .*01-[0-9a-f]{7}\.log/);
+  assert.equal(git(bare, "rev-parse", "int"), pushed);
+  assert.match(finished.stdout, /not pushed; suite failed, log .*01-[0-9a-f]{7}\.log/);
   assert.match(mergesRows(runLog)[0], /\| fail \(exit 1\) \|/);
   assert.equal(existsSync(worktree), false);
 });
