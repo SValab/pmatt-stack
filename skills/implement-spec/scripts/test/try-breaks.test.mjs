@@ -463,6 +463,17 @@ if (readFileSync(LOGS + "/prepares", "utf8") !== ".") {
   assert.equal(readFileSync(join(logs, "prepares"), "utf8").length, 2);
 });
 
+test("a call from a folder that the lanes lack tries every break in lanes", () => {
+  const dir = worktree();
+  writeFileSync(join(dir, ".gitignore"), "output/\n");
+  mkdirSync(join(dir, "output"));
+  const breaks = twoBreaks.map((aBreak) => ({ ...aBreak, file: "../price.mjs" }));
+  const { status, output } = tryBreaks(join(dir, "output"), breaks, { flags: twoLanes, command: ["node", "../check.mjs"] });
+  assert.match(output, /^caught: first\n +.* got 60\ncaught: second\n +.* got 80$/m);
+  assert.doesNotMatch(output, /lanes did not work/);
+  assert.equal(status, 0);
+});
+
 test("when lanes cannot run the tests, the breaks run one at a time in the working tree, and the output says why", async (t) => {
   for (const [name, change, reason] of [
     ["the prepare command fails", { flags: [...twoLanes, "--prepare", "node no-such-install.mjs"] }, /no-such-install\.mjs/],

@@ -98,13 +98,14 @@ const takeSnapshot = async ({ root, store, index, files }) => {
   return (await git(["write-tree"], at)).trim();
 };
 
-const fillLane = async ({ tree, snapshot, head, format, storeObjects, exclude }) => {
+const fillLane = async ({ tree, cwd, snapshot, head, format, storeObjects, exclude }) => {
   await makeRepo(tree, format, storeObjects);
   if (existsSync(exclude)) copyFileSync(exclude, join(tree, ".git", "info", "exclude"));
   rmSync(join(tree, ".git", "index.lock"), { force: true });
   if (head) await git(["update-ref", "--no-deref", "HEAD", head], { cwd: tree });
   await git(["read-tree", "--reset", "-u", snapshot], { cwd: tree });
   await git(["clean", "-ffdq"], { cwd: tree });
+  mkdirSync(join(tree, cwd), { recursive: true });
 };
 
 export const tail = (output) => output.trimEnd().split("\n").slice(-TAIL_LINES).join("\n").replace(/^/gm, "  ");
@@ -182,7 +183,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
       run: (argv) => run(argv, signal),
       makeReady: async (isNeeded) => {
         if (existsSync(stampFile) && readFileSync(stampFile, "utf8") === SPOILED) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
-        await fillLane({ tree, snapshot, head, format, storeObjects: join(store, ".git", "objects"), exclude });
+        await fillLane({ tree, cwd, snapshot, head, format, storeObjects: join(store, ".git", "objects"), exclude });
         const prepareWhenNeeded = async () => {
           if (isNeeded()) await prepareLane({ run, prepare, snapshot, stampFile });
         };
