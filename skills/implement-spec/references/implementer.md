@@ -39,7 +39,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
 
 ## Prove that the tests can fail
 
-Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never by hand or with a script of your own. The `try-breaks.mjs` run in step 9 is also the breaking edit of the `tdd` skill's "Red again after green" rule, so run no break after each slice. `try-breaks.mjs` applies one break at a time, runs the tests, and restores the file.
+Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never by hand or with a script of your own. The `try-breaks.mjs` run in step 9 is also the breaking edit of the `tdd` skill's "Red again after green" rule, so run no break after each slice. `try-breaks.mjs` runs the tests on many breaks at the same time. Each break goes into a **lane**: a copy of your worktree, uncommitted work included, that the script keeps outside the repo for the next run.
 
 1. Write the breaks to a JSON file under `.scratch/` in your worktree:
 
@@ -60,17 +60,21 @@ Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never
 2. From the worktree's root, run the script on the test files that cover the breaks. Start the test command through the gate:
 
    ```bash
-   node <dir>/scripts/try-breaks.mjs .scratch/breaks.json --timeout <minutes> -- <gate command> -- <test command>
+   node <dir>/scripts/try-breaks.mjs .scratch/breaks.json --timeout <minutes> --prepare "<install command>" -- <gate command> -- <test command>
    ```
 
    `<dir>` is the `implement-spec` skill's folder. `--timeout` is the time limit for each test run, 30 minutes by default. The limit includes the time the run waits in the gate's queue.
+
+   `--prepare` runs in each lane that is new or behind your worktree. Give the command that installs the project's packages and makes any ignored file that the tests read. Pick the form that ends at once when nothing changed, such as `npm install`, not `npm ci`. When the tests need neither, give `--prepare ""`. The gate's cores, the free memory, and the length of the list set how many lanes run. Without `--prepare`, or with `--lanes 1`, the breaks go into your worktree one at a time.
+
+   When the output says `lanes did not work`, the results still count, but they came one at a time from your worktree. Correct the `--prepare` command before the next run.
 
 3. Act on each result. The script first runs the tests on the unbroken code. When that run fails, the script applies no break: make the tests pass first. The script exits 0 only when every break was caught.
 
    | Result | What to do |
    |---|---|
    | `caught` | Check that the failure line below it comes from the test you meant. |
-   | `survived` | No test covers the break, or the command ran no tests. Check that the tests ran, then strengthen one as step 9 says. |
+   | `survived` | No test covers the break, or the command ran no tests. Check that the tests ran, then strengthen one as step 9 says. When you know that a test covers the break, run the script on it again with `--lanes 1`: the test may load the code from a fixed path outside the lane. |
    | `wrong failure` | The tests failed for another reason, such as a syntax error, or the unbroken run prints the `expect` text too. Correct the break or its `expect` text. |
    | `timed out` | If the run was waiting in the gate's queue, raise `--timeout`. Otherwise, pick a break that lets the tests end. |
    | `error` | The `find` text is missing or repeated, or the file does not exist. Correct the break. |

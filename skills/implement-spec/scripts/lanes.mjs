@@ -17,6 +17,8 @@ const RUN_MEMORY_MB = Number(process.env.TRY_BREAKS_RUN_MEMORY_MB) || 2048;
 const RAW_BYTES = "* -text !filter !ident !working-tree-encoding\n";
 const OWN_CONFIG = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tfsmonitor = false\n\thooksPath = .git/no-hooks\n";
 
+export const LANES_FOLDER = join(realpathSync.native(tmpdir()), "pmatt-try-breaks");
+
 const envOutsideGit = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)$/.test(name)),
 );
@@ -111,6 +113,16 @@ const prepareLane = async ({ run, prepare, snapshot, stampFile }) => {
   writeFileSync(stampFile, stamp);
 };
 
+const laneRunner = ({ root, tree, cwd, logFile, timeoutMinutes, signal }) => {
+  const intoLane = pathMover(root, tree);
+  const outOfLane = pathMover(tree, root);
+  const env = Object.fromEntries(Object.entries(envOutsideGit).map(([name, value]) => [name, intoLane(value)]));
+  return async (argv) => {
+    const { outcome, output } = await runTied(argv.map(intoLane), { cwd: join(tree, cwd), env, logFile, timeoutMinutes, signal });
+    return { outcome, output: outOfLane(output) };
+  };
+};
+
 export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinutes, signal }) => {
   const [common, objects, exclude, format] = (
     await git(
@@ -121,7 +133,7 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
     .trim()
     .split("\n");
   const head = await git(["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: root }).then((sha) => sha.trim(), () => undefined);
-  const pool = join(realpathSync.native(tmpdir()), "pmatt-try-breaks", hash(common));
+  const pool = join(LANES_FOLDER, hash(common));
   const store = join(pool, "store");
   mkdirSync(join(pool, "indexes"), { recursive: true });
   await makeRepo(store, format, objects);
@@ -138,14 +150,12 @@ export const openLanes = async ({ root, cwd, count, files, prepare, timeoutMinut
     const home = join(pool, String(number));
     const tree = join(home, "tree");
     mkdirSync(tree, { recursive: true });
-    const intoLane = pathMover(root, tree);
-    const outOfLane = pathMover(tree, root);
-    const env = Object.fromEntries(Object.entries(envOutsideGit).map(([name, value]) => [name, intoLane(value)]));
+    const runInLane = laneRunner({ root, tree, cwd, logFile: join(home, "output.log"), timeoutMinutes, signal });
     const run = async (argv) => {
       running += 1;
-      const { outcome, output } = await runTied(argv.map(intoLane), { cwd: join(tree, cwd), env, logFile: join(home, "output.log"), timeoutMinutes, signal });
+      const result = await runInLane(argv);
       running -= 1;
-      return { outcome, output: outOfLane(output) };
+      return result;
     };
     lanes.push({
       tree,

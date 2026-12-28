@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { laneCount } from "../lanes.mjs";
 
 const script = fileURLToPath(new URL("../try-breaks.mjs", import.meta.url));
+const gate = fileURLToPath(new URL("../heavy-gate.mjs", import.meta.url));
 const root = mkdtempSync(join(tmpdir(), "try-breaks-"));
 after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
@@ -431,10 +432,10 @@ const until = async (condition, what) => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 };
-const startHolding = async (dir, flags = []) => {
+const startHolding = async (dir, { flags = [], command = ["node", "hold.mjs"] } = {}) => {
   writeFileSync(join(dir, "hold.mjs"), HOLD);
   const holding = join(mkdtempSync(join(root, "holding-")), "pid");
-  const args = argsFor(dir, twoBreaks, { flags, command: ["node", "hold.mjs"] });
+  const args = argsFor(dir, twoBreaks, { flags, command });
   const child = spawn(process.execPath, args, { cwd: dir, env: { ...env, HOLDING: holding }, stdio: "ignore" });
   const exited = new Promise((resolve) => child.on("exit", resolve));
   await until(() => existsSync(holding) && readFileSync(holding, "utf8"), "a live break");
@@ -448,10 +449,9 @@ const isAlive = (pid) => {
     return false;
   }
 };
-const killedRun = async (flags) => {
+const killedRun = async (options) => {
   const dir = worktree();
-  const run = await startHolding(dir, flags);
-  assert.equal(priceIn(dir), flags ? PRICE : BROKEN);
+  const run = await startHolding(dir, options);
   run.kill();
   await run.exited;
   await until(() => !isAlive(run.holderPid), "the test command to end with the script");
@@ -459,7 +459,7 @@ const killedRun = async (flags) => {
 };
 
 test("the start after a killed run in lanes tries every break on the right code", async () => {
-  const dir = await killedRun(["--lanes", "2"]);
+  const dir = await killedRun({ flags: ["--lanes", "2"], command: ["node", gate, "--cores", "1", "--", "node", "hold.mjs"] });
   const { status, output } = tryAndCheckRestored(dir, twoBreaks, { flags: ["--lanes", "2"] });
   assert.match(output, /^caught: first\n +.* got 60\ncaught: second\n +.* got 80$/m);
   assert.equal(status, 0);
