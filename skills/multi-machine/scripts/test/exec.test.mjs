@@ -53,7 +53,7 @@ const setUp = (t, { leaseMs = 8000, ...change } = {}) => {
     jobs: ".setup/jobs",
     repos: { app: { prepare: "echo ran >> prepared.txt", ...change.repo } },
     env: { STACK: "none" },
-    priority: ["LEAD", "RELAY", "BOX"],
+    priority: change.priority ?? ["LEAD", "RELAY", "BOX"],
     machines: { LEAD: { maxJobs: 1 }, BOX: { ssh: "box", hub: worker, maxJobs: 2, slots: { stack: 1 }, ...change.box }, RELAY: { ssh: "relay", hub: `${root}/relay`, maxJobs: 1, session: "relay-session" } },
   };
   writeFileSync(`${lead}/docs/agents/machines.md`, `# Machines\n\n\`\`\`json\n${JSON.stringify(facts, null, 1)}\n\`\`\`\n`);
@@ -323,14 +323,16 @@ test("any takes the first worker in the priority that has room, and else runs on
 });
 
 test("any sends a command that needs a slot only to a machine with a free one", async (t) => {
-  const { root, exec, start } = setUp(t);
-  const holder = start("any", "--needs", "stack", "--", holdUntil(`${root}/go`));
-  await until(() => holder.stdout, holder);
-  const { status, stderr } = exec("any", "--needs", "stack", "--", "true");
-  assert.equal(status, 125);
-  assert.match(stderr, /not on BOX: each of its stack slots is taken[^]*no result: LEAD shares no stack/);
-  writeFileSync(`${root}/go`, "");
-  assert.equal(await holder.ended, 0);
+  for (const priority of [["LEAD", "RELAY", "BOX"], "any"]) {
+    const { root, exec, start } = setUp(t, { priority });
+    const holder = start("any", "--needs", "stack", "--", holdUntil(`${root}/go`));
+    await until(() => holder.stdout, holder);
+    const { status, stderr } = exec("any", "--needs", "stack", "--", "true");
+    assert.equal(status, 125);
+    assert.match(stderr, /not on BOX: each of its stack slots is taken[^]*no result: LEAD shares no stack/);
+    writeFileSync(`${root}/go`, "");
+    assert.equal(await holder.ended, 0);
+  }
 });
 
 test("a machine at its Claude usage limit still runs a command", (t) => {

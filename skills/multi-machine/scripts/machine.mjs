@@ -45,7 +45,7 @@ const fail = (message) => {
   process.exit(isExec ? NO_RESULT : 1);
 };
 process.on("uncaughtException", (error) => fail(error.message));
-// Git sets these for a hook and for "rebase -x", and they override the folder that a git command runs in.
+// Git can set these for a hook or for "rebase -x", and they override the folder that a git command runs in.
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[name];
 const git = (args, cwd, input) => {
   const run = spawnSync("git", args, { cwd, input, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
@@ -115,15 +115,15 @@ const check = (names) => {
 const clock = (time) => new Date(time).toTimeString().slice(0, 5);
 
 const refuseWithoutRoom = (machine) => {
-  const { noRoom } = withRoom(machine, { isCommand: isExec });
+  const { noRoom } = withRoom(machine);
   if (noRoom) fail(`${machine.name} takes no job now: ${noRoom}`);
 };
 
-const withRoom = (machine, { leadJobs, isCommand = false } = {}) => {
+const withRoom = (machine, leadJobs) => {
   const { error, cores = 0, memoryGB = 0, freeGB, jobs = [] } = ask(machine, { action: "check", jobs: machine.jobs, repos: {} });
   const running = leadJobs ? [...leadJobs, ...jobs.filter((job) => job.isCommand && job.state === "running")] : jobs.filter(({ state }) => state !== "died");
   const { maxJobs, minFreeGB = 0 } = machine;
-  const limited = !isCommand && jobs.find(({ state, limit }) => state === "running" && limit);
+  const limited = !isExec && jobs.find(({ state, limit }) => state === "running" && limit);
   let noRoom = error;
   if (limited) noRoom = `${limited.name} is at the usage limit until ${clock(limited.limit)}`;
   else if (!error && running.length >= maxJobs) noRoom = `it runs ${running.length} of ${maxJobs} jobs (${running.map(({ name }) => name).join(", ")})`;
@@ -151,7 +151,7 @@ const place = (tickets, leadJobs) => {
   if (unknown) fail(`${unknown.name} needs ${unknown.needs}, and no machine shares it. Shared: ${shared.join(", ") || "nothing"}`);
   const machines = inPriority().map((name) => {
     const machine = machineNamed(name);
-    return withRoom(machine, machine.ssh ? {} : { leadJobs });
+    return withRoom(machine, machine.ssh ? undefined : leadJobs);
   });
   if (facts.priority === "any") bySpecs(machines);
   console.log(`priority: ${machines.map(({ name }) => name).join(", ")}`);
@@ -361,18 +361,14 @@ const sendCommand = (machine, repo, sha, line) => {
   return (received) => (machine.ssh ? [sshCommand, ...sshArgs, machine.ssh, `node ${script} ${received}`] : [process.execPath, script, String(received)]);
 };
 
-const noRoomFor = (machine, needs) => {
-  if (needs && !machine.slots[needs]) return `it shares no ${needs}`;
-  const { noRoom, running } = withRoom(machine, { isCommand: true });
-  if (noRoom) return noRoom;
-  return running.filter((job) => job.needs === needs).length >= machine.slots[needs] ? `each of its ${needs} slots is taken` : undefined;
-};
-
 const sendToAnyWorker = (send) => {
-  let workers = inPriority().map(machineNamed).filter(({ ssh: host, session }) => host && !session);
-  if (facts.priority === "any") workers = bySpecs(workers.map((machine) => withRoom(machine)));
-  for (const machine of workers) {
-    let reason = noRoomFor(machine, values.needs);
+  const { needs } = values;
+  let workers = inPriority().map(machineNamed).filter(({ ssh: host, session, slots }) => host && !session && (!needs || slots[needs]));
+  if (facts.priority === "any") workers = bySpecs(workers.map((worker) => withRoom(worker)));
+  for (const worker of workers) {
+    const machine = worker.running ? worker : withRoom(worker);
+    const slotsTaken = machine.running.filter((job) => job.needs === needs).length;
+    let reason = machine.noRoom ?? (slotsTaken >= machine.slots[needs] ? `each of its ${needs} slots is taken` : undefined);
     if (!reason) {
       try {
         return { machine, commandFrom: send(machine) };
