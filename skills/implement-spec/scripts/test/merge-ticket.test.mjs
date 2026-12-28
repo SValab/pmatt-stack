@@ -242,6 +242,42 @@ process.exit(process.argv[2] === "fail" ? 1 : 0);
   }
 });
 
+test("a commit that lands during the bisection is kept, and finish records, pushes, and resets nothing", async (t) => {
+  const suite = join(root, "late-in-bisection.mjs");
+  writeFileSync(suite, `import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+const git = (...args) => spawnSync("git", args);
+if (git("symbolic-ref", "-q", "HEAD").status === 0) process.exit(1);
+if (process.argv[2] === "here") git("commit", "-q", "--allow-empty", "-m", "late");
+else if (!existsSync("../other")) {
+  git("worktree", "add", "-q", "../other", "int");
+  git("-C", "../other", "commit", "-q", "--allow-empty", "-m", "late");
+  git("-C", "../other", "checkout", "-q", "--detach");
+}
+`);
+  for (const [name, where, from, onBranch, advice] of [
+    ["in the main checkout", "here", 1, false, (late) => `No branch holds ${late}: keep it with "git branch <name> ${late}", run finish again, and then cherry-pick it.`],
+    ["on the branch, from another worktree", "elsewhere", 3, true, () => "Take the newer commits off the branch, and run finish again."],
+  ]) {
+    await t.test(name, () => {
+      const { repo, bare, worktrees, batch, runLog } = setup({ tickets: 3 });
+      writeFileSync(runLog, LOG(`- Remote: origin\n- Suite command: node "${suite}" ${where}`));
+      worktrees.forEach((worktree, i) => commit(worktree, `t${i + 1}.txt`, "t\n"));
+      run(repo, "merge", "int-01-x", "int-02-x", "int-03-x");
+      const merges = git(repo, "log", "--first-parent", "--format=%h", "--abbrev=7", "-n", "3").split("\n").reverse();
+      const pushed = git(bare, "rev-parse", "int");
+      const finished = run(repo, "finish", runLog, ...batch);
+      const late = git(repo, "log", "--all", "--reflog", "--format=%h", "--abbrev=7", "--grep=^late$");
+      assert.equal(finished.stderr.trim().split("\n").at(-1), `HEAD moved from ${merges[from - 1]} to ${late} while finish ran, so nothing was recorded or pushed. ${advice(late)}`);
+      assert.equal(finished.status, 1);
+      assert.deepEqual([git(repo, "symbolic-ref", "--short", "HEAD"), git(repo, "rev-parse", "--short=7", "HEAD")], ["int", onBranch ? late : merges[2]]);
+      assert.equal(git(bare, "rev-parse", "int"), pushed);
+      assert.deepEqual(mergesRows(runLog), []);
+      assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [true, true, true]);
+    });
+  }
+});
+
 test("a suite with 0 cores takes its own cores, so finish neither gates nor times it", () => {
   const slowSuite = join(root, "slow.mjs");
   writeFileSync(slowSuite, "setTimeout(() => {}, 1500);\n");
@@ -261,17 +297,18 @@ if (process.argv[2] === "fail") process.exit(1);
 writeFileSync("skill.md", "Last confirmed at gate " + process.env.HEAVY_GATE_NAME + " " + existsSync(process.env.HEAVY_GATE) + "\\n");
 `,
 );
+const suiteThatEditsAFile = join(root, "edits.mjs");
+writeFileSync(suiteThatEditsAFile, `import { writeFileSync } from "node:fs";\nwriteFileSync("a.txt", "unrelated edit\\n");\n`);
 
 test("finish runs the confirm command through the gate and commits only the files it moved", async (t) => {
   for (const [name, argument] of [["moves", ""], ["fails", " fail"]]) {
     await t.test(name, () => {
       const { repo, bare, worktree, runLog } = setup();
       commit(repo, "skill.md", "Last confirmed at old\n");
-      writeFileSync(runLog, LOG(`- Remote: origin\n- Suite command: node "${passSuite}"\n- Confirm command: node "${confirmScript}"${argument}`));
+      writeFileSync(runLog, LOG(`- Remote: origin\n- Suite command: node "${suiteThatEditsAFile}"\n- Confirm command: node "${confirmScript}"${argument}`));
       const tip = commit(worktree, "b.txt", "b\n");
       run(repo, "merge", "int-01-x");
       const merged = git(repo, "rev-parse", "HEAD");
-      writeFileSync(join(repo, "a.txt"), "unrelated edit\n");
       const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree, "--passed", tip);
       assert.equal(git(repo, "status", "--porcelain", "a.txt"), "M a.txt");
       if (argument) {
@@ -352,6 +389,24 @@ test("a merger's fix commits on top of its merge pass with --passed at the tip, 
   const finished = run(repo, "finish", runLog, "01", "int-01-x", worktree, "--passed", tip);
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
   assert.deepEqual(mergesRows(runLog), [`| 01 | int-01-x | merge | ${merge.slice(0, 7)} | skipped (passed at ${tip.slice(0, 7)}) | 0 |`]);
+});
+
+test("finish refuses uncommitted changes of tracked files, because the pushed commit lacks them", () => {
+  const { repo, bare, worktree, runLog } = setup();
+  commit(repo, "skill.md", "committed\n");
+  commit(worktree, "b.txt", "b\n");
+  run(repo, "merge", "int-01-x");
+  const pushed = git(bare, "rev-parse", "int");
+  writeFileSync(join(repo, "a.txt"), "edited\n");
+  writeFileSync(join(repo, "skill.md"), "edited\n");
+  git(repo, "add", "skill.md");
+  writeFileSync(join(repo, "untracked.txt"), "x\n");
+  const finish = () => run(repo, "finish", runLog, "01", "int-01-x", worktree);
+  const refused = finish();
+  assert.deepEqual([refused.status, refused.stdout, refused.stderr], [1, "", "finish tests and pushes the last commit, which lacks the changes to these files. Stash or undo them, and run finish again:\nM a.txt\nM  skill.md\n"]);
+  assert.deepEqual([mergesRows(runLog), git(bare, "rev-parse", "int"), existsSync(worktree)], [[], pushed, true]);
+  git(repo, "reset", "-q", "--hard");
+  assert.equal(finish().status, 0, "an untracked file does not count");
 });
 
 test("finish refuses when HEAD does not hold the ticket's branch", () => {

@@ -108,7 +108,11 @@ const logOf = (job, entry) => join(dirname(resolve(job.runLog)), "suite-logs", `
 
 const refuseNewerCommits = ({ sha, passed }, now) => {
   if (now === sha) return;
-  throw new MergeError(`HEAD moved from ${short(sha)} to ${short(now)} while finish ran, so nothing was recorded or pushed. Take the newer commits off the branch, and run finish again${passed ? ` with --passed ${short(sha)}` : ""}.`);
+  const late = short(now);
+  const advice = git("symbolic-ref", "-q", "HEAD").ok
+    ? `Take the newer commits off the branch, and run finish again${passed ? ` with --passed ${short(sha)}` : ""}.`
+    : `No branch holds ${late}: keep it with "git branch <name> ${late}", run finish again, and then cherry-pick it.`;
+  throw new MergeError(`HEAD moved from ${short(sha)} to ${late} while finish ran, so nothing was recorded or pushed. ${advice}`);
 };
 
 const runSuite = async (job, entry) => {
@@ -202,6 +206,7 @@ const bisect = async (job, merges, headRun) => {
   } finally {
     gitValue("checkout", "-q", job.branch);
   }
+  refuseNewerCommits(headRun, gitValue("rev-parse", "HEAD"));
   const culprit = merges[bad - 1];
   const target = good ? merges[good - 1].sha : baseBefore(job.branch, merges[0]);
   const reset = git("reset", "-q", "--keep", target);
@@ -222,6 +227,8 @@ const finish = async (args) => {
   const passed = passedAt === -1 ? null : args.splice(passedAt, 2)[1];
   const [runLog, ...triples] = args;
   if (!runLog || !triples.length || triples.length % 3 || (passedAt !== -1 && !passed)) return usage();
+  const changed = gitValue("status", "--porcelain", "--untracked-files=no");
+  if (changed) throw new MergeError(`finish tests and pushes the last commit, which lacks the changes to these files. Stash or undo them, and run finish again:\n${changed}`);
   const fact = facts(runLog);
   const job = {
     runLog,
