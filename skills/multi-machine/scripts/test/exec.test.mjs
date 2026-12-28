@@ -8,11 +8,14 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
 // The files "off" and "cut" beside it stand for a machine that is off and for a connection that drops once.
+// "session.ps1" makes it end every process of a session with the connection, as Windows OpenSSH does.
 const FAKE_SSH = `import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-const [off, cut] = ["off", "cut"].map((name) => import.meta.dirname + "/" + name);
+const [off, cut, session] = ["off", "cut", "session.ps1"].map((name) => import.meta.dirname + "/" + name);
 if (existsSync(off)) process.exit(255);
-const [program, ...args] = process.argv.at(-1).split(" ");
+const command = process.argv.at(-1).split(" ");
+const inSession = existsSync(session) && command[1].endsWith("run-exec.mjs");
+const [program, ...args] = inSession ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", session, String(process.pid), command[0], command.slice(1).join(" ")] : command;
 const child = spawn(program, args, { stdio: "inherit" });
 child.on("exit", (code) => process.exit(code ?? 1));
 setInterval(() => {
@@ -193,6 +196,9 @@ test("exec works from a worktree in any folder, and from the project folder with
 
 test("a command goes on while the connection is down, and none of its output is lost or shown twice", async (t) => {
   const { root, start } = setUp(t);
+  const jobThatAllowsBreakaway = "0x2800";
+  const inJob = readFileSync(new URL("../in-job.ps1", import.meta.url), "utf8");
+  if (process.platform === "win32") writeFileSync(`${root}/session.ps1`, inJob.replace("0x2000", jobThatAllowsBreakaway).replace('"`"$Script`""', "$Script"));
   const run = start("BOX", "--", `echo one; until [ -e "${root}/go" ]; do sleep 0.1; done; echo two; exit 4`);
   await until(() => run.stdout === "one\n", run);
   writeFileSync(`${root}/cut`, "");
