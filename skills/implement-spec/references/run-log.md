@@ -58,6 +58,6 @@ The single quotes keep all of a Full run such as `npm run lint && npm test` in t
 
 `any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
 
-Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`.
+Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`. `agent <agent-id or job>` prints one agent's row as JSON.
 
 The script exits non-zero and leaves the file as it was when the file, a table, or a column the command looks up is missing, when `set-state` names an agent id the table lacks, or when `add-agent` names one it already holds.

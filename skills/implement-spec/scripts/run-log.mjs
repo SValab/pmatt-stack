@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { locked } from "./heavy-gate.mjs";
 
 class RunLogError extends Error {}
+const LONGEST_WAIT_FOR_READERS_MS = 10_000;
 
 const escapePipes = (text) => text.replace(/\|/g, "\\|");
 const toLine = (cells) => `| ${cells.map(escapePipes).join(" | ")} |`;
@@ -32,6 +33,12 @@ const ruleRowIndex = (table, rule) => {
 const agentRowIndex = (table, id) => {
   const idColumn = column(table, "Agent id");
   return table.rows.findIndex((row) => row[idColumn] === id);
+};
+const agentNamed = (table, name) => {
+  const idColumn = column(table, "Agent id");
+  const stateColumn = column(table, "State");
+  const named = table.rows.filter((row) => row[idColumn] === name || row[idColumn].split(":")[1] === name);
+  return named.findLast((row) => row[stateColumn] !== "not sent") ?? named.at(-1);
 };
 
 // Each command names its table and returns the table's new rows, or throws a RunLogError.
@@ -67,6 +74,18 @@ const commands = {
       const target = agentRowIndex(table, id);
       if (target === -1) throw new RunLogError(`No agent ${id} in the Agents table.`);
       return table.rows.map((row, i) => (i === target ? row.with(stateColumn, state) : row));
+    },
+  },
+  agent: {
+    args: ["agent-id or job"],
+    section: "Agents",
+    apply: (table, [name]) => {
+      if (agentNamed(table, name)) return table.rows;
+      throw new RunLogError(`No agent ${name} in the Agents table.`);
+    },
+    print: (table, rows, [name]) => {
+      const row = agentNamed(table, name);
+      return JSON.stringify(Object.fromEntries(table.columns.map((title, i) => [title, row[i]])));
     },
   },
   "add-merge": {
@@ -114,7 +133,19 @@ if (!file || !command || args.length !== command.args.length) {
   process.exit(2);
 }
 
-const runCommand = () => {
+// Windows answers EPERM while any program has the log open.
+const replaceLog = async () => {
+  for (const until = Date.now() + LONGEST_WAIT_FOR_READERS_MS; ; ) {
+    try {
+      return renameSync(`${file}.tmp`, file);
+    } catch (error) {
+      if (error.code !== "EPERM" || Date.now() > until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+};
+
+const runCommand = async () => {
   const text = readFileSync(file, "utf8");
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(eol);
@@ -135,7 +166,7 @@ const runCommand = () => {
   if (rows !== table.rows) {
     lines.splice(firstRow, afterLastRow - firstRow, ...rows.map((row) => lineOfRow.get(row) ?? toLine(row)));
     writeFileSync(`${file}.tmp`, lines.join(eol));
-    renameSync(`${file}.tmp`, file);
+    await replaceLog();
   }
   if (command.print) console.log(command.print(table, rows, args));
 };

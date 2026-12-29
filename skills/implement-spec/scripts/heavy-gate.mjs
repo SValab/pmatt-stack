@@ -62,7 +62,7 @@ export const locked = async (dir, decide) => {
     }
   }
   try {
-    return decide();
+    return await decide();
   } finally {
     try {
       rmdirSync(lock);

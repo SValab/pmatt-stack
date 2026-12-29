@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,6 +112,19 @@ test("add-agent appends a running row with the next Seq and today's date", () =>
   );
 });
 
+test("agent prints the row of an agent by its id, or by the job name after its machine", () => {
+  const file = logFile();
+  assert.equal(run(file, "add-agent", "box:03-impl", "implementer", "03", "b", "BOX:w", "+3h").status, 0);
+  for (const name of ["box:03-impl", "03-impl"]) {
+    const { "Agent id": id, State: state, Worktree: worktree } = JSON.parse(run(file, "agent", name).stdout);
+    assert.deepEqual([id, state, worktree], ["box:03-impl", "running", "BOX:w"]);
+  }
+  assert.equal(run(file, "agent", "impl").status, 1);
+  assert.equal(run(file, "add-agent", "other:03-impl", "implementer", "03", "b", "OTHER:w", "+3h").status, 0);
+  assert.equal(run(file, "set-state", "other:03-impl", "not sent").status, 0);
+  assert.equal(JSON.parse(run(file, "agent", "03-impl").stdout)["Agent id"], "box:03-impl");
+});
+
 test("add-agent refuses an id the table already holds", () => {
   const file = logFile();
   const before = readFileSync(file);
@@ -134,6 +147,17 @@ test("keeps the row of every agent that commands add at the same time", async ()
   const rows = readFileSync(file, "utf8").match(/^\| \d+ \| job-\d+ /gm);
   assert.deepEqual(rows.map((row) => row.split(" ")[1]), ids.map((_, i) => String(i + 2).padStart(2, "0")));
   assert.deepEqual(rows.map((row) => row.split(" ")[3]).sort(), [...ids].sort());
+});
+
+test("a command waits while another program holds the log open", { skip: process.platform !== "win32" && "only Windows refuses to replace an open file" }, async () => {
+  const file = logFile();
+  const open = openSync(file, "r");
+  const child = spawn(process.execPath, [script, file, "set-state", "aaa111", "done"], { stdio: "ignore" });
+  const ended = once(child, "close");
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  closeSync(open);
+  assert.equal((await ended)[0], 0);
+  assert.match(readFileSync(file, "utf8"), /aaa111 .* done /);
 });
 
 test("add-merge appends a row to an empty Merges table and escapes pipes", () => {
