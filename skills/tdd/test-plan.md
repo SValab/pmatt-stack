@@ -25,6 +25,7 @@ A repo's test plan is the `## Test plan` section of its `CODING_STANDARDS.md`. I
 - Affected: `<command that runs only the tests a change reaches>`, while you build.
 - Full: `<command>`, once per merge. Budget: <minutes>.
 - Slow: `<command>`, once per spec and before a PR is marked ready, or "none".
+- Browser: `<command that runs only the browser tests>`, after a merge that changes a page, or "none".
 - Mutation: `<command that mutates only the lines a diff changed>`, once per ticket in review, or "none".
 
 ### Rules

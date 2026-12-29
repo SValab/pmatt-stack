@@ -17,6 +17,7 @@ The run log lives at `.scratch/<spec-slug>/run-log.md` in the main checkout. Sta
 - Suite timeout: <minutes after which the gate kills a hung suite, about three times Suite minutes. finish leaves it out when Suite cores is 0>
 - Slow command: `<the test plan's Slow run, or none>`
 - Slow cores: <the Slow run's worker count, or exclusive>, for its gate command
+- Browser command: `<the command that runs only the browser tests, behind the gate or, with worker machines, on one of them through machine.mjs exec with --needs for the slot of the app, or none>`
 - Confirm command: `<the command that runs every formal skill's merge tier and moves its sync commit, such as its check command with --confirm, or none>`
 - Deep formal command: `<the command that runs every formal skill's deep tier, such as its check command with --deep, or none>`
 - <each other fact that overrides a default of the skill, such as ports already taken>
