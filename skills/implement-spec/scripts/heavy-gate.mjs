@@ -43,7 +43,7 @@ const backfillWindowMs = () => {
   return (Number.isFinite(set) && set >= 0 ? set : DEFAULT_BACKFILL_MINUTES) * 60 * 1000;
 };
 
-const locked = async (dir, decide) => {
+export const locked = async (dir, decide) => {
   const lock = join(dir, "lock");
   let refusedSince;
   for (;;) {

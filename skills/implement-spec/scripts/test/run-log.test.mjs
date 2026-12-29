@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -116,6 +117,23 @@ test("add-agent refuses an id the table already holds", () => {
   const before = readFileSync(file);
   assert.notEqual(run(file, "add-agent", "aaa111", "fixer", "01", "b", "w", "40 min").status, 0);
   assert.deepEqual(readFileSync(file), before);
+});
+
+test("keeps the row of every agent that commands add at the same time", async () => {
+  const file = logFile(LOG.replace("- No remote.\n", "- No remote.\n".repeat(100_000)));
+  const ids = Array.from({ length: 60 }, (_, i) => `job-${i}`);
+  for (let next = 0; next < ids.length; next += 6) {
+    const ends = await Promise.all(
+      ids.slice(next, next + 6).map(async (id) => {
+        const child = spawn(process.execPath, [script, file, "add-agent", id, "implementer", "03", "b", "w", "60 min"], { stdio: "ignore" });
+        return (await once(child, "close"))[0];
+      }),
+    );
+    assert.deepEqual(ends, [0, 0, 0, 0, 0, 0]);
+  }
+  const rows = readFileSync(file, "utf8").match(/^\| \d+ \| job-\d+ /gm);
+  assert.deepEqual(rows.map((row) => row.split(" ")[1]), ids.map((_, i) => String(i + 2).padStart(2, "0")));
+  assert.deepEqual(rows.map((row) => row.split(" ")[3]).sort(), [...ids].sort());
 });
 
 test("add-merge appends a row to an empty Merges table and escapes pipes", () => {

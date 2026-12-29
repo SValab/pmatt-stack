@@ -1,4 +1,6 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { locked } from "./heavy-gate.mjs";
 
 class RunLogError extends Error {}
 
@@ -112,17 +114,8 @@ if (!file || !command || args.length !== command.args.length) {
   process.exit(2);
 }
 
-const readLog = () => {
-  try {
-    return readFileSync(file, "utf8");
-  } catch (error) {
-    if (error.code === "ENOENT") throw new RunLogError(`No file ${file}.`);
-    throw error;
-  }
-};
-
-try {
-  const text = readLog();
+const runCommand = () => {
+  const text = readFileSync(file, "utf8");
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(eol);
   const heading = lines.indexOf(`## ${command.section}`);
@@ -145,6 +138,11 @@ try {
     renameSync(`${file}.tmp`, file);
   }
   if (command.print) console.log(command.print(table, rows, args));
+};
+
+try {
+  if (!existsSync(file)) throw new RunLogError(`No file ${file}.`);
+  await locked(dirname(file), runCommand);
 } catch (error) {
   if (!(error instanceof RunLogError)) throw error;
   console.error(`${error.message} Nothing changed in ${file}.`);
