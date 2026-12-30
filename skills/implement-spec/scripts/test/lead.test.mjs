@@ -96,9 +96,9 @@ const setUp = (t, { settings = {}, box = {} } = {}) => {
   write("spec.md", "# Spec\n");
   write("issues/07-price-list.md", TICKET);
   write("lead.json", JSON.stringify({ goal: "Goal: a shop.", repo: "app", brief: ["- Static command: `lint`"], ...settings }));
-  const lead = async (...args) => {
+  const leadIn = (cwd) => async (...args) => {
     const child = spawn(process.execPath, [script, ".scratch/demo", ...args], {
-      cwd: home,
+      cwd,
       env: { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -109,7 +109,7 @@ const setUp = (t, { settings = {}, box = {} } = {}) => {
   };
   const read = (file) => readFileSync(`${spec}/${file}`, "utf8");
   const agents = () => [...read("run-log.md").split("## Merges")[0].matchAll(/^\| \d+ \| (.*) \|$/gm)].map(([, row]) => row.split(" | ")).map(([id, role, ticket, branch, , state]) => [id, role, ticket, branch, state].join(" "));
-  return { home, worker, spec, write, read, lead, agents };
+  return { root, home, worker, spec, write, read, lead: leadIn(home), leadIn, agents };
 };
 
 const cases = [];
@@ -135,6 +135,29 @@ test("send writes the brief of a ticket, logs the implementer, and runs the job 
   ]) assert.ok(brief.includes(part), `${part} is not in:\n${brief}`);
   assert.equal(git(`${home}/app`, "log", "--format=%s", "phase-1..phase-1-07-price-list"), "made");
   assert.match(read("reports/07-impl.md"), /^Result: done/);
+});
+
+test("every command works in a linked worktree, where a relative path starts at the project folder, and says where it looked outside a project", async (t) => {
+  const { root, home, leadIn, read, write } = setUp(t);
+  const tree = `${root}/elsewhere`;
+  git(`${home}/app`, "worktree", "add", "-q", "--detach", tree);
+  const lead = leadIn(tree);
+  write("extra/07.md", "First.\n");
+  write("notes.txt", "@@ extra/07.md\nSecond.\n");
+  assert.equal((await lead("note", ".scratch/demo/notes.txt")).status, 0);
+  assert.equal(read("extra/07.md"), "First.\n\nSecond.\n");
+  const { status, stdout, stderr } = await lead("send", "implementer", "07-impl", "07", "BOX");
+  assert.equal(status, 0, stdout + stderr);
+  assert.match(read("briefs/07-impl.md"), /Second\./);
+  assert.equal((await lead("take", "07-impl")).status, 0);
+
+  const outside = await leadIn(root)("take", "07-impl");
+  assert.deepEqual([outside.status, outside.stderr.trim()], [1, `no docs/agents/machines.md in ${root} or above it`]);
+  for (const folder of [home, root]) {
+    const { status, stderr } = await leadIn(folder)();
+    assert.equal(status, 2);
+    assert.match(stderr, /^usage: node lead\.mjs/);
+  }
 });
 
 test("send to a fixer needs its findings, goes on from the ticket's branch, and marks the review done", async (t) => {
@@ -211,6 +234,26 @@ test("take prints a job's result, comments and commits, and starts the review of
   assert.equal((await lead("send", "fixer", "07-fix", "07", "BOX")).status, 0);
   assert.equal((await lead("take", "07-fix")).status, 0);
   assert.deepEqual(agents().slice(1), ["review-07 reviewers 07 phase-1-07-price-list done", "box:07-fix fixer 07 phase-1-07-price-list done"]);
+});
+
+test("take names the tests without a proof above the work, for an implementer always and for a fixer that reports such tests", async (t) => {
+  const { lead, write, agents } = setUp(t);
+  assert.equal((await lead("send", "implementer", "07-impl", "07", "BOX")).status, 0);
+  const unproved = "Result: done\nChecks: pass\nTests in no slice:\n- a price in cents. Why: the code existed. Break: none\nBreaks: not run\n\n## Done\n- Works.\n";
+  const noField = /^CHECK the report: it has no `Tests in no slice:` field/m;
+  assert.match((await lead("take", "07-impl")).stdout, noField);
+  write("reports/07-impl.md", unproved);
+  const { stdout } = await lead("take", "07-impl");
+  assert.match(stdout, /^Checks: pass\n(Minutes: .*\n)?UNPROVED a price in cents\. Why: the code existed\. Break: none\n\n## Done/m);
+  assert.match(agents()[1], /^review-07 .* running$/);
+  write("extra/fix-07.md", "- a finding\n");
+  assert.equal((await lead("send", "fixer", "07-fix", "07", "BOX")).status, 0);
+  write("reports/07-fix.md", "Result: done\n\n## Comments\nI left the tests in no slice alone.\n");
+  assert.doesNotMatch((await lead("take", "07-fix")).stdout, noField);
+  write("reports/07-fix.md", unproved);
+  assert.match((await lead("take", "07-fix")).stdout, /^UNPROVED a price in cents/m);
+  write("reports/07-impl.md", "Result: blocked\n");
+  assert.doesNotMatch((await lead("take", "07-impl")).stdout, noField);
 });
 
 test("take marks a blocked job blocked and starts no review, and changes nothing without a report", async (t) => {

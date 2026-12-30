@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { posix } from "node:path";
+import { posix, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { FACTS_FILE, projectOf } from "../../multi-machine/scripts/project.mjs";
 import { bash } from "../../multi-machine/scripts/shell.mjs";
+import { proofGaps } from "./proof-gaps.mjs";
 
-const USAGE = `usage: node lead.mjs <spec folder> <command>, from the project folder
+const USAGE = `usage: node lead.mjs <spec folder> <command>, in any folder of the project or in a linked worktree of it. <spec folder> and
+       every other relative path start at the project folder, the one that holds docs/agents/machines.md.
   send <implementer|fixer|verifier> <job> <ticket> <machine> [--from <ref>] [--needs <slot> | --may-use <slot>]
        [--stuck <time>] [--file <path>]... [--with <branch>]... [--without <path or branch>]...
                          writes the brief, logs the agent, and runs the job. On the lead's own machine it makes the worktree.
@@ -20,7 +23,8 @@ Run send, resume, and merge as background commands: their exit is the wake-up.`;
 class LeadError extends Error {}
 const slashes = (path) => path.replaceAll("\\", "/");
 const scripts = slashes(import.meta.dirname);
-const home = slashes(process.cwd());
+const here = slashes(process.cwd());
+const home = projectOf(here);
 const ROLES = {
   implementer: { task: "implement ticket", part: "Your part is one ticket, finished and proved, with the smallest change that meets it.", stuck: "+3h" },
   fixer: { task: "fix the review findings of ticket", part: "Your part fixes what the review of one ticket found, with the smallest change.", stuck: "+2h" },
@@ -34,7 +38,7 @@ const [specFolder, command, ...rest] = process.argv.slice(2);
 const spec = slashes(specFolder ?? "").replace(/\/$/, "");
 const at = (path) => `${home}/${spec}/${path}`;
 const readIfThere = (file) => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
-const read = (path) => readIfThere(at(path)) ?? fail(`no file ${spec}/${path}`);
+const read = (path) => readIfThere(at(path)) ?? fail(`no file ${at(path)}`);
 const fail = (message) => {
   throw new LeadError(message);
 };
@@ -56,8 +60,8 @@ const gitValue = (cwd, ...args) => {
 
 const settingsOf = () => ({ repo: ".", brief: [], files: [], with: [], without: [], ...JSON.parse(read("lead.json")) });
 const factsOfMachines = () => {
-  const block = /```json\r?\n([\s\S]*?)```/.exec(readIfThere(`${home}/docs/agents/machines.md`) ?? "");
-  return block ? JSON.parse(block[1]) : fail(`no json block in ${home}/docs/agents/machines.md`);
+  const block = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(`${home}/${FACTS_FILE}`, "utf8"));
+  return block ? JSON.parse(block[1]) : fail(`no json block in ${home}/${FACTS_FILE}`);
 };
 const integrationBranch = () => {
   const named = (key) => read("run-log.md").split(/\r?\n/).find((line) => line.startsWith(`- ${key}: `))?.slice(key.length + 4).match(/^`?([^\s,`]+)/)?.[1];
@@ -221,12 +225,14 @@ const take = (job) => {
   const jobResult = readIfThere(`${home}/${factsOfMachines().jobs}/${job}/out/result.json`);
   const { ok = true, head, minutes, uncommitted, denied = [] } = jobResult ? JSON.parse(jobResult) : {};
   const state = !ok ? "failed" : /^Result: blocked/m.test(report) ? "blocked" : "done";
+  const gaps = state === "done" && ROLES[role]?.task ? proofGaps(report, { needsTheField: role === "implementer" }) : [];
   if (head && !git(posix.join(home, repo), "merge-base", "--is-ancestor", head, branch).ok) fail(`${branch} lacks ${head.slice(0, 10)}, the last commit of ${job}. Merge refs/fetched/${job} into it, and take the job again`);
   if (!ok) console.log(`FAILED\n${report.slice(0, LONGEST_COMMENTS)}\n`);
   console.log(
     [
       ...["Result", "Checks", "Self-review"].map(field).filter(Boolean),
       ...(minutes === undefined ? [] : [`Minutes: ${minutes}`]),
+      ...gaps,
       ...denied.map((text) => `DENIED ${text}`),
       ...(uncommitted ? [`UNCOMMITTED\n${uncommitted}`] : []),
       `\n## Done\n${section("Done").split("\n").filter((line) => line.startsWith("- ")).join("\n")}`,
@@ -273,7 +279,8 @@ const merge = (...args) => {
   return mergeTicket("finish", at("run-log.md"), ...toFinish.flatMap(({ ticket, branch, tree }) => [ticket, branch, tree]), ...(passed ? ["--passed", passed] : [])) || merged;
 };
 
-const note = (file) => {
+const note = (path) => {
+  const file = resolve(home, path);
   const text = readIfThere(file) ?? fail(`no file ${file}`);
   const [above, ...marked] = text.replaceAll("\r\n", "\n").split(/^@@ /m);
   if (above.trim()) fail(`${file} holds text above its first "@@ " line, so no note was added`);
@@ -335,6 +342,7 @@ try {
     console.error(USAGE);
     process.exit(2);
   }
+  if (!home) fail(`no ${FACTS_FILE} in ${here} or above it`);
   process.exitCode = chosen.run(...positionals, values);
 } catch (error) {
   if (!(error instanceof LeadError)) throw error;

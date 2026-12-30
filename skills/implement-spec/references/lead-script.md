@@ -1,12 +1,12 @@
 # The lead's script
 
-`lead.mjs` does the lead's repeated work on worker machines: it sends jobs, takes them back, and merges them. Run it from the project folder, the one that contains `docs/agents/`:
+`lead.mjs` does the lead's repeated work on worker machines: it sends jobs, takes them back, and merges them. Run it in any folder of the project, or in a linked worktree of one of its repos:
 
 ```bash
 node <dir>/scripts/lead.mjs <spec> <command>
 ```
 
-`<dir>` is the `implement-spec` skill's folder. `<spec>` is the spec's folder, written from the project folder, such as `.scratch/phase-7`. The paths `briefs/`, `extra/`, `issues/`, `notes/`, and `reports/` below are in `<spec>`.
+`<dir>` is the `implement-spec` skill's folder. `<spec>` is the path of the spec's folder, such as `.scratch/phase-7`, from the **project folder**, the one that holds `docs/agents/machines.md`. Every other relative path that you give the script starts at the project folder too. The paths `briefs/`, `extra/`, `issues/`, `notes/`, and `reports/` below are in `<spec>`.
 
 Run `send`, `resume`, and `merge` as background commands. Their exit wakes you.
 
@@ -41,7 +41,7 @@ The integration branch comes from the `Integration branch:` line of the run log,
 |---|---|
 | `send <role> <job> <ticket> <machine>` | Writes `briefs/<job>.md`, logs the agent, and runs the job. The role is `implementer`, `fixer`, or `verifier`. For this job only, it also takes `--file`, `--with`, `--without`, and `--stuck <time>` |
 | `resume <stopped job> <new job>` | Sends a stopped job again, to the same machine and branch |
-| `take <job>` | Prints the digest of a finished job and logs its state: `done`, `blocked`, or `failed`. Fails when the job's last commit is not on the lead's branch. For an implementer's finished work, also logs the review as `review-<ticket>` |
+| `take <job>` | Prints the digest of a finished job and logs its state: `done`, `blocked`, or `failed`. Fails when the job's last commit is not on the lead's branch. For an implementer's finished work, also logs the review as `review-<ticket>`. Prints a line for each new test that lacks a proof: act on those lines as [Get the missing proofs before the review](#get-the-missing-proofs-before-the-review) says |
 | `merge <ticket>... [--passed <sha>]` | Merges the ticket branches in this order and runs `merge-ticket.mjs finish` on those that merged. Exits 3 when a branch conflicted and the rest passed. After a suite that gave no result, run the same `merge` again. Refuses while the worktree of one of these tickets, or the integration worktree, has uncommitted work |
 | `note <file>` | Appends notes to files in the spec's folder. Write `<file>` with the Write tool. Each block starts with a line `@@ <path>`, such as `@@ extra/08.md`, and that file must exist |
 | `close <text>` | Closes each merged ticket whose criteria are all ticked, and ends its comment with `<text>`. For the local Markdown tracker only |
@@ -57,3 +57,17 @@ The integration branch comes from the `Integration branch:` line of the run log,
 - **A spec over several code repos** needs `machine.mjs` and `run-log.mjs` by hand, because `lead.json` names one repo.
 
 Before you start a heavy command on the lead's machine, run `node <dir>/scripts/wait-memory.mjs <GB> [<minutes>]`. It exits 0 once that much memory is free, and 1 when the memory stays short for `<minutes>`, 20 by default.
+
+## Get the missing proofs before the review
+
+The proof of a new test is a red run or a caught break. The review blocks a test that has neither, and that costs the ticket a fix pass. To find such tests before the review, `take` reads the `Tests in no slice:` field of an implementer's report, and of a fixer's report that has one. Near the top of the digest, it prints these lines:
+
+- `UNPROVED <test>`: the report says that the test caught no break.
+- `CHECK <test>`: the script cannot tell whether the test caught a break, and the end of the line says why. Look for the break in the report.
+- `CHECK the report`: the report has no `Tests in no slice:` field. Look in its `Slices:` and `Breaks:` for a new test that had no red run and caught no break.
+
+For each test that still lacks a proof after you looked, take the first case that fits:
+
+- **The line says that the break needs the running app.** Give the break to the next job that holds the slot. Start the review without waiting for that job, and tell the reviewers which job runs the break.
+- **Your own subagent built the ticket.** Send it the lines with SendMessage. Start the review when each of these tests has caught a break.
+- **A job on a worker built the ticket.** Write the lines to `extra/fix-<ticket>.md`, and send a fixer to the same machine. This job does not count as the ticket's fix pass. Replace those lines when you write the findings of the review to the same file. Start the review when each of these tests has caught a break. Then run `node <dir>/scripts/run-log.mjs <run-log> set-state review-<ticket> running`, because the fixer's `send` set that review to `done`.
