@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { killTree, startTree } from "./process-tree.mjs";
 import { attempt, bash, git, publish } from "./shell.mjs";
 
 const here = import.meta.dirname;
@@ -9,6 +11,8 @@ const job = JSON.parse(readFileSync(join(here, "job.json"), "utf8"));
 const out = join(here, "out");
 const started = Date.now();
 const RESET_MARGIN_MS = Number(process.env.MULTI_MACHINE_RESET_MARGIN_MS ?? 60_000);
+const REPORT_GRACE_MS = Number(process.env.MULTI_MACHINE_REPORT_GRACE_MS ?? 120_000);
+const LINES_OF_A_TURN = ["assistant", "user", "stream_event", "result"];
 if (existsSync(join(here, "started.json"))) throw new Error(`${job.name} was started before. Send the work again under a new job name.`);
 mkdirSync(out);
 writeFileSync(join(here, "started.json"), JSON.stringify({ pid: process.pid, machine: hostname(), at: new Date(started).toISOString() }));
@@ -48,21 +52,59 @@ const keepsBranch = () => {
 const gitKnowsHooksInConfig = () =>
   attempt(["-c", "hook.probe.event=reference-transaction", "-c", "hook.probe.command=true", "hook", "list", "reference-transaction"], job.code.repo).ok;
 
-const session = (extra, input) => {
-  const [command, ...args] = job.claude;
-  const log = join(here, "claude.jsonl");
-  const before = existsSync(log) ? readFileSync(log, "utf8").length : 0;
-  const run = spawnSync(command, [...args, "--add-dir", job.hub, ...extra, "--output-format", "stream-json", "--verbose"], {
-    cwd: job.code?.worktree ?? job.hub,
-    env: { ...process.env, ...job.env, ...keepsBranch() },
-    input,
-    stdio: ["pipe", openSync(log, "a"), openSync(join(here, "claude.err"), "a")],
-    windowsHide: true,
-  });
+const newestLine = (log, before, matches) => {
   const lines = readFileSync(log, "utf8").slice(before).trim().split("\n");
-  const last = lines.map((line) => { try { return JSON.parse(line); } catch { return {}; } }).findLast((line) => line.type === "result");
-  if (!last) throw new Error(`claude ended with ${run.status ?? run.error?.message} and no result: ${readFileSync(join(here, "claude.err"), "utf8").slice(-1500)}`);
-  return last;
+  for (let number = lines.length; number > 0; number -= 1) {
+    try {
+      const line = JSON.parse(lines[number - 1]);
+      if (matches(line)) return { ...line, number };
+    } catch {}
+  }
+  return undefined;
+};
+
+const isOfATurn = ({ type, subtype }) => LINES_OF_A_TURN.includes(type) || (type === "system" && subtype === "init");
+const plain = (text) => text.replaceAll("\r\n", "\n").trim();
+const reportNow = () => {
+  try {
+    return plain(readFileSync(join(here, "report.md"), "utf8"));
+  } catch {
+    return "";
+  }
+};
+const givesTheReport = ({ type, result }) => type === "result" && Boolean(result?.trim()) && plain(result) === reportNow();
+
+const reportWatch = (log, before) => {
+  let [seen, since] = [undefined, Date.now()];
+  return () => {
+    const newest = newestLine(log, before, isOfATurn);
+    if (newest?.number !== seen) [seen, since] = [newest?.number, Date.now()];
+    return newest !== undefined && Date.now() - since >= REPORT_GRACE_MS && givesTheReport(newest);
+  };
+};
+
+const session = async (extra, input) => {
+  const [command, ...args] = job.claude;
+  const [log, errors] = ["claude.jsonl", "claude.err"].map((file) => join(here, file));
+  const before = existsSync(log) ? readFileSync(log, "utf8").length : 0;
+  const sessionArgs = [...args, "--add-dir", job.hub, ...extra, "--output-format", "stream-json", "--verbose"];
+  writeFileSync(join(here, "session.json"), JSON.stringify({ command, args: sessionArgs, cwd: job.code?.worktree ?? job.hub, input }));
+  const run = startTree(process.execPath, join(here, "run-claude.mjs"), {
+    env: { ...process.env, ...job.env, ...keepsBranch() },
+    stdio: ["ignore", openSync(log, "a"), openSync(errors, "a")],
+    leaveRunning: true,
+  });
+  const reportIsOld = reportWatch(log, before);
+  let closed = false;
+  const watch = setInterval(() => {
+    if (!reportIsOld()) return;
+    closed = true;
+    killTree(run);
+  }, REPORT_GRACE_MS / 8);
+  const [code] = await once(run, "exit").finally(() => clearInterval(watch));
+  const last = newestLine(log, before, ({ type }) => type === "result");
+  if (!last) throw new Error(`claude ended with ${code} and no result: ${readFileSync(errors, "utf8").slice(-1500)}`);
+  return { ...last, closed };
 };
 
 const resetOf = ({ is_error: failed, session_id: id, result }) => {
@@ -82,16 +124,16 @@ const waitUntil = (until) => {
   rmSync(file, { force: true });
 };
 
-const work = () => {
+const work = async () => {
   const denials = [];
-  let last = session([], readFileSync(join(here, "brief.md")));
+  let last = await session([], readFileSync(join(here, "brief.md"), "utf8"));
   for (let until = resetOf(last); until; until = resetOf(last)) {
     denials.push(...(last.permission_denials ?? []));
     waitUntil(until);
-    last = session(["--resume", last.session_id], "The usage limit has reset. Go on with this job where you stopped, and finish it as the brief says.");
+    last = await session(["--resume", last.session_id], "The usage limit has reset. Go on with this job where you stopped, and finish it as the brief says.");
   }
   denials.push(...(last.permission_denials ?? []));
-  return { ok: !last.is_error, text: last.result ?? "", denied: denials.map((denial) => `${denial.tool_name}: ${JSON.stringify(denial.tool_input).slice(0, 300)}`) };
+  return { ok: !last.is_error, closed: last.closed, text: last.result ?? "", denied: denials.map((denial) => `${denial.tool_name}: ${JSON.stringify(denial.tool_input).slice(0, 300)}`) };
 };
 
 const bringOut = () => {
@@ -121,7 +163,7 @@ let result = { ok: false, text: "", denied: [] };
 try {
   if (job.code) checkOut();
   if (job.code?.prepare) prepare();
-  result = work();
+  result = await work();
 } catch (error) {
   result.text = error.message;
 }

@@ -5,6 +5,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rea
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { timesFor } from "./lease.mjs";
+import { killTree, onWindows, powershell, startTree } from "./process-tree.mjs";
 import { attempt, bash, git, publish } from "./shell.mjs";
 
 const USAGE = "usage: node run-exec.mjs run | <bytes of output that the lead already has>";
@@ -19,21 +20,7 @@ const out = join(here, "out");
 const resultFile = join(out, "result.json");
 const outputFile = join(out, "output.log");
 const heardFile = join(here, "heard");
-const onWindows = process.platform === "win32";
 const { heartbeatMs, silentMs } = timesFor(job.leaseMs);
-
-const killTree = ({ pid }) => {
-  if (onWindows) return process.kill(pid, "SIGKILL");
-  const { stdout } = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" });
-  const processes = (stdout ?? "").trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number));
-  const tree = [pid];
-  for (const parent of tree) tree.push(...processes.filter(([, ppid]) => ppid === parent).map(([child]) => child));
-  for (const target of [-pid, ...tree]) {
-    try {
-      process.kill(target, "SIGKILL");
-    } catch {}
-  }
-};
 
 let running;
 let abandoned = false;
@@ -42,8 +29,6 @@ const watchLease = () => setInterval(() => {
   abandoned = true;
   if (running) killTree(running);
 }, heartbeatMs);
-
-const powershell = (script, ...args) => ["powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, script), ...args]];
 
 const startRunner = async () => {
   if (!onWindows) {
@@ -59,10 +44,7 @@ const start = async (name, line, { cwd, env, log }) => {
   if (abandoned) throw new Error(`heard nothing from the lead for ${job.leaseMs / 1000} s, so ${name} did not start`);
   const script = join(here, `${name}.sh`);
   writeFileSync(script, `${line}\n`);
-  const [program, args] = onWindows
-    ? powershell("in-job.ps1", String(process.pid), bash, script)
-    : [bash, [script]];
-  running = spawn(program, args, { cwd, env, stdio: ["ignore", log, log], windowsHide: true, detached: !onWindows });
+  running = startTree(bash, script, { cwd, env, stdio: ["ignore", log, log] });
   const killerWhenThisProcessDies = onWindows ? undefined : spawn(bash, ["-c", `read -r; kill -9 -${running.pid}`], { stdio: ["pipe", "ignore", "ignore"], detached: true });
   try {
     const [code] = await once(running, "exit");

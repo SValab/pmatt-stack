@@ -11,7 +11,7 @@ One session is the **lead**. It keeps the tracker and the run log, reviews, merg
 
 The project's `docs/agents/machines.md` is the **facts file**. It holds each machine, how many jobs it takes, what its jobs share, and which work goes where. The project can be one repo, or a folder that holds several repos. When the facts file is missing, set it up with the user first, as [references/machines-template.md](references/machines-template.md) says.
 
-Run every command from the project folder, the one that contains `docs/agents/`. `<dir>` is this skill's base directory.
+Run the commands in any folder of the project, or in a linked worktree of one of its repos. The script finds the **project folder**, the one that holds the facts file, and every relative path that you give the script starts there. In a linked worktree, the script reads the main project's facts file, even when the worktree holds a copy. `<dir>` is this skill's base directory.
 
 ## Steps
 
@@ -47,7 +47,7 @@ Run every command from the project folder, the one that contains `docs/agents/`.
 
    The worktree starts at `--from`, or at the lead's own tip of the branch. Commits travel in a git bundle over SSH, so no job needs a push. For a ticket that you placed with a slot, add `--needs <slot>`, so that the next `place` counts it. `run` refuses a machine that has no room. It also refuses a job when the worker lacks a file, or the lead's newest commit of a branch, that is named in the brief or in a sent `.md` file that the brief names. Send each one that it lists with `--file` or `--with`, or pass `--without` for each one that the job does not need. For a machine with a `session` in the facts file, `run` sends the job but does not start it, and prints a message. Send that message to the session with SendMessage, then run `machine.mjs wait <machine> <job>` in the background.
 
-6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED`, `UNGUARDED`, and `UNCOMMITTED` lines above the report first. Then review the branch like any other. Run `place` for the next ready tickets, and in the same turn start each one that it gives a machine, because the machine stays idle until you send one.
+6. **Take the work in.** When the command ends, the branch is in a worktree on the lead, and the output ends with the report. Read the `DENIED`, `CLOSED`, `UNGUARDED`, and `UNCOMMITTED` lines above the report first. `CLOSED` means that a command which the session started was still running 2 minutes after the session gave its report, so the job ended the session and the command. The work still counts. When the report needs that command's result, run the command again. Then review the branch like any other. Run `place` for the next ready tickets, and in the same turn start each one that it gives a machine, because the machine stays idle until you send one.
 
 7. **Clean up** when the branch has merged: run `machine.mjs clean <machine> <job> --worktree`. It deletes the job folder on both machines, and the worktree and the branch on the worker. It refuses while the worker holds work that the lead lacks. When several jobs ran on one branch, pass `--worktree` for the last one only. For a machine with a `session`, `clean` deletes nothing, because the account that ran the job owns its files. It prints a message instead: send that message to the session, which does the deletion. When the session has answered, run the same `clean` again to delete the job folder on the lead.
 

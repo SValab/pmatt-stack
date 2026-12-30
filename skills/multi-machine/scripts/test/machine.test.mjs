@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utime
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { bash } from "../shell.mjs";
 
 const script = fileURLToPath(new URL("../machine.mjs", import.meta.url));
 const FAKE_SSH = `import { spawnSync } from "node:child_process";
@@ -18,7 +19,7 @@ if (left) {
 const run = spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" });
 process.exit(run.status ?? 1);
 `;
-const FAKE_CLAUDE = `import { execSync, spawnSync } from "node:child_process";
+const FAKE_CLAUDE = `import { execSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const brief = readFileSync(0, "utf8");
 if (process.argv.includes("--resume")) {
@@ -28,7 +29,16 @@ if (process.argv.includes("--resume")) {
 }
 const worktree = /Worktree: \`([^\`]+)\`/.exec(brief)?.[1];
 const report = /Report: \`([^\`]+)\`/.exec(brief)[1];
+const hub = report.split("/.setup/")[0];
+const say = (line) => console.log(JSON.stringify(line));
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const leaveACommandWithoutParent = () => {
+  writeFileSync(hub + "/left.mjs", "import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/left.pid', String(process.pid)); setTimeout(() => {}, 60_000);");
+  spawn(process.env.BASH_HERE, ["-c", "node " + hub + "/left.mjs &"], { detached: true, stdio: "ignore" }).unref();
+  while (!existsSync(hub + "/left.pid")) pause(50);
+};
 if (brief.includes("CRASH")) process.exit(3);
+if (brief.includes("LEAVE A COMMAND")) leaveACommandWithoutParent();
 if (brief.includes("AT THE LIMIT")) {
   console.log(JSON.stringify({ type: "result", is_error: true, session_id: "s-1", result: /AT THE LIMIT: (.*)/.exec(brief)[1], permission_denials: [] }));
   process.exit(1);
@@ -37,7 +47,6 @@ if (worktree) {
   writeFileSync(worktree + "/made.txt", readFileSync(worktree + "/prepared.txt", "utf8"));
   execSync("git add made.txt && git commit -qm made", { cwd: worktree });
 }
-const hub = report.split("/.setup/")[0];
 mkdirSync(hub + "/evidence", { recursive: true });
 writeFileSync(hub + "/evidence/log.txt", "seen with stack " + process.env.STACK);
 if (brief.includes("MOVE MAIN")) {
@@ -46,8 +55,26 @@ if (brief.includes("MOVE MAIN")) {
   const git = (...args) => spawnSync("git", args, { cwd: worktree }).status === 0;
   writeFileSync(hub + "/evidence/commits.json", JSON.stringify({ mainCheckout: commits("app"), fromWorktree: git("update-ref", "refs/heads/main", "HEAD"), packRefs: git("pack-refs", "--all"), otherRepo: commits("other"), clone: git("clone", "-q", hub + "/other", hub + "/cloned") }));
 }
-if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
+if (brief.includes("SAY WHERE")) writeFileSync("where.json", JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), policy: process.env.PSExecutionPolicyPreference ?? "its own" }));
+if (brief.includes("NEVER ENDS")) {
+  leaveACommandWithoutParent();
+  writeFileSync(report, "the report\\r\\nin two lines\\r\\n");
+  say({ type: "result", is_error: false, result: "the report\\nin two lines", permission_denials: [] });
+  for (const lastTry = Date.now() + 20_000; Date.now() < lastTry; pause(200)) say({ type: "system", subtype: "task_updated" });
+  process.exit();
+}
 writeFileSync(report, "the report");
+if (brief.includes("GOES ON")) {
+  const longerThanTheGrace = 2500;
+  say({ type: "result", is_error: false, result: "I wait for the suite.", permission_denials: [] });
+  pause(longerThanTheGrace);
+  say({ type: "system", subtype: "init" });
+  say({ type: "result", is_error: false, result: "the report", permission_denials: [] });
+  pause(300);
+  say({ type: "system", subtype: "init" });
+  pause(longerThanTheGrace);
+  writeFileSync(hub + "/evidence/log.txt", "it went on");
+}
 console.log(JSON.stringify({ type: "result", is_error: false, result: "final", permission_denials: [] }));
 `;
 
@@ -81,9 +108,9 @@ const setUp = (t, machine = {}) => {
   sh(["add", "."], `${lead}/app`);
   sh(["commit", "-qm", "first"], `${lead}/app`);
   cpSync(`${lead}/app`, `${worker}/app`, { recursive: true });
-  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: lead, encoding: "utf8", env: { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "1" } });
+  const runIn = (cwd) => (...args) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, MULTI_MACHINE_SSH: JSON.stringify([process.execPath, `${root}/ssh.mjs`]), MULTI_MACHINE_RETRY_MS: "1", MULTI_MACHINE_REPORT_GRACE_MS: "1000", BASH_HERE: bash } });
   const refuseLogins = (times) => writeFileSync(`${root}/failures`, String(times));
-  return { lead, worker, run, refuseLogins };
+  return { root, lead, worker, run: runIn(lead), runIn, refuseLogins };
 };
 const commitOn = (lead, branch, file) => {
   sh(["checkout", "-q", "-B", branch], `${lead}/app`);
@@ -104,6 +131,7 @@ test("run sends a branch the worker lacks, and brings back its commit, report, a
   assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
   assert.equal(readFileSync(`${lead}/reports/1.md`, "utf8"), "the report");
   assert.match(stdout, /1-build on BOX: done/);
+  assert.doesNotMatch(stdout, /^CLOSED/m);
   assert.ok(existsSync(`${worker}/docs/agents/machines.md`));
   assert.equal(sh(["for-each-ref", "refs/sent", "refs/fetched"], `${lead}/app`), "");
 
@@ -124,14 +152,41 @@ test("run sends a branch the worker lacks, and brings back its commit, report, a
   assert.equal(run("run", "BOX", "1-build", "--brief", "brief.md").status, 0, "the name is free again");
 });
 
+test("every command works in any folder of the project and in a linked worktree, and a relative path starts at the project folder", (t) => {
+  const { root, lead, worker, runIn } = setUp(t);
+  const [inside, elsewhere] = [`${lead}/.worktrees/app/side`, `${root}/elsewhere`];
+  for (const tree of [inside, elsewhere]) {
+    sh(["worktree", "add", "-q", "--detach", tree], `${lead}/app`);
+    mkdirSync(`${tree}/docs/agents`, { recursive: true });
+    writeFileSync(`${tree}/docs/agents/machines.md`, "a copy that git holds, which is not the project's");
+    writeFileSync(`${tree}/brief.md`, "CRASH");
+  }
+  writeFileSync(`${lead}/notes.md`, "from the project");
+  assert.match(runIn(`${lead}/app`)("check", "BOX").stdout, /^BOX: \d+ cores/);
+  const { stdout, stderr, status } = runIn(inside)("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--file", "notes.md", "--collect", "evidence", "--report", "reports/1.md");
+  assert.equal(status, 0, stdout + stderr);
+  assert.equal(readFileSync(`${worker}/notes.md`, "utf8"), "from the project");
+  assert.ok(existsSync(`${lead}/evidence/log.txt`));
+  rmSync(`${lead}/reports`, { recursive: true });
+  assert.equal(runIn(elsewhere)("wait", "BOX", "1-build").status, 0);
+  assert.equal(readFileSync(`${lead}/reports/1.md`, "utf8"), "the report");
+  assert.equal(runIn(elsewhere)("clean", "BOX", "1-build", "--worktree").status, 0);
+  assert.ok(!existsSync(`${lead}/.setup/jobs/1-build`));
+
+  const outside = runIn(root)("check");
+  assert.equal(outside.status, 1);
+  assert.equal(outside.stderr.trim(), `no docs/agents/machines.md in ${root} or above it`);
+});
+
 test("a job starts in its own worktree, may use the project folder, and brings back files from both", (t) => {
   const { lead, worker, run } = setUp(t);
   writeFileSync(`${lead}/brief.md`, "SAY WHERE");
   const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "where.json", "--collect", "evidence");
   assert.equal(status, 0, stdout + stderr);
-  const { cwd, args } = JSON.parse(readFileSync(`${lead}/where.json`, "utf8"));
+  const { cwd, args, policy } = JSON.parse(readFileSync(`${lead}/where.json`, "utf8"));
   assert.equal(cwd.replaceAll("\\", "/"), `${worker}/.worktrees/app/ticket`);
   assert.deepEqual(args, ["--add-dir", worker, "--output-format", "stream-json", "--verbose"]);
+  assert.equal(policy, "its own", "the job object is made with PowerShell, whose policy stays out of the session");
   assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
 });
 
@@ -203,6 +258,35 @@ test("a job whose claude dies comes back as failed", (t) => {
   assert.match(stdout, /claude ended with 3 and no result/);
 });
 
+const isRunning = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test("a job closes once its session gave the report, and ends a command there that never ends", (t) => {
+  const { lead, worker, run } = setUp(t);
+  writeFileSync(`${lead}/brief.md`, "NEVER ENDS");
+  const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--repo", "app", "--branch", "ticket", "--from", "main", "--collect", "evidence", "--report", "reports/1.md");
+  assert.equal(status, 0, stdout + stderr);
+  assert.match(stdout, /^1-build on BOX: done in \S+ min\nCLOSED on BOX: /);
+  assert.ok(!isRunning(Number(readFileSync(`${worker}/left.pid`, "utf8"))));
+  assert.equal(readFileSync(`${lead}/reports/1.md`, "utf8"), "the report\r\nin two lines\r\n");
+  assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "seen with stack none");
+  assert.equal(readFileSync(`${lead}/.worktrees/app/ticket/made.txt`, "utf8").trim(), "ready");
+});
+
+test("a session that waits for its own command, or goes on after its report, is not ended", (t) => {
+  const { lead, run } = setUp(t);
+  writeFileSync(`${lead}/brief.md`, "GOES ON");
+  const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", "--collect", "evidence");
+  assert.equal(status, 0, stdout + stderr);
+  assert.doesNotMatch(stdout, /^CLOSED/m);
+  assert.equal(readFileSync(`${lead}/evidence/log.txt`, "utf8"), "it went on");
+});
+
 const clockOf = (time) => `${time.getHours() % 12 || 12}:${String(time.getMinutes()).padStart(2, "0")}${time.getHours() < 12 ? "am" : "pm"}`;
 const until = async (condition) => {
   for (let tries = 0; tries < 200 && !condition(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -227,13 +311,13 @@ test("a job at the 5-hour limit waits, keeps new jobs away, and goes on in the s
   assert.match(run("wait", "BOX", "1-build").stdout, /s-1 went on/);
 });
 
-test("a job goes on by itself after the reset, and does not count as quiet", async (t) => {
+test("a job goes on by itself after the reset, keeps the commands that it started, and does not count as quiet", async (t) => {
   const { lead, worker, run } = setUp(t, { session: "box-session" });
-  writeFileSync(`${lead}/brief.md`, `AT THE LIMIT: You've hit your 5-hour limit · resets ${clockOf(new Date())} (Africa/Johannesburg)`);
+  writeFileSync(`${lead}/brief.md`, `AT THE LIMIT: You've hit your 5-hour limit · resets ${clockOf(new Date())} (Africa/Johannesburg)\nLEAVE A COMMAND`);
   run("run", "BOX", "1-build", "--brief", "brief.md");
   const folder = `${worker}/.setup/jobs/1-build`;
   writeFileSync(`${worker}/hold`, "");
-  const job = spawn(process.execPath, [`${folder}/run-job.mjs`], { env: { ...process.env, MULTI_MACHINE_RESET_MARGIN_MS: "4000" } });
+  const job = spawn(process.execPath, [`${folder}/run-job.mjs`], { env: { ...process.env, MULTI_MACHINE_RESET_MARGIN_MS: "4000", BASH_HERE: bash } });
   t.after(() => job.kill());
   const ended = new Promise((resolve) => job.on("close", resolve));
   await until(() => existsSync(`${folder}/limit.json`));
@@ -241,8 +325,14 @@ test("a job goes on by itself after the reset, and does not count as quiet", asy
   for (const file of ["claude.jsonl", "started.json", "job.json"]) utimesSync(`${folder}/${file}`, longAgo, longAgo);
   await until(() => !existsSync(`${folder}/limit.json`));
   assert.match(run("check", "BOX").stdout, /job 1-build: running, last output 0 min ago/);
+  const leftCommand = Number(readFileSync(`${worker}/left.pid`, "utf8"));
+  assert.ok(isRunning(leftCommand));
   rmSync(`${worker}/hold`);
   assert.equal(await ended, 0);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.ok(isRunning(leftCommand), "a command that the session left behind outlives the job");
+  process.kill(leftCommand);
+  await until(() => !isRunning(leftCommand));
 });
 
 test("a job at a limit of another kind comes back as failed", (t) => {

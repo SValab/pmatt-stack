@@ -1,12 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { follow } from "./follow.mjs";
 import { spread } from "./place.mjs";
+import { FACTS_FILE, projectOf } from "./project.mjs";
 
-const USAGE = `usage: node machine.mjs <command>
+const USAGE = `usage: node machine.mjs <command>, in any folder of the project or in a linked worktree of it. A relative path starts at
+       the project folder, the one that holds docs/agents/machines.md.
   check [machine...]        cores, memory, running jobs, held slots, and each repo's commit
   place <ticket[:slot]>... --lead <job[:slot]>...
                             says which machine takes each ticket, by the facts file's "priority". Name the ticket to
@@ -53,20 +55,10 @@ const git = (args, cwd, input) => {
   return run.stdout.trim();
 };
 const gitOk = (args, cwd) => spawnSync("git", args, { cwd, stdio: "ignore", windowsHide: true }).status === 0;
-const FACTS_FILE = "docs/agents/machines.md";
-const projectOf = (folder) => {
-  for (let at = folder; ; at = dirname(at)) {
-    if (existsSync(join(at, FACTS_FILE))) return at;
-    if (dirname(at) === at) return undefined;
-  }
-};
 const commonGitFolder = (folder) => git(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder);
 const here = process.cwd().replaceAll("\\", "/");
-const isLinkedWorktree = isExec && gitOk(["rev-parse"], here) && git(["rev-parse", "--absolute-git-dir"], here) !== commonGitFolder(here);
-const home = !isExec ? here : !isLinkedWorktree ? projectOf(here) : projectOf(dirname(git(["rev-parse", "--show-toplevel"], here))) ?? projectOf(dirname(commonGitFolder(here)));
-const doc = join(home ?? here, FACTS_FILE);
-if (!existsSync(doc)) fail(`no docs/agents/machines.md in ${here}${isExec ? " or above it" : ""}`);
-const block = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(doc, "utf8"));
+const home = projectOf(here) ?? fail(`no ${FACTS_FILE} in ${here} or above it`);
+const block = /```json\r?\n([\s\S]*?)```/.exec(readFileSync(join(home, FACTS_FILE), "utf8"));
 if (!block) fail("docs/agents/machines.md has no json block");
 const facts = JSON.parse(block[1]);
 
@@ -183,7 +175,7 @@ const hubPath = (path) => {
 const namesIn = (file) => [...readFileSync(file, "utf8").matchAll(/[^\s`"'()<>[\]|,;*]+/g)].map(([word]) => word.replaceAll("\\", "/").replace(/#.*$|(:\d+(-\d+)?)?[.:!?]*$/, ""));
 const isFile = (path) => statSync(join(home, path), { throwIfNoEntry: false })?.isFile() ?? false;
 
-const refuseWhatItLacks = (machine, { brief, repo, branch, with: others = [], without = [] }, files) => {
+const refuseWhatItLacks = (machine, brief, { repo, branch, with: others = [], without = [] }, files) => {
   const repos = Object.keys(facts.repos ?? {}).filter((name) => name !== ".");
   const elsewhere = [facts.jobs, ".worktrees", ...repos].map((folder) => `${folder}/`);
   const outsideRepos = (word) => {
@@ -217,13 +209,14 @@ const ship = (machine, paths) => {
 const send = (machine, name, options) => {
   if (!/^[\w.-]+$/.test(name ?? "")) fail("a job name holds only letters, digits, dots, dashes, and underscores");
   if (!options.brief) fail(USAGE);
+  const brief = resolve(home, options.brief);
   const folder = `${home}/${facts.jobs}/${name}`;
   if (existsSync(folder)) fail(`${folder} exists. Give each job a new name.`);
   const there = `${machine.jobs}/${name}`;
   const collect = (options.collect ?? []).map(hubPath);
   const files = ["docs/agents/machines.md", ...(options.file ?? [])].map(hubPath);
   const absent = files.find((path) => !existsSync(join(home, path)));
-  if (absent) fail(`${absent} does not exist`);
+  if (absent) fail(`${absent} does not exist in ${home}`);
   let code;
   const tipOf = (ref) => git(["rev-parse", "--verify", `${ref}^{commit}`], `${home}/${options.repo}`);
   if (options.repo) {
@@ -239,16 +232,16 @@ const send = (machine, name, options) => {
       prepare: repo.prepare,
     };
   }
-  refuseWhatItLacks(machine, options, files);
+  refuseWhatItLacks(machine, brief, options, files);
   mkdirSync(folder, { recursive: true });
   if (code) {
     const others = Object.entries(code.others).map(([other, sha]) => [`refs/sent/${name}/others/${other}`, sha]);
     bundleFor(machine, options.repo, Object.fromEntries([[`refs/sent/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
   }
-  for (const script of ["run-job.mjs", "shell.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
+  for (const script of ["run-job.mjs", "run-claude.mjs", "process-tree.mjs", "in-job.ps1", "shell.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
   const job = { name, machine: machine.name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
-  const brief = [
+  const wholeBrief = [
     readFileSync(join(scripts, "..", "references", "worker.md"), "utf8").trim(),
     "## This job",
     [
@@ -260,9 +253,9 @@ const send = (machine, name, options) => {
       ...Object.entries(machine.slots).map(([resource, count]) => `- Shared here: ${count} \`${resource}\`. Take one with \`node ${there}/slot.mjs acquire ${resource}\`, and give it back with \`release\`.${count > 1 ? " Add \`--spare\` for a second one, which you get only while it is free." : ""}`),
       ...(collect.length ? [`- Also brought back to the lead: ${collect.map((path) => `\`${machine.hub}/${path}\``).join(", ")}`] : []),
     ].join("\n"),
-    readFileSync(options.brief, "utf8").trim(),
+    readFileSync(brief, "utf8").trim(),
   ].join("\n\n");
-  writeFileSync(join(folder, "brief.md"), `${brief}\n`);
+  writeFileSync(join(folder, "brief.md"), `${wholeBrief}\n`);
   ship(machine, [`${facts.jobs}/${name}`, ...files]);
   return `node ${there}/run-job.mjs`;
 };
@@ -293,11 +286,13 @@ const bringBack = (machine, name) => {
   for (const path of job.collect) if (existsSync(`${folder}/out/files/${path}`)) cpSync(`${folder}/out/files/${path}`, join(home, path), { recursive: true });
   const report = existsSync(`${folder}/out/report.md`) ? readFileSync(`${folder}/out/report.md`, "utf8") : result.text;
   if (job.lead.report) {
-    mkdirSync(dirname(job.lead.report), { recursive: true });
-    writeFileSync(job.lead.report, report);
+    const file = resolve(home, job.lead.report);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, report);
   }
   console.log(`${name} on ${machine.name}: ${result.ok ? "done" : "FAILED"} in ${result.minutes} min`);
   for (const denial of result.denied) console.log(`DENIED ${denial}`);
+  if (result.closed) console.log(`CLOSED on ${machine.name}: the session gave its report, and a command that it started still ran. The job ended both`);
   if (result.unguarded) console.log(`UNGUARDED on ${machine.name}: its Git has no "git hook list", so nothing kept this job from moving the branch of the main checkout there`);
   if (result.uncommitted) console.log(`UNCOMMITTED on ${machine.name}:\n${result.uncommitted}`);
   if (job.code && result.head) console.log(`branch ${job.code.branch}:\n${takeBranch(job, folder, result.head)}`);
@@ -347,7 +342,7 @@ const sendCommand = (machine, repo, sha, line) => {
   mkdirSync(folder, { recursive: true });
   let isSent = false;
   try {
-    for (const script of ["run-exec.mjs", "lease.mjs", "shell.mjs", "slot.mjs", "in-job.ps1", "start-outside-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
+    for (const script of ["run-exec.mjs", "lease.mjs", "process-tree.mjs", "shell.mjs", "slot.mjs", "in-job.ps1", "start-outside-job.ps1"]) copyFileSync(join(scripts, script), join(folder, script));
     writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
     writeFileSync(join(folder, "heard"), "");
     if (machine.ssh) {
