@@ -32,6 +32,14 @@ TypeScript, Vitest, 144 test files, 1,511 tests, Postgres in Docker, sign-in and
 
 The largest measured gains came from shared setup, shorter waits, and running work side by side. Pruning was never timed on its own.
 
+### Slow check, on 24 threads and 64 GB
+
+| Change | Effect | Runs |
+|---|---|---|
+| Four independent slow parts at once: generated code, imports, release images, browser tests | 29.7 min to 14.2 min, but one import test went from 48 s to over its 120 s limit | 1 |
+| The same, with the imports after the part that uses every core, and the browser tests after the release images, because both sent email to one supplier | 14.3 to 14.9 min, all pass | 3 |
+| Side by side only with 24 GB free | One run right after another took 27.9 min, in turn. It now waits up to 3 minutes, because Docker gave memory back about 90 s after a run | 1 |
+
 ### What was taken back
 
 | Idea | Result |
