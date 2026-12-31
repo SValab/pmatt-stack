@@ -45,8 +45,9 @@ const agentNamed = (table, name) => {
 const commands = {
   "add-agent": {
     args: ["agent-id", "role", "ticket", "branch", "worktree", "stuck-after"],
+    optional: ["plugin"],
     section: "Agents",
-    apply: (table, [id, role, ticket, branch, worktree, stuckAfter]) => {
+    apply: (table, [id, role, ticket, branch, worktree, stuckAfter, plugin]) => {
       if (agentRowIndex(table, id) !== -1) throw new RunLogError(`Agent ${id} is already in the Agents table.`);
       const seqColumn = column(table, "Seq");
       const seq = Math.max(0, ...table.rows.map((row) => Number(row[seqColumn]) || 0)) + 1;
@@ -62,6 +63,7 @@ const commands = {
           State: "running",
           Started: localDate(),
           "Stuck after": stuckAfter,
+          Plugin: plugin,
         }),
       ];
     },
@@ -124,11 +126,12 @@ const commands = {
 };
 
 const usage = Object.entries(commands)
-  .map(([name, { args }]) => `  node run-log.mjs <run-log.md> ${name} ${args.map((a) => `<${a}>`).join(" ")}`)
+  .map(([name, { args, optional = [] }]) => `  node run-log.mjs <run-log.md> ${[name, ...args.map((a) => `<${a}>`), ...optional.map((a) => `[<${a}>]`)].join(" ")}`)
   .join("\n");
 const [file, name, ...args] = process.argv.slice(2);
 const command = commands[name];
-if (!file || !command || args.length !== command.args.length) {
+const takes = (count) => count >= command.args.length && count <= command.args.length + (command.optional?.length ?? 0);
+if (!file || !command || !takes(args.length)) {
   console.error(`Usage:\n${usage}`);
   process.exit(2);
 }

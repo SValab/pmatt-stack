@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { parseArgs } from "node:util";
 import { follow } from "./follow.mjs";
 import { spread } from "./place.mjs";
+import { pluginCommit } from "./plugin-commit.mjs";
 import { FACTS_FILE, projectOf } from "./project.mjs";
 
 const USAGE = `usage: node machine.mjs <command>, in any folder of the project or in a linked worktree of it. A relative path starts at
@@ -15,7 +16,7 @@ const USAGE = `usage: node machine.mjs <command>, in any folder of the project o
                             start first first, and add the slot it needs, as in 28:stack. Give --lead once for each job
                             that runs on the lead now, or as "--lead none".
   run <machine> <job> --brief <file> [--repo <repo> --branch <branch> [--from <ref>]]
-      [--file <hub path>]... [--collect <hub path>]... [--report <file>] [--needs <slot>]
+      [--file <hub path>]... [--collect <hub path>]... [--report <file>] [--needs <slot>] [--model <model>]
       [--with <branch>]... [--without <hub path or branch>]...
                             sends the job and starts it, when the machine has room. Over SSH it also waits and brings the work back.
                             For a relay machine it prints the message to send, and "wait" brings the work back.
@@ -238,8 +239,8 @@ const send = (machine, name, options) => {
     const others = Object.entries(code.others).map(([other, sha]) => [`refs/sent/${name}/others/${other}`, sha]);
     bundleFor(machine, options.repo, Object.fromEntries([[`refs/sent/${name}/tip`, code.sha], ...others]), `${folder}/send.bundle`);
   }
-  for (const script of ["run-job.mjs", "run-claude.mjs", "process-tree.mjs", "in-job.ps1", "shell.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
-  const job = { name, machine: machine.name, hub: machine.hub, claude: facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, lead: { repo: options.repo, report: options.report } };
+  for (const script of ["run-job.mjs", "run-claude.mjs", "process-tree.mjs", "in-job.ps1", "shell.mjs", "plugin-commit.mjs", "slot.mjs", "keep-branch.sh"]) copyFileSync(join(scripts, script), join(folder, script));
+  const job = { name, machine: machine.name, hub: machine.hub, claude: options.model ? [...facts.claude, "--model", options.model] : facts.claude, collect, needs: options.needs, slots: machine.slots, env: { ...facts.env, ...machine.env }, code, plugin: pluginCommit(), lead: { repo: options.repo, report: options.report } };
   writeFileSync(join(folder, "job.json"), JSON.stringify(job, null, 1));
   const wholeBrief = [
     readFileSync(join(scripts, "..", "references", "worker.md"), "utf8").trim(),
@@ -291,6 +292,7 @@ const bringBack = (machine, name) => {
     writeFileSync(file, report);
   }
   console.log(`${name} on ${machine.name}: ${result.ok ? "done" : "FAILED"} in ${result.minutes} min`);
+  if (result.plugin) console.log(`plugin ${result.plugin} there, ${job.plugin} here when it was sent`);
   for (const denial of result.denied) console.log(`DENIED ${denial}`);
   if (result.closed) console.log(`CLOSED on ${machine.name}: the session gave its report, and a command that it started still ran. The job ended both`);
   if (result.unguarded) console.log(`UNGUARDED on ${machine.name}: its Git has no "git hook list", so nothing kept this job from moving the branch of the main checkout there`);
@@ -404,7 +406,7 @@ const { values, positionals } = parseArgs({
   options: {
     repo: { type: "string" }, from: { type: "string" }, needs: { type: "string" },
     ...(!isExec && {
-      brief: { type: "string" }, branch: { type: "string" }, report: { type: "string" },
+      brief: { type: "string" }, branch: { type: "string" }, report: { type: "string" }, model: { type: "string" },
       file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
       lead: { type: "string", multiple: true }, with: { type: "string", multiple: true }, without: { type: "string", multiple: true },
     }),

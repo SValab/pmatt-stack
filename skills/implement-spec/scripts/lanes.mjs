@@ -20,6 +20,8 @@ const RAW_BYTES = "* -text !filter !ident !working-tree-encoding\n";
 const OWN_CONFIG = "[core]\n\tautocrlf = false\n\tlongpaths = true\n\tfsmonitor = false\n";
 
 const ofThisUser = process.getuid ? `-${process.getuid()}` : "";
+export const LANES_ONLY = "TRY_BREAKS_LANES_ONLY";
+export const NEEDS_THE_TREE = 3;
 export const LANES_FOLDER = join(realpathSync.native(tmpdir()), `pmatt-try-breaks${ofThisUser}`);
 
 const envOutsideGit = Object.fromEntries(

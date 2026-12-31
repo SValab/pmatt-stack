@@ -60,7 +60,7 @@ When the interface's shape is in question (module depth, where the seam belongs)
 - **Red for the intended reason.** Run the new test before the change and read the failure. If it passes, or fails for an unrelated reason such as a typo or a broken fixture, fix the test first.
 - **Red again after green.** Make one edit that breaks the asserted behavior, see the test fail, and revert. A test that stays green is loose: tighten it. This break adds to the first red run and never replaces it, because a test written after the code cannot shape the code.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
-- **Run what the change reaches.** While you build, run the test plan's Affected run, or the test files you touch. When one run of a test file takes over a minute, run red and green by test name, and run the whole file once at the end.
+- **Run what the change reaches.** While you build, run the test plan's Near run, or the test files you touch. When one run of a test file takes over a minute, run red and green by test name, and run the whole file once at the end.
 - **Fix the code, not the test.** Change a test only when the expected behavior changed, and say why. Keep existing assertions as strict as they were.
 - **Focused first.** For a bug, first land the one regression test that would have caught it, then add sibling coverage. For a flaky bug, make the test deterministic and name the signal it locks down.
 - **Tidy only after green, within the `garden-within-the-diff` limits.** Before you tidy, call the Skill tool with `pmatt-stack:principles` and read `garden-within-the-diff.md`.

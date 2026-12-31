@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { LANES_FOLDER, laneCount, openLanes, tail, lockUntilProcessEnds } from "./lanes.mjs";
+import { LANES_FOLDER, LANES_ONLY, NEEDS_THE_TREE, laneCount, openLanes, tail, lockUntilProcessEnds } from "./lanes.mjs";
 import { budget } from "./heavy-gate.mjs";
 import { runTied } from "./tied-run.mjs";
 
@@ -238,6 +238,7 @@ const main = async (argv) => {
     const inLanes = proveInLanes({ breaks, root, cwd: relative(root, here), count, files, prepare, timeoutMinutes });
     results = await inLanes.catch((problem) => void (lanesProblem = problem));
   }
+  if (!results && process.env[LANES_ONLY]) stop("the breaks need the working tree", NEEDS_THE_TREE);
   results ??= await proveInTree({ breaks, folder, timeoutMinutes, lanesProblem });
   const caught = results?.filter(({ result }) => result === "caught").length;
   if (caught === 0) console.log(`no break was caught, so this run proves nothing: the tests may not have run\n${tail(results.at(-1).output)}`);

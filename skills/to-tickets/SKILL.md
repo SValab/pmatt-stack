@@ -36,12 +36,18 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
+- Aim for about 1,000 to 1,500 changed lines, tests included
 
 </vertical-slice-rules>
 
+**Size the tickets.** Each ticket pays once for reading, review, checks, and its merge, so a tiny ticket costs far more for each line. In one measured build, tickets under 500 lines took 2.5 times as many minutes for each line as tickets of 1,000 to 1,500 lines. Estimate the lines from a finished change of the same kind.
+
+- **Under about 500 lines:** join the ticket with another one that changes the same files. Leave it alone when the join would add a blocker to either ticket or lengthen the longest chain, or when another ticket waits for this one.
+- **Over about 2,000 lines:** split it into two slices that each work on their own.
+
 Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
-**Let only blocking edges decide when a ticket starts.** When the spec groups its tickets in batches, a batch decides which merges wait for a check of the running app. In each ticket, name the batch on a `**Batch:**` line, such as "3. Merges after the check of batch 2." Leave out when the ticket may be built.
+**Let only blocking edges decide when a ticket starts.** When the spec groups its tickets in batches, a batch decides only when a check of the running app starts. In each ticket, name the batch on a `**Batch:**` line, such as `**Batch:** 3`. Leave out when the ticket may be built.
 
 **Keep the longest chain short.** The longest chain of blocking edges sets the shortest possible build time, however many agents or machines run it. For each edge on that chain, ask what the later ticket needs from the earlier one:
 
@@ -110,7 +116,9 @@ Write a few sentences for the developer who plans the work: the area of the code
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
-**Batch:** the ticket's batch, and the check its merge waits for. Omit this line when the spec has no batches.
+**Batch:** the ticket's batch, whose check starts when its tickets have merged. Omit this line when the spec has no batches.
+
+**App slot:** the name of the shared slot that runs the app, such as `cell`. Write this line only when the ticket adds a view, or when a criterion needs the running app and no later check proves it.
 
 **Repo:** the code repo this ticket changes. Omit this line outside a hub.
 

@@ -7,11 +7,13 @@ A check of the build in the running app has two parts, which need nothing from e
 
 Spawn a fresh verifier for each part, with `subagent_type: "pmatt-stack:pmatt-agent"` and `model: "sonnet"`, or send each part as a `multi-machine` job. The verifier did not write the code, so it checks the build without the author's assumptions.
 
-- When two copies of the app can run at once, on one machine or on two, run both parts side by side. Give each its own running app, and its own worktree and branch from the integration branch tip. Merge their branches like a ticket's.
+- When two copies of the app can run at once, on one machine or on two, run both parts side by side. Give each its own running app, and its own worktree and branch from the checked commit. Merge their branches like a ticket's.
 - When a third copy can run as well, spawn a third verifier beside the feature map part, and give it the runs of the old actions and long scripts, as [The map's runs](#the-maps-runs) says. The runs take most of the time that the map needs, and a run changes nothing in the map.
-- When only one copy can run at a time, run the journeys first and the feature map after them, both in the main checkout on the integration branch tip.
+- When only one copy can run at a time, run the journeys first and the feature map after them, in one worktree on the checked commit.
 
-Start the fixes as soon as the journeys part reports, without waiting for the feature map part. Later merges wait for the journeys part and its fixes, never for the feature map part.
+**The checked commit** is the integration branch tip at the moment that the check starts. Write its hash in each brief. Every verifier stays on it while later tickets merge, and names it in the report. Otherwise a merge that arrives halfway could cause a fault that nobody can reproduce.
+
+Start the fixes as soon as the journeys part reports, without waiting for the feature map part. Tell each fixer to work on the integration branch tip and to reproduce the fault there first, because a later merge may have removed or changed it. `SKILL.md` step 6 says which faults stop later merges.
 
 When the work has no surface a user drives, run no journeys, and brief the feature map part with only its Synchronize bullet.
 
@@ -34,7 +36,7 @@ When the work has no surface a user drives, run no journeys, and brief the featu
 ## The feature map
 
 - Set `FMAP_WORK=.scratch/<spec-slug>/verify/`, so every run folder lands there.
-- Check out the integration branch tip and synchronize the map as the feature-map row in `pmatt-rules` says, before any other map work.
+- On the checked commit, synchronize the map as the feature-map row in `pmatt-rules` says, before any other map work.
 - Call the Skill tool with `feature-map` if the previous bullet did not, and run its Explore mode scoped to the features the spec added, with `--runtime "verify-<app> skill"`. For each user-facing feature the spec added, write an action on the `verify-<app>` harness, accept it with `fmap action accept`, and import the good input run. Turn each record that the spec left as `proposed` into `active` once its evidence holds.
 - Make sure that every run under [The map's runs](#the-maps-runs) happens. When another verifier makes them, take its run folders. Otherwise start them in the background as soon as the app is up, and write records meanwhile. An action refuses to run while the map holds an error, so keep the map free of errors until the last action is done.
 - Import the runs of new actions, and of actions whose evidence `fmap stale` lists, with one `fmap import <run folder>...` command. Put a passing run of any other action only in the report, because its evidence in the map still holds.

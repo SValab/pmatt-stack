@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
+import { pluginCommit } from "./plugin-commit.mjs";
 import { killTree, startTree } from "./process-tree.mjs";
 import { attempt, bash, git, publish } from "./shell.mjs";
 
@@ -61,6 +62,12 @@ const newestLine = (log, before, matches) => {
     } catch {}
   }
   return undefined;
+};
+
+const loadedPlugin = (log) => {
+  const start = newestLine(log, 0, ({ type, subtype }) => type === "system" && subtype === "init");
+  const plugin = start?.plugins?.find(({ name }) => name === "pmatt-stack");
+  return plugin && pluginCommit(plugin.path);
 };
 
 const isOfATurn = ({ type, subtype }) => LINES_OF_A_TURN.includes(type) || (type === "system" && subtype === "init");
@@ -173,6 +180,9 @@ try {
   result = { ...result, ok: false, text: `${result.text}\nThe work was not brought out: ${error.message}` };
 }
 releaseSlots();
+try {
+  result.plugin = loadedPlugin(join(here, "claude.jsonl"));
+} catch {}
 result.unguarded = Boolean(job.code) && !gitKnowsHooksInConfig();
 result.minutes = Math.round((Date.now() - started) / 6000) / 10;
 publish(out, result);

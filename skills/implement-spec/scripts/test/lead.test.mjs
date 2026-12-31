@@ -8,12 +8,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../lead.mjs", import.meta.url));
+const plugin = fileURLToPath(new URL("../../../../", import.meta.url));
 const FAKE_SSH = `import { spawnSync } from "node:child_process";
 process.exit(spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" }).status ?? 1);
 `;
 const FAKE_CLAUDE = `import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 const brief = readFileSync(0, "utf8");
+console.log(JSON.stringify({ type: "system", subtype: "init", plugins: [{ name: "pmatt-stack", path: ${JSON.stringify(plugin)} }] }));
 if (brief.includes("OVERLOADED")) {
   console.log(JSON.stringify({ type: "result", is_error: true, result: "API Error: overloaded", permission_denials: [] }));
   process.exit(1);
@@ -35,8 +37,8 @@ const RUN_LOG = `# Run log: demo
 
 ## Agents
 
-| Seq | Agent id | Role | Ticket | Branch | Worktree | State | Started | Stuck after |
-|---|---|---|---|---|---|---|---|---|
+| Seq | Agent id | Role | Ticket | Branch | Worktree | State | Started | Stuck after | Plugin |
+|---|---|---|---|---|---|---|---|---|---|
 
 ## Merges
 
@@ -109,7 +111,8 @@ const setUp = (t, { settings = {}, box = {} } = {}) => {
   };
   const read = (file) => readFileSync(`${spec}/${file}`, "utf8");
   const agents = () => [...read("run-log.md").split("## Merges")[0].matchAll(/^\| \d+ \| (.*) \|$/gm)].map(([, row]) => row.split(" | ")).map(([id, role, ticket, branch, , state]) => [id, role, ticket, branch, state].join(" "));
-  return { root, home, worker, spec, write, read, lead: leadIn(home), leadIn, agents };
+  const job = (name) => JSON.parse(readFileSync(`${home}/.setup/jobs/${name}/job.json`, "utf8"));
+  return { root, home, worker, spec, write, read, job, lead: leadIn(home), leadIn, agents };
 };
 
 const cases = [];
@@ -135,6 +138,39 @@ test("send writes the brief of a ticket, logs the implementer, and runs the job 
   ]) assert.ok(brief.includes(part), `${part} is not in:\n${brief}`);
   assert.equal(git(`${home}/app`, "log", "--format=%s", "phase-1..phase-1-07-price-list"), "made");
   assert.match(read("reports/07-impl.md"), /^Result: done/);
+});
+
+test("a job, its row in the run log, and its digest name the plugin's commit", async (t) => {
+  const { lead, read, job } = setUp(t);
+  const commit = spawnSync("git", ["describe", "--always", "--dirty", "--abbrev=7", "--exclude=*"], { cwd: plugin, encoding: "utf8" }).stdout.trim();
+  assert.equal((await lead("send", "implementer", "07-impl", "07", "box")).status, 0);
+  assert.equal(job("07-impl").plugin, commit);
+  assert.ok(read("run-log.md").includes(`| +3h | ${commit} |`), read("run-log.md"));
+  assert.ok((await lead("take", "07-impl")).stdout.includes(`Plugin: ${commit}\n`));
+});
+
+test("a ticket with an app slot gives its implementer the slot, and no other job", async (t) => {
+  const { lead, read, write } = setUp(t);
+  write("issues/07-price-list.md", TICKET.replace("Status:", "**App slot:** `stack`\n\nStatus:"));
+  write("extra/fix-07.md", "1. [blocking] A wrong price.\n");
+  await lead("send", "implementer", "07-impl", "07", "box");
+  await lead("send", "fixer", "07-fix", "07", "box");
+  assert.match(read("briefs/07-impl.md"), /You may use one `stack`/);
+  assert.doesNotMatch(read("briefs/07-impl.md"), /no app/);
+  assert.match(read("briefs/07-fix.md"), /Start no shared resource and no app/);
+});
+
+test("a simple fix pass runs on the cheaper model only when lead.json names one", async (t) => {
+  for (const [settings, model] of [[{}, []], [{ simpleFixModel: "sonnet" }, ["--model", "sonnet"]]]) {
+    const { lead, write, job } = setUp(t, { settings });
+    write("extra/fix-07.md", "1. [garden] A word.\n");
+    await lead("send", "fixer", "07-fix", "07", "box", "--simple");
+    await lead("send", "fixer", "07-again", "07", "box");
+    assert.deepEqual(job("07-fix").claude.slice(2), model);
+    assert.deepEqual(job("07-again").claude.slice(2), []);
+  }
+  const { lead } = setUp(t);
+  assert.equal((await lead("send", "implementer", "07-impl", "07", "box", "--simple")).status, 1);
 });
 
 test("every command works in a linked worktree, where a relative path starts at the project folder, and says where it looked outside a project", async (t) => {
@@ -244,7 +280,7 @@ test("take names the tests without a proof above the work, for an implementer al
   assert.match((await lead("take", "07-impl")).stdout, noField);
   write("reports/07-impl.md", unproved);
   const { stdout } = await lead("take", "07-impl");
-  assert.match(stdout, /^Checks: pass\n(Minutes: .*\n)?UNPROVED a price in cents\. Why: the code existed\. Break: none\n\n## Done/m);
+  assert.match(stdout, /^Checks: pass\n(Minutes: .*\n)?(Plugin: .*\n)?UNPROVED a price in cents\. Why: the code existed\. Break: none\n\n## Done/m);
   assert.match(agents()[1], /^review-07 .* running$/);
   write("extra/fix-07.md", "- a finding\n");
   assert.equal((await lead("send", "fixer", "07-fix", "07", "BOX")).status, 0);

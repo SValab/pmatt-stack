@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { pluginCommit } from "../../multi-machine/scripts/plugin-commit.mjs";
 import { FACTS_FILE, projectOf } from "../../multi-machine/scripts/project.mjs";
 import { bash } from "../../multi-machine/scripts/shell.mjs";
 import { proofGaps } from "./proof-gaps.mjs";
@@ -9,8 +10,10 @@ import { proofGaps } from "./proof-gaps.mjs";
 const USAGE = `usage: node lead.mjs <spec folder> <command>, in any folder of the project or in a linked worktree of it. <spec folder> and
        every other relative path start at the project folder, the one that holds docs/agents/machines.md.
   send <implementer|fixer|verifier> <job> <ticket> <machine> [--from <ref>] [--needs <slot> | --may-use <slot>]
-       [--stuck <time>] [--file <path>]... [--with <branch>]... [--without <path or branch>]...
+       [--simple] [--stuck <time>] [--file <path>]... [--with <branch>]... [--without <path or branch>]...
                          writes the brief, logs the agent, and runs the job. On the lead's own machine it makes the worktree.
+                         --simple is for a fixer whose findings are only wording, test-seam rows, and tidying: it runs on
+                         "simpleFixModel" of lead.json, when that is set
   resume <stopped job> <new job> [the flags of send]
                          sends a stopped job again, to the same machine and branch
   take <job>             prints the digest of a finished job, logs its state, and logs the review of an implementer's work
@@ -98,7 +101,7 @@ const ticketBrief = ({ role, job, ticket, file, facts, machine, branch, integrat
       ...settings.brief,
     ].join("\n"),
     slot
-      ? `You may use one \`${slot}\` on this machine. Prove the criteria there that only the running app can show.`
+      ? `You may use one \`${slot}\` on this machine, once the rest of your work is done and committed. Prove the criteria there that only the running app can show, and compare each new view with its design.`
       : "Start no shared resource and no app. Leave each criterion that only the running app can show to the lead, and list it under `## Comments`.",
     ...(machine.ssh
       ? []
@@ -123,7 +126,7 @@ const writeBrief = (job, text) => {
 
 const logAgent = (id, role, ticket, branch, worktree, stuck) => {
   if (agentOf(id)?.State === NOT_SENT) runLog("set-state", id, "running");
-  else runLog("add-agent", id, role, ticket, branch, worktree, stuck);
+  else runLog("add-agent", id, role, ticket, branch, worktree, stuck, pluginCommit());
 };
 
 const makeWorktree = (facts, machine, repo, branch, from) => {
@@ -143,6 +146,14 @@ const refuseUsedName = (facts, job, ticket) => {
 
 const machineNamed = (facts, wanted) => Object.keys(facts.machines).find((key) => key.toLowerCase() === wanted.toLowerCase()) ?? fail(`unknown machine ${wanted}`);
 
+const slotIn = (file) => /^\*\*App slot:\*\* `?([\w-]+)/m.exec(read(`issues/${file}`))?.[1];
+const modelFor = (role, flags, { simpleFixModel }) => {
+  if (!flags.simple) return undefined;
+  if (role !== "fixer") fail("--simple is only for a fixer");
+  if (!simpleFixModel) console.log('"simpleFixModel" is not set in lead.json, so this fix runs on the usual model');
+  return simpleFixModel;
+};
+
 const send = (role, job, ticket, machineName, flags) => {
   const facts = factsOfMachines();
   const name = machineNamed(facts, machineName);
@@ -152,9 +163,11 @@ const send = (role, job, ticket, machineName, flags) => {
   const integration = integrationBranch();
   const file = ticketFile(ticket);
   const branch = branchOf(ticket);
-  if (file && ROLES[role].task) writeBrief(job, ticketBrief({ role, job, ticket, file, facts, machine, branch, integration, settings, slot: flags.needs ?? flags["may-use"] }));
+  const model = modelFor(role, flags, settings);
+  const slot = flags.needs ?? flags["may-use"] ?? (file && role === "implementer" ? slotIn(file) : undefined);
+  if (file && ROLES[role].task) writeBrief(job, ticketBrief({ role, job, ticket, file, facts, machine, branch, integration, settings, slot }));
   else if (!existsSync(at(`briefs/${job}.md`))) fail(`write the brief to ${spec}/briefs/${job}.md first: this script writes only the briefs of implementers and fixers of a ticket in ${spec}/issues`);
-  return run({ facts, name, settings, integration, role, job, ticket, branch, flags });
+  return run({ facts, name, settings, integration, role, job, ticket, branch, flags: { ...flags, model } });
 };
 
 const resume = (stopped, job, flags) => {
@@ -192,7 +205,7 @@ const run = ({ facts, name, settings, integration, role, job, ticket, branch, fl
   logAgent(id, role, ticket, branch, `${name}:${posix.join(".worktrees", settings.repo, branch)}`, flags.stuck ?? ROLES[role].stuck);
   if (role === "fixer" && agentOf(`review-${ticket}`)) runLog("set-state", `review-${ticket}`, "done");
   if (tree) {
-    console.log(`${tree} is ready. Start a subagent there with the brief ${home}/${spec}/briefs/${job}.md`);
+    console.log(`${tree} is ready. Start a subagent there${flags.model ? `, with model: "${flags.model}",` : ""} with the brief ${home}/${spec}/briefs/${job}.md`);
     return 0;
   }
   const each = (flag, values) => values.flatMap((value) => [flag, value]);
@@ -201,7 +214,7 @@ const run = ({ facts, name, settings, integration, role, job, ticket, branch, fl
     `${scripts}/../../multi-machine/scripts/machine.mjs`,
     [
       "run", name, job, "--brief", `${spec}/briefs/${job}.md`, "--repo", settings.repo, "--branch", branch,
-      ...(from ? ["--from", from] : []), ...(flags.needs ? ["--needs", flags.needs] : []),
+      ...(from ? ["--from", from] : []), ...(flags.needs ? ["--needs", flags.needs] : []), ...(flags.model ? ["--model", flags.model] : []),
       ...each("--file", [...files, ...settings.files, ...(flags.file ?? [])]),
       ...each("--with", [integration, ...settings.with, ...(flags.with ?? [])]),
       ...each("--without", [...settings.without, ...(flags.without ?? [])]),
@@ -223,7 +236,7 @@ const take = (job) => {
   const { repo } = settingsOf();
   const integration = integrationBranch();
   const jobResult = readIfThere(`${home}/${factsOfMachines().jobs}/${job}/out/result.json`);
-  const { ok = true, head, minutes, uncommitted, denied = [] } = jobResult ? JSON.parse(jobResult) : {};
+  const { ok = true, head, minutes, plugin, uncommitted, denied = [] } = jobResult ? JSON.parse(jobResult) : {};
   const state = !ok ? "failed" : /^Result: blocked/m.test(report) ? "blocked" : "done";
   const gaps = state === "done" && ROLES[role]?.task ? proofGaps(report, { needsTheField: role === "implementer" }) : [];
   if (head && !git(posix.join(home, repo), "merge-base", "--is-ancestor", head, branch).ok) fail(`${branch} lacks ${head.slice(0, 10)}, the last commit of ${job}. Merge refs/fetched/${job} into it, and take the job again`);
@@ -232,6 +245,7 @@ const take = (job) => {
     [
       ...["Result", "Checks", "Self-review"].map(field).filter(Boolean),
       ...(minutes === undefined ? [] : [`Minutes: ${minutes}`]),
+      ...(plugin ? [`Plugin: ${plugin}`] : []),
       ...gaps,
       ...denied.map((text) => `DENIED ${text}`),
       ...(uncommitted ? [`UNCOMMITTED\n${uncommitted}`] : []),
@@ -327,7 +341,7 @@ const sendOptions = {
 };
 const one = (args) => args.length === 1;
 const COMMANDS = {
-  send: { accepts: (args) => args.length === 4 && Object.hasOwn(ROLES, args[0]), options: sendOptions, run: send },
+  send: { accepts: (args) => args.length === 4 && Object.hasOwn(ROLES, args[0]), options: { ...sendOptions, simple: { type: "boolean" } }, run: send },
   resume: { accepts: (args) => args.length === 2, options: sendOptions, run: resume },
   take: { accepts: one, run: take },
   merge: { accepts: (args) => args.length > 0, options: { passed: { type: "string" } }, run: merge },

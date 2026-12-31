@@ -27,7 +27,7 @@ export const runTied = async (argv, { cwd, env, logFile, timeoutMinutes, signal 
   try {
     const [code] = await once(keeper, "exit");
     const output = stripVTControlCharacters(readFileSync(logFile, "utf8"));
-    return { outcome: timedOut ? "timed out" : code === 0 ? "passed" : "failed", output };
+    return { outcome: timedOut ? "timed out" : code === 0 ? "passed" : "failed", status: code, output };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);

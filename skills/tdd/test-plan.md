@@ -22,7 +22,8 @@ A repo's test plan is the `## Test plan` section of its `CODING_STANDARDS.md`. I
 ### Runs
 
 - Static: `<command that runs the checks with no tests, such as typecheck, lint, and format>`, while you build.
-- Affected: `<command that runs only the tests a change reaches>`, while you build.
+- Near: `<command that runs only the tests beside a change>`, while you build.
+- Affected: `<command that runs every test a change reaches>`, once per ticket, on its last commit before the merge.
 - Full: `<command>`, once per merge. Budget: <minutes>.
 - Slow: `<command>`, once per spec and before a PR is marked ready, or "none".
 - Browser: `<command that runs only the browser tests>`, after a merge that changes a page, or "none".
@@ -60,7 +61,7 @@ When the full run goes over its budget, fix the cause before you add tests. Star
 
 ## Affected runs
 
-Most runners can run only the tests a change reaches: Vitest `vitest related <files>` or `--changed <ref>`, Jest `--findRelatedTests <files>` or `--changedSince <ref>`, pytest with `pytest-testmon`, `nx affected`, and Turborepo's `--affected` flag. With none of these, run the test files beside each changed file and beside each file that imports it.
+Most runners can run only the tests a change reaches: Vitest `vitest related <files>` or `--changed <ref>`, Jest `--findRelatedTests <files>` or `--changedSince <ref>`, pytest with `pytest-testmon`, `nx affected`, and Turborepo's `--affected` flag. For Near, run the changed tests, and the test files beside each changed file and beside each file that imports it. Without a tool for Affected, use that selection for both.
 
 ## Beyond example tests
 

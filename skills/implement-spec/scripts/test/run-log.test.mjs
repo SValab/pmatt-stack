@@ -112,6 +112,15 @@ test("add-agent appends a running row with the next Seq and today's date", () =>
   );
 });
 
+test("add-agent writes the plugin's commit where the table has a column for it, and leaves it out of an older table", () => {
+  const older = logFile();
+  assert.equal(run(older, "add-agent", "box:j", "fixer", "04", "b", "w", "+2h", "abc1234").status, 0);
+  assert.doesNotMatch(readFileSync(older, "utf8"), /abc1234/);
+  const newer = logFile(LOG.replace("| Stuck after |\n|", "| Stuck after | Plugin |\n|---|"));
+  assert.equal(run(newer, "add-agent", "box:j", "fixer", "04", "b", "w", "+2h", "abc1234").status, 0);
+  assert.match(readFileSync(newer, "utf8"), /\| \+2h \| abc1234 \|$/m);
+});
+
 test("agent prints the row of an agent by its id, or by the job name after its machine", () => {
   const file = logFile();
   assert.equal(run(file, "add-agent", "box:03-impl", "implementer", "03", "b", "BOX:w", "+3h").status, 0);
