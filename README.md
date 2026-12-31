@@ -77,5 +77,6 @@ For a run with nobody at the keyboard, such as a factory or a script, start `cla
 | `docs/` | the catalog, the analysis, and research notes on each source set (`docs/notes/`) |
 | `scripts/check-skills.mjs` | checks frontmatter, links, leftover Cursor names, `plugin.json`'s version, that Codex hides each user-invoked skill from its model, that each skill that uses a Claude Code term leads a Codex reader to `codex.md`, that the skills and agents in its `MUST_LOAD` lists load `pmatt-rules`, that no other file holds a copy of a `pmatt-rules` rule, that each code-writing spawn is typed `pmatt-stack:pmatt-agent`, that each Skill tool call names a plugin skill as `pmatt-stack:<name>`, that `agents/pmatt-worker.md` exists, and that no agent names the plugin cache |
 | `scripts/eval-headless.mjs` | the headless eval of `pmatt-worker` runs, described in [MAINTAINING.md](MAINTAINING.md) |
+| `scripts/replay.mjs`, `scripts/scorecard.mjs`, `scripts/schedule-replay.mjs` | tests of a change to how tickets are built, described in [MAINTAINING.md](MAINTAINING.md#test-a-change-to-how-tickets-are-built) |
 
 [MAINTAINING.md](MAINTAINING.md) covers changes and upstream syncs. [CREDITS.md](CREDITS.md) names the source of each skill.

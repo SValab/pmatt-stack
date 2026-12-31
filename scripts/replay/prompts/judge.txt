@@ -1,0 +1,15 @@
+Reviewers gave the findings below on the commits from {{base}} to HEAD in this repo. Some are wrong. Read the code for each finding, and give one verdict for each index. Change nothing.
+
+What was asked is in these files:
+{{spec}}
+
+The standards that count:
+{{standards}}
+
+- real: true only when the code at HEAD shows the problem, and the commits after {{base}} brought it in or had to solve it. When you cannot confirm it, the answer is false.
+- blocking: true for a bug that a user or a later change would hit, a missing or wrong requirement, or a broken rule that a listed standard documents. False for everything else.
+- sameAs: when two findings describe one problem, give the later one the index of the first. Leave it out otherwise.
+- reason: one or two sentences that name the code you read.
+
+Findings:
+{{findings}}

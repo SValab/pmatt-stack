@@ -1,0 +1,12 @@
+Review the commits from {{base}} to HEAD in this repo against its standards. Start with `git diff {{base}} HEAD`, and read the code around each change. Change nothing, and run no full test suite.
+
+The standards that count:
+{{standards}}
+
+Report each bug and each broken rule that these commits bring in. Leave out what was there before {{base}}, what a linter or the compiler already reports, and matters of taste that no listed standard names.
+
+Severity:
+- blocking: a bug that a user or a later change would hit, or a broken rule that a listed standard documents.
+- minor: everything else worth a change.
+
+In "evidence", quote the code and the rule, or name the input that fails and what happens. Give no finding that you did not check in the code. An empty list is a good answer.

@@ -1,0 +1,16 @@
+Review the commits from {{base}} to HEAD in this repo against what was asked. Start with `git diff {{base}} HEAD`, and read the code around each change. Change nothing, and run no full test suite.
+
+What was asked is in these files:
+{{spec}}
+
+In "findings", report each requirement that is missing, only in part there, or built wrongly, each bug, and behavior that nobody asked for. Leave out what was there before {{base}}.
+
+Severity:
+- blocking: a bug that a user or a later change would hit, or a missing or wrong requirement.
+- minor: everything else worth a change.
+
+In "evidence", quote the requirement and the code, or name the input that fails and what happens. Give no finding that you did not check in the code. An empty list is a good answer.
+
+{{requirements}}
+
+Judge each entry from the code and its tests, not from a commit message or a comment. When the code shows it only in part, the answer is false.
