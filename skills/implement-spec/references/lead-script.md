@@ -41,7 +41,7 @@ The integration branch comes from the `Integration branch:` line of the run log,
 |---|---|
 | `send <role> <job> <ticket> <machine>` | Writes `briefs/<job>.md`, logs the agent, and runs the job. The role is `implementer`, `fixer`, or `verifier`. For this job only, it also takes `--file`, `--with`, `--without`, and `--stuck <time>` |
 | `resume <stopped job> <new job>` | Sends a stopped job again, to the same machine and branch |
-| `take <job>` | Prints the digest of a finished job and logs its state: `done`, `blocked`, or `failed`. Fails when the job's last commit is not on the lead's branch. For an implementer's finished work, also logs the review as `review-<ticket>`. Prints a line for each new test that lacks a proof: act on those lines as [Get the missing proofs before the review](#get-the-missing-proofs-before-the-review) says |
+| `take <job>` | Prints the digest of a finished job and logs its state: `done`, `blocked`, or `failed`. Fails when the job's last commit is not on the lead's branch. For an implementer's finished work, also logs the review as `review-<ticket>`. Prints a line for each test under `Tests in no slice:` that lacks a proof: act on those lines as [Get the missing proofs before the review](#get-the-missing-proofs-before-the-review) says |
 | `merge <ticket>... [--passed <sha>]` | Merges the ticket branches in this order and runs `merge-ticket.mjs finish` on those that merged. Exits 3 when a branch conflicted and the rest passed. After a suite that gave no result, run the same `merge` again. Refuses while the worktree of one of these tickets, or the integration worktree, has uncommitted work |
 | `note <file>` | Appends notes to files in the spec's folder. Write `<file>` with the Write tool. Each block starts with a line `@@ <path>`, such as `@@ extra/08.md`, and that file must exist |
 | `close <text>` | Closes each merged ticket whose criteria are all ticked, and ends its comment with `<text>`. For the local Markdown tracker only |
@@ -60,14 +60,15 @@ Before you start a heavy command on the lead's machine, run `node <dir>/scripts/
 
 ## Get the missing proofs before the review
 
-The proof of a new test is a red run or a caught break. The review blocks a test that has neither, and that costs the ticket a fix pass. To find such tests before the review, `take` reads the `Tests in no slice:` field of an implementer's report, and of a fixer's report that has one. Near the top of the digest, it prints these lines:
+The proof of a new test is a red run or a caught break. The review blocks a test that covers a key rule and has neither, and that costs the ticket a fix pass. [Which tests need a proof](implementer.md#which-tests-need-a-proof) defines a key rule. To find such tests before the review, `take` reads the `Tests in no slice:` field of an implementer's report, and of a fixer's report that has one. Near the top of the digest, it prints these lines:
 
 - `UNPROVED <test>`: the report says that the test caught no break.
 - `CHECK <test>`: the script cannot tell whether the test caught a break, and the end of the line says why. Look for the break in the report.
-- `CHECK the report`: the report has no `Tests in no slice:` field. Look in its `Slices:` and `Breaks:` for a new test that had no red run and caught no break.
+- `CHECK the report`: the report has no `Tests in no slice:` field. Look in its `Slices:` and `Breaks:` for a new test that covers a key rule, had no red run, and caught no break.
 
 For each test that still lacks a proof after you looked, take the first case that fits:
 
+- **The test covers no key rule.** It needs no proof. Go on to the next test.
 - **The line says that the break needs the running app.** Give the break to the next job that holds the slot. Start the review without waiting for that job, and tell the reviewers which job runs the break.
 - **Your own subagent built the ticket.** Send it the lines with SendMessage. Start the review when each of these tests has caught a break.
 - **A job on a worker built the ticket.** Write the lines to `extra/fix-<ticket>.md`, and send a fixer to the same machine. This job does not count as the ticket's fix pass. Replace those lines when you write the findings of the review to the same file. Start the review when each of these tests has caught a break. Then run `node <dir>/scripts/run-log.mjs <run-log> set-state review-<ticket> running`, because the fixer's `send` set that review to `done`.

@@ -10,7 +10,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
 6. Leave to the parent each criterion that only the running app can show, including one that asks for a `verify-<app>` skill, and list it under `## Comments`. Build and test without launching the app, because parallel worktrees that each launch it compete for the same ports.
 7. When you replace or rewrite an existing test, observation, or check, fill the report's [strength table](../../implement/references/strength-table.md).
 8. For each `formal-*` skill in `.claude/skills/` whose coverage record names a file that `git diff --name-only <integration branch tip>` lists, follow the `formal-*` row in `pmatt-rules`. When the skill names a single check command, run that command, which runs the `merge` tier, and write no wrapper script around it. Leave the `deep` tier to the end of the spec. Update the model and the coverage record when your change needs it. Never move the skill's sync commit, and put no note on its line: the integration branch moves it after the merge. List each check's outcome under `## Comments`: in sync, updated, bug fixed, or blocked.
-9. Before your last commit, review your own change once. Call the Skill tool with `pmatt-stack:code-review`, and give it the integration branch tip as the fixed point and the ticket as the spec. As extra standards sources, give it the rules your brief lists as cited so far and each language-rules skill from step 4. Its sub-agents read the diff in a fresh context, as the parent's review will. Fix every blocking finding. Then list every branch, fallback, audit event, mapped error, and empty-value case your diff adds. Prove with `try-breaks.mjs` which test fails when you delete or swap each one, as [Prove that the tests can fail](#prove-that-the-tests-can-fail) says. Where no test fails, add an assertion or a table row to an existing test before you add a new one. The code already exists, so such a test passes at once, and the break it catches is its proof. Then run the script again. Before you report, each new test and each new table row that is in no slice must have caught a break, because the review blocks one that caught none. When no break of the product code makes the test fail, delete the test. When the break needs something that this job lacks, such as the running app, keep the test. In the report, write `Break: none` for it, and name the break and what it needs under `Why:`. Take garden findings as [`fixer.md`](fixer.md) step 2 says. List each spec-bug, spec-gap, and follow-up finding under `## Comments`. Run the Static and Affected commands again. Then call the Skill tool with `pmatt-stack:no-comments` and follow the rest of the Before commit row in `pmatt-rules`. Commit.
+9. Before your last commit, review your own change once. Call the Skill tool with `pmatt-stack:code-review`, and give it the integration branch tip as the fixed point and the ticket as the spec. As extra standards sources, give it the rules your brief lists as cited so far and each language-rules skill from step 4. Its sub-agents read the diff in a fresh context, as the parent's review will. Fix every blocking finding. Then list every branch, fallback, audit event, mapped error, and empty-value case your diff adds to a key rule, as [Which tests need a proof](#which-tests-need-a-proof) defines it. Prove with `try-breaks.mjs` which test fails when you delete or swap each one, as [Prove that the tests can fail](#prove-that-the-tests-can-fail) says. Where no test fails, add an assertion or a table row to an existing test before you add a new one. The code already exists, so such a test passes at once, and the break it catches is its proof. Then run the script again. Before you report, each new test and each new table row that covers a key rule and is in no slice must have caught a break, because the review blocks one that caught none. When no break of the product code makes the test fail, delete the test. When the break needs something that this job lacks, such as the running app, keep the test. In the report, write `Break: none` for it, and name the break and what it needs under `Why:`. Take garden findings as [`fixer.md`](fixer.md) step 2 says. List each spec-bug, spec-gap, and follow-up finding under `## Comments`. Run the Static and Affected commands again. Then call the Skill tool with `pmatt-stack:no-comments` and follow the rest of the Before commit row in `pmatt-rules`. Commit.
 10. When your brief says this ticket sets up the project's check command, also run the full suite once from a fresh clone: clone to a temp folder outside the repo, install with the lockfile frozen, run the check command, and delete the folder. A reused worktree carries build output that can hide a script-ordering bug. Report the result.
 11. Report and stop:
 
@@ -22,7 +22,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
     Result: done | blocked
     Checks: <Static and Affected: pass, or the failures>
     Slices: <the output of `slice.mjs list`>
-    Tests in no slice: <none, or below this line one line for each new test and each new table row that is in no slice>
+    Tests in no slice: <none, or below this line one line for each new test and each new table row that covers a key rule and is in no slice>
     - <test file>, "<test>". Why: <why it had no red run, and when it caught no break, which break it needs and what that break needs>. Break: <the name of the break that it caught, or none>
     Breaks: <each result line `try-breaks.mjs` printed, with the failure line of each caught break. Without a run, say why>
     Full suite: <not run, or the fresh-clone run's result and the commit it ran on>
@@ -36,7 +36,7 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
     <only when you replaced a test, observation, or check>
 
     ## Comments
-    <the note for the ticket: what you built, deviations from the ticket, follow-ups>
+    <the note for the ticket: what you built, deviations from the ticket, tests without a proof, follow-ups>
     ```
 
     The parent's script reads `Tests in no slice:`. Put each test and its `Break:` on one line, and give the break the same name as in `Breaks:`. For example:
@@ -47,7 +47,22 @@ You build one ticket of a spec on its own branch. Your brief names the ticket, t
 
 ## Prove that the tests can fail
 
-Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never by hand or with a script of your own. The `try-breaks.mjs` run in step 9 is also the breaking edit of the `tdd` skill's "Red again after green" rule, so run no break after each slice. By default, `try-breaks.mjs` applies one break at a time, runs the tests, and restores the file. In a project whose docs allow it, the script tries many breaks at the same time, as [Lanes](#lanes) says.
+Break the code only through [`try-breaks.mjs`](../scripts/try-breaks.mjs), never by hand or with a script of your own. The `try-breaks.mjs` run in step 9 takes the place of the `tdd` skill's "Red again after green" rule, so run no break after each slice. By default, `try-breaks.mjs` applies one break at a time, runs the tests, and restores the file. In a project whose docs allow it, the script tries many breaks at the same time, as [Lanes](#lanes) says.
+
+### Which tests need a proof
+
+A red run in a slice proves a test. A new test or a new table row that is in no slice needs a caught break only when it covers a **key rule**. A key rule is a rule about one of these:
+
+- who may see or do something
+- money or scores
+- a date or a deadline
+- data that could be lost or saved wrong
+- something sent to people outside the organisation
+- an acceptance criterion of the ticket
+
+Keep every other new test and new table row that is in no slice, and run no break for it. Name each one on its own line under `## Comments`, below the words `Tests without a proof`.
+
+### Run the breaks
 
 1. Write the breaks to a JSON file under `.scratch/` in your worktree:
 
