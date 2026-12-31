@@ -1,0 +1,31 @@
+import { done, refused } from "../answers.mjs";
+import { isClosed } from "../books/closeMonth.mjs";
+import { removeTakings } from "../books/takings.mjs";
+import { sendLetter } from "../letters/sendLetter.mjs";
+import { reopenedLetter } from "../letters/texts/reopened.mjs";
+import { mainContact } from "../members/contacts.mjs";
+import { countLoan } from "../members/limits.mjs";
+import { wantsLetter } from "../members/wishes.mjs";
+import { may } from "../rights.mjs";
+import { openLoanOf, saveLoan } from "../store.mjs";
+import { withdrawOffer } from "../waiting/withdrawOffer.mjs";
+
+export const undoReturn = ({ store, now, by, loanId, reason }) => {
+  if (!may(by, "undo-return")) return refused("not-allowed");
+  const before = store.loans.get(loanId);
+  if (!before) return refused("no-such-loan");
+  if (!before.returnedOn) return refused("not-back");
+  if (!reason?.trim()) return refused("needs-reason");
+  const tool = store.tools.get(before.toolId);
+  if (tool.retiredOn) return refused("retired");
+  if (openLoanOf(store, tool.id)) return refused("already-lent");
+  if (isClosed(store, before.returnedOn)) return refused("month-closed");
+  const after = { ...before, returnedOn: null, charge: null, condition: null, waived: null };
+  saveLoan({ store, now, by, what: "return-undone", reason, before, after });
+  removeTakings({ store, day: before.returnedOn, ...before.charge });
+  countLoan(store, before.memberId, 1);
+  withdrawOffer({ store, toolId: tool.id });
+  const contact = mainContact(store, before.memberId);
+  if (wantsLetter(store.members.get(before.memberId), "reopened")) sendLetter({ store, now, kind: "reopened", to: contact, text: reopenedLetter({ name: contact.name, tool: tool.name, dueOn: after.dueOn }) });
+  return done(after);
+};

@@ -1,0 +1,11 @@
+{
+  "number": "07",
+  "title": "Charge for a tool that comes back late",
+  "branch": "ticket-07-late-fee",
+  "goal": "Toolshed charges fairly for tools that come back late.",
+  "readFirst": [
+    "CODING_STANDARDS.md",
+    "all of src/",
+    "docs/behaviours.md"
+  ]
+}

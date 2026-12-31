@@ -1,0 +1,11 @@
+{
+  "number": "08",
+  "title": "Undo a return that the desk recorded by mistake",
+  "branch": "ticket-08-undo-return",
+  "goal": "A manager puts right a return that the desk recorded by mistake.",
+  "readFirst": [
+    "CODING_STANDARDS.md",
+    "src/loans/takeBack.mjs",
+    "docs/behaviours.md"
+  ]
+}

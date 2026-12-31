@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -46,10 +46,14 @@ export const owedToday`],
   ],
 };
 
-const solve = (name, faults = {}) => {
+const solve = (name, faults = {}, { from = "late-fee", right = EDITS } = {}) => {
   const folder = join(root, name);
-  cpSync(join(small, "project"), folder, { recursive: true });
-  for (const edits of [EDITS, faults]) {
+  cpSync(join(small, from, "project"), folder, { recursive: true });
+  if (from === "undo-return") {
+    copyFileSync(join(scripts, "test", "fixtures", "undo-return.txt"), join(folder, "src/loans/undoReturn.mjs"));
+    writeFileSync(join(folder, "src/letters/texts/reopened.mjs"), "export const reopenedLetter = ({ name, tool, dueOn }) => `Dear ${name},\\nYour loan of the ${tool} is open again, until ${dueOn}.`;\n");
+  }
+  for (const edits of [right, faults]) {
     for (const [path, changes] of Object.entries(edits)) {
       let text = readFileSync(join(folder, path), "utf8").replaceAll("\r\n", "\n");
       for (const [from, to] of changes) {
@@ -59,7 +63,7 @@ const solve = (name, faults = {}) => {
       writeFileSync(join(folder, path), text);
     }
   }
-  return spawnSync(process.execPath, [join(small, "checks.mjs"), folder], { encoding: "utf8" }).stdout;
+  return spawnSync(process.execPath, [join(small, from, "checks.mjs"), folder], { encoding: "utf8" }).stdout;
 };
 const missedIn = (output) => [...output.matchAll(/^MISSED (.+?): /gm)].map(([, name]) => name);
 
@@ -82,7 +86,36 @@ for (const [fault, faults, check] of FAULTS) {
   });
 }
 
+const UNDO = {
+  from: "undo-return",
+  right: {
+    "src/rights.mjs": [['"correct-return",', '"correct-return", "undo-return",']],
+    "src/letters/letters.mjs": [['import { returnedLetter', 'import { reopenedLetter } from "./texts/reopened.mjs";\nimport { returnedLetter'], ["\n];", '\n  { kind: "reopened", title: "A loan is open again", sample: reopenedLetter({ name, tool, dueOn: "2027-03-01" }) },\n];']],
+    "test/letters.test.mjs": [['["late", false]]', '["late", false], ["reopened", true]]']],
+    "test/loans.test.mjs": [['test("a member swaps', 'test("one more", () => {});\n\ntest("a member swaps']],
+  },
+};
+test("the hidden checks of the undo pass a right solution", () => {
+  assert.equal(solve("undo-right", {}, UNDO), "CHECKS 17/17\n");
+});
+
+const LEFT_OUT = [
+  ["  countLoan(store, before.memberId, 1);\n", "the loan counts for the member's limit again"],
+  ["  withdrawOffer({ store, toolId: tool.id });\n", "the offer to the next in line is withdrawn, and the line stays"],
+  ['  if (tool.retiredOn) return refused("retired");\n', "a tool that was retired since is refused"],
+  ['  if (openLoanOf(store, tool.id)) return refused("already-lent");\n', "a tool that went out again is refused"],
+  ['  if (isClosed(store, before.returnedOn)) return refused("month-closed");\n', "a return in a closed month is refused"],
+  ["  removeTakings({ store, day: before.returnedOn, ...before.charge });\n", "the books and the statement lose the return"],
+  [", waived: null", "nothing of the return stays on the loan, a waiver included"],
+  ['if (wantsLetter(store.members.get(before.memberId), "reopened")) ', "no letter to a member who turned it off"],
+];
+for (const [index, [line, check]] of LEFT_OUT.entries()) {
+  test(`the hidden checks of the undo catch it when this fails: ${check}`, () => {
+    assert.ok(missedIn(solve(`undo-${index}`, { "src/loans/undoReturn.mjs": [[line, ""]] }, UNDO)).includes(check));
+  });
+}
+
 test("it prints its plan and starts nothing without PMATT_EVAL=1", () => {
   const run = spawnSync(process.execPath, [join(scripts, "small-test.mjs"), "--arm", "one=HEAD", "--out", join(root, "out"), "--work", join(root, "work")], { encoding: "utf8", env: { ...process.env, PMATT_EVAL: "" } });
-  assert.match(run.stdout, /one: 3 builds with plugin \w{7}, claude-opus-5-6\nAt most 18 USD/);
+  assert.match(run.stdout, /one: 6 builds with plugin \w{7}, claude-opus-5-6\nAt most 36 USD/);
 });
