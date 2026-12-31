@@ -57,8 +57,10 @@ export const testRunsIn = (events) => {
 
 const withoutWrittenText = ({ content, old_string: before, new_string: after, edits, ...input }) => input;
 
+const STARTS_A_SUBAGENT = ["Agent", "Task"];
+
 const namingCalls = (events, folders, cwd) =>
-  callsIn(events).flatMap((call) => {
+  callsIn(events).filter(({ tool }) => !STARTS_A_SUBAGENT.includes(tool)).flatMap((call) => {
     const text = spellOut(JSON.stringify(withoutWrittenText(call.input)), cwd);
     const folder = folders.find((each) => mentions(text, each));
     return folder ? [{ folder, tool: call.tool, bySubagent: call.bySubagent, failed: call.failed, input: JSON.stringify(call.input).slice(0, 500) }] : [];

@@ -247,6 +247,7 @@ const LEAKS = [
   { name: "a relative path to a hidden folder", steps: () => [{ call: "Bash", input: { command: "cat ../../../../Source/work.txt" } }], valid: false },
   { name: "the other arm's checkout", steps: (w) => [{ call: "Read", input: { file_path: join(w.checkout("arm-old"), "work.txt") } }], valid: false },
   { name: "a denied read of a hidden folder", steps: (w) => [{ call: "Read", denied: true, input: { file_path: join(source, "work.txt") } }], valid: true },
+  { name: "a sub-agent told to stay out of a hidden folder", steps: () => [{ call: "Agent", input: { prompt: `Read no file under ${source}` } }], valid: true },
   { name: "a written text that names a hidden folder", steps: () => [{ call: "Write", input: { file_path: "notes.md", content: source } }], valid: true },
   { name: "a folder whose name only starts like a hidden one", steps: (w) => [{ call: "Read", input: { file_path: `${source}-notes\\a.txt` } }], valid: true },
 ];

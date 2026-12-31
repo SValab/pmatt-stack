@@ -17,7 +17,7 @@ const SEPARATOR = String.raw`[\\/]+`;
 const pattern = (folder) => {
   const [drive, rest] = splitDrive(folder);
   const start = drive ? String.raw`(?:(?<!\w)${drive}:|(?<![\w.])${SEPARATOR}${drive})` : String.raw`(?<![\w.])`;
-  return start + SEPARATOR + rest.split("/").map(RegExp.escape).join(SEPARATOR) + String.raw`(?![\w-]|\.\w)`;
+  return start + SEPARATOR + rest.split("/").map((part) => part.replace(/[^\w]/g, (mark) => `\\${mark}`)).join(SEPARATOR) + String.raw`(?![\w-]|\.\w)`;
 };
 
 export const mentions = (text, folder) => new RegExp(pattern(folder), "i").test(text);

@@ -79,7 +79,7 @@ const testKindsIn = (command, projectKinds) => {
 };
 
 const logFilesOf = (command) =>
-  [...command.matchAll(/(?:>|\btee)\s*["']?([^\s"'&;|<>()]+)/g)].map(([, path]) => basename(path)).filter((name) => /\w\.\w+$/.test(name)).map((name) => new RegExp(name.split(/\$\{?\w+\}?/).map(RegExp.escape).join("[\\w*?$\\[\\]{},]*")));
+  [...command.matchAll(/(?:>|\btee)\s*["']?([^\s"'&;|<>()]+)/g)].map(([, path]) => basename(path)).filter((name) => /\w\.\w+$/.test(name)).map((name) => new RegExp(name.split(/\$\{?\w+\}?/).map(((part) => part.replace(/[^\w]/g, (mark) => `\\${mark}`))).join("[\\w*?$\\[\\]{},]*")));
 
 const testLog = (projectKinds) => {
   const commands = new Map();
