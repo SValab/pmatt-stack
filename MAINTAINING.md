@@ -64,17 +64,20 @@ To run some cases, name them after the script. To recheck a saved transcript, ru
 
 ## Test a change to how tickets are built
 
-Three scripts judge a change to `implement-spec`, `to-tickets`, `tdd`, or `code-review` before a phase runs on it. Each reads a data file of the project that you test with, so no project name is in the code. Use the cheapest script that can show the change:
+Four scripts judge a change to `implement-spec`, `to-tickets`, `tdd`, or `code-review` before a phase runs on it. Each reads a data file of the project that you test with, so no project name is in the code. Use the cheapest script that can show the change:
 
 | The change is about | Script | What it costs |
 |---|---|---|
 | Batches, the order of tickets, or how many jobs run at once | `schedule-replay.mjs` | Nothing |
 | What finished jobs did: minutes, tokens, reading, test runs, breaks | `scorecard.mjs` | Nothing |
+| The speed or cost of a build, or whether a change breaks it | `small-test.mjs` | About 7 minutes, and 1 to 2 USD a build |
 | How a ticket is built, or which model builds it | `replay.mjs` | Real model runs |
 
 **Schedule replay.** `node scripts/schedule-replay.mjs <schedule.json>` runs a finished phase's ticket graph with its real times under other policies, and prints the hours for each policy and job count.
 
 **Scorecard.** `node scripts/scorecard.mjs <settings.json>` scores each finished job from its transcript, and prints the medians for each role and plugin version. `--compare <a> <b>` puts two versions side by side. Since 0.29.0 each job records its plugin version. The cost weighs the kinds of tokens at one model's rates, so never compare the cost of two models with it. With fewer than 11 jobs for each version, it cannot show a 25% cut.
+
+**Small test.** `PMATT_EVAL=1 node scripts/small-test.mjs --arm old=<commit> --arm new=<commit> --out <folder> --work <folder>` builds two tickets of a small made-up project, three times for each version, all at once. Hidden checks then test each build. Opus, Sonnet and Haiku each pass every check, so a full score does not prove that a change keeps the quality on large tickets. Use `replay.mjs` for that.
 
 **Ticket replay.** `replay.mjs` builds a finished ticket again, once for each arm. An arm is a plugin commit with a model and its own rule files. Each arm works in a copy of the repo that holds no commit after the start of the ticket. A reviewer that does not know the arm grades the work, and a second reviewer throws out findings that are not real. Run the commands in this order:
 
