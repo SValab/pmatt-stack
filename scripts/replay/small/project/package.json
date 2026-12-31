@@ -1,0 +1,10 @@
+{
+  "name": "toolshed",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node check.mjs",
+    "test": "node --test",
+    "all": "npm run check && npm test"
+  }
+}
