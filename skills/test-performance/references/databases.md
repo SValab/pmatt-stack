@@ -4,6 +4,7 @@
 
 - **One server per run.** Start the container in the runner's global setup. Give each test its own database, copied from a template database that already holds the migrated schema. In Postgres that is `CREATE DATABASE x TEMPLATE y`, and no connection may be open to the template while it is copied.
 - **Prepared data in the template too.** When every test in a file loads the same rows, load them once into a template of that file's own and copy that.
+- **Count the round trips before you share setup.** When a test waits while the CPU is idle, multiply its number of queries by the time of one `SELECT 1` from the test process. On Windows, a query through Docker Desktop took 0.7 to 1.5 ms, and 0.2 ms from a container on the same Docker network. When the round trips cost most, run the tests in a Linux container beside the database.
 - **Data directory in memory.** Test data needs no disk. For Postgres 18 with Testcontainers, use `.withTmpFs({ "/var/lib/postgresql": "rw" })`. Older Postgres images keep data in `/var/lib/postgresql/data`.
 - **One query in place of many.** When a helper reads every table, such as a search for leaked secrets, join its reads with `UNION ALL` on one connection.
 

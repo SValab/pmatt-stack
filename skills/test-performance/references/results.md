@@ -57,3 +57,12 @@ The largest measured gains came from shared setup, shorter waits, and running wo
 - The first relay used up the Windows ports, and the second dialled cancel requests again for ever.
 - Two tests passed in their own worktrees and failed in the merged full run. Both were races against a pretend clock. Helpers' green runs do not stand in for the merged run.
 - A letter test held a fixed date and would have failed from the next day. It was found only because the work ran past midnight.
+
+## Suite B, December 2026 and January 2027
+
+TypeScript, Vitest, 832 test files, 10,663 tests, Postgres in Docker. Machine: Windows 11, 24 threads, 64 GB of memory. Each row compares the same 112 API test files, with both versions running side by side.
+
+| Change | Test time before | Test time after | Runs |
+|---|---|---|---|
+| Build a shared starting state once per worker, and copy it per test | 1,639 s | 1,381 s | 1 |
+| Run the tests in a Linux container on the database's network | 1,184 s | 808 s | 1 |
