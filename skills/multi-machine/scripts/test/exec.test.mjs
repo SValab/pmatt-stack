@@ -348,22 +348,21 @@ test("any sends a command that needs a slot only to a machine with a free one", 
   }
 });
 
-test("parts run at the same time on the machines with the fewest parts, and each part shows its output in one piece", (t) => {
+test("parts run at the same time, on the lead only when no worker has room, and each part shows its output in one piece", (t) => {
   const { root, exec } = setUp(t);
   const names = ["a", "b", "c"];
   const waitForAll = names.map((name) => `until [ -e ${root}/${name} ]; do sleep 0.1; done`).join("; ");
   const { status, stdout, stderr } = exec("any", ...names.flatMap((name) => ["--part", `${name}=echo ${name} one; touch ${root}/${name}; ${waitForAll}; echo ${name} two; pwd`]));
   assert.equal(status, 0, stderr);
   const shown = Object.fromEntries([...stdout.matchAll(/^== (\w) on (\w+)\n(\w) one\n\3 two\n.*\/(lead|worker)\/\.worktrees\/app\/exec-\d\n/gm)].map(([, part, machine, , hub]) => [part, [machine, hub]]));
-  assert.deepEqual(shown, { a: ["BOX", "worker"], b: ["LEAD", "lead"], c: ["BOX", "worker"] }, stdout);
+  assert.deepEqual(shown, { a: ["BOX", "worker"], b: ["BOX", "worker"], c: ["LEAD", "lead"] }, stdout);
 });
 
-test("while the lead has no room, the parts still spread over the workers", (t) => {
+test("each part goes to the worker with the fewest parts", (t) => {
   const { root, lead, worker, exec } = setUp(t, { box: { maxJobs: 4 } });
   cpSync(worker, `${root}/second`, { recursive: true });
   const file = `${lead}/docs/agents/machines.md`;
   const facts = JSON.parse(readFileSync(file, "utf8").split("```json")[1].split("```")[0]);
-  facts.machines.LEAD.maxJobs = 0;
   facts.machines.SECOND = { ...facts.machines.BOX, hub: `${root}/second` };
   facts.priority.push("SECOND");
   writeFileSync(file, `\`\`\`json\n${JSON.stringify(facts)}\n\`\`\`\n`);
@@ -373,7 +372,7 @@ test("while the lead has no room, the parts still spread over the workers", (t) 
 });
 
 test("a part that failed decides the exit code, before a part that gave no result", (t) => {
-  const { exec } = setUp(t, { repo: { prepare: "case $PWD in */worker/*) exit 3;; esac" } });
+  const { exec } = setUp(t, { box: { maxJobs: 1 }, repo: { prepare: "case $PWD in */worker/*) exit 3;; esac" } });
   const onWorkerWithoutResult = ["--part", "lost=true"];
   const onLead = (command) => exec("any", ...onWorkerWithoutResult, "--part", `checks=${command}`);
   const failed = onLead("echo broken; exit 7");

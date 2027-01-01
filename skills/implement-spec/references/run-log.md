@@ -65,7 +65,7 @@ When one Full run takes more than about 5 minutes and two or more machines have 
 - Suite command: `node <multi-machine>/scripts/machine.mjs exec any --part "static=node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the Static run>'" --part "tests-1=node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the tests, shard 1 of 2>'" --part "tests-2=node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the tests, shard 2 of 2>'"`
 ```
 
-Together, the parts must run everything that the Full run runs. Before the first merge, add up the tests that the shards run, and compare the total with the number of tests in one Full run. Time the split command and the unsplit command once each, and keep the faster one.
+Together, the parts must run everything that the Full run runs. Before the first merge, add up the tests that the shards run, and compare the total with the number of tests in one Full run. Time the split command and the unsplit command once each, and keep the faster one. In one project, a Full run of 11,273 tests took 9.9 minutes whole on one worker and 5.2 minutes in three parts on two workers. With one part on the lead's slower machine it took 7.7 minutes.
 
 `any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
 

@@ -69,7 +69,7 @@ node <dir>/scripts/machine.mjs exec DANTE -- npm test
   node <dir>/scripts/machine.mjs exec any --part "static=npm run lint" --part "tests-1=npm test -- --shard=1/2" --part "tests-2=npm test -- --shard=2/2"
   ```
 
-  All parts run at the same time on the same commit. Each part goes to the machine with room that has the fewest of these parts. On a tie, a worker comes before the lead's own machine. `exec` prints the output of each part in one piece when that part ends. The exit code is 0 only when every part passed. When one part failed and another gave no result, `exec` ends with the code of the failed part.
+  All parts run at the same time on the same commit. Each part goes to the worker with room that has the fewest of these parts. The lead's own machine gets a part only when no worker has room. `exec` prints the output of each part in one piece when that part ends. The exit code is 0 only when every part passed. When one part failed and another gave no result, `exec` ends with the code of the failed part.
 - **A shared resource.** With `--needs <slot>`, the command waits for a slot, finds its number in `MULTI_MACHINE_SLOT`, and gives it back when it ends. Let the command first remove what an earlier job left in the slot.
 
 | Exit code | What it means |

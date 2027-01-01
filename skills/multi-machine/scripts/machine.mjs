@@ -30,7 +30,7 @@ const USAGE = `usage: node machine.mjs <command>, in any folder of the project o
                             run, and ends with the command's exit code, or with 125 when the command gave no result. One argument
                             is a line for Bash. "any" takes the first worker with room, or else the lead's own machine.
   exec any [--repo <repo>] [--from <ref>] --part <name>=<line for Bash>...
-                            runs the parts of one command at the same time, spread over the machines, all on the same commit. It
+                            runs the parts of one command at the same time, spread over the workers, all on the same commit. It
                             ends with the code of a part that failed, or else with 125 when a part gave no result.
   clean <machine> <job> [--worktree]
                             deletes a job folder there and here, and with --worktree also the branch and worktree there, and
@@ -417,14 +417,12 @@ const exitCodeOf = ({ failed, code }) => {
 };
 
 const sendPart = (send, partsOn) => {
-  const lead = machineNamed(leadName);
   const most = Math.max(...Object.keys(facts.machines).map(partsOn));
   for (let parts = 0; parts <= most; parts += 1) {
     const sent = sendToAnyWorker(send, ({ name }) => partsOn(name) === parts);
     if (sent) return sent;
-    if (partsOn(leadName) === parts && !withRoom(lead).noRoom) break;
   }
-  return sendTo(lead, send);
+  return sendTo(machineNamed(leadName), send);
 };
 
 const execParts = async (parts) => {
