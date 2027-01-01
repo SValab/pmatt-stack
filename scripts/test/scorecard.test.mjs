@@ -88,6 +88,24 @@ test("a run is wide by its flag or by its size", async () => {
   assert.equal(score.wideRunsFailed, 1);
 });
 
+test("a test script of the project counts like the runner that it starts", async () => {
+  const score = await scoreOf([
+    ...bash(1, "node gate.mjs -- pnpm tests --changed main", vitest(12, { failed: 1, seconds: 11 })),
+    ...bash(2, "npm run test -- --changed main", vitest(13, { seconds: 12 })),
+    ...bash(3, "pnpm tests a.test.ts", vitest(1, { seconds: 14 })),
+  ]);
+  assert.deepEqual(score.testRuns, { wide: { runs: 2, files: 25, seconds: 23, failed: 1 }, named: { runs: 1, files: 1, seconds: 14, failed: 0 } });
+});
+
+test("a wide run inside final-checks.mjs takes its time and its result from the digest", async () => {
+  const command = "node final-checks.mjs 'static=pnpm check lint' 'affected=node gate.mjs -- pnpm tests --changed main'";
+  const score = await scoreOf([
+    ...bash(1, command, "checks on abc\npass: static, 90 s\nfailed: affected, 480 s, all output in affected.log\n  FAIL a.test.ts", { is_error: true, until: 10 }),
+    ...bash(11, command, "checks on def\nfailed: static, 90 s, all output in static.log\npass: affected, 420 s", { is_error: true, until: 19 }),
+  ]);
+  assert.deepEqual(score.testRuns.wide, { runs: 2, files: 0, seconds: 900, failed: 1 });
+});
+
 test("the shards of a wide run are one run, and a second look at a log adds nothing", async () => {
   const score = await scoreOf([
     ...bash(1, "vitest run --changed main --shard=1/2 > one.log", "Command running in background with ID: b1"),

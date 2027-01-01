@@ -66,16 +66,18 @@ const tokenCounter = () => {
   };
 };
 
+const testScript = /\b(?:pnpm|npm|yarn)\s+(?:run\s+)?tests?(?![\w:-])/;
+
 const testKindsIn = (command, projectKinds) => {
   const kinds = [
-    ["wide", /vitest/.test(command) && /--changed\b|\bvitest related\b/.test(command)],
+    ["wide", (/vitest/.test(command) || testScript.test(command)) && /--changed\b|\bvitest related\b/.test(command)],
     ["slice", /slice\.mjs/.test(command) && /\s(red|green)\b/.test(command)],
     ["breaks", /try-breaks\.mjs/.test(command) && /\s--\s/.test(command)],
     ...Object.entries(projectKinds).map(([kind, pattern]) => [kind, new RegExp(pattern).test(command)]),
   ].filter(([, isIn]) => isIn);
   const names = kinds.map(([kind]) => kind);
   const wrapsVitest = names.some((kind) => ["wide", "slice", "breaks"].includes(kind));
-  return !wrapsVitest && /\bvitest (run|--)/.test(command) ? ["named", ...names] : names;
+  return !wrapsVitest && (/\bvitest (run|--)/.test(command) || testScript.test(command)) ? ["named", ...names] : names;
 };
 
 const logFilesOf = (command) =>
@@ -97,7 +99,8 @@ const testLog = (projectKinds) => {
   const start = (id, text, at) => {
     const kinds = testKindsIn(text, projectKinds);
     if (!kinds.length) return;
-    const command = { id, at, kinds, runs: {}, logs: logFilesOf(text), loopsOverShards: /--shard[= ]["']?\$/.test(text), task: null, isDone: false };
+    const wideChecks = [...text.matchAll(/["']([\w-]+)=[^"']*--changed\b/g)].map(([, name]) => name);
+    const command = { id, at, kinds, wideChecks, runs: {}, logs: logFilesOf(text), loopsOverShards: /--shard[= ]["']?\$/.test(text), task: null, isDone: false };
     commands.set(id, command);
     const shards = [...text.matchAll(/--shard[= ](\d+)\/(\d+)/g)];
     const lastWide = runs.findLast(({ kind }) => kind === "wide");
@@ -144,8 +147,15 @@ const testLog = (projectKinds) => {
     if (command?.kinds.includes("breaks") || (wereTried && /^(caught|survived): /m.test(body))) for (const [line] of body.matchAll(/^(caught|survived|wrong failure|timed out|error): .*/gm)) breaks.add(line);
   };
 
+  const readDigest = (body, command) => {
+    const wide = command?.runs.wide?.[0];
+    if (!wide) return;
+    for (const [, outcome, name, seconds] of body.matchAll(/^([a-z ]+): ([\w-]+), (\d+) s(?:,|$)/gm)) if (command.wideChecks.includes(name)) wide.exit = { seconds: Number(seconds), failed: outcome !== "pass" };
+  };
+
   const read = ({ id, input = "", body }) => {
     const command = commandBehind(id, input);
+    readDigest(body, command);
     readSummaries(body, command);
     readBreaks(body, command);
   };
@@ -154,7 +164,7 @@ const testLog = (projectKinds) => {
     const command = commands.get(id);
     if (!command || command.isDone) return;
     command.isDone = true;
-    if (command.kinds.length > 1) return;
+    if (command.kinds.length > 1 || command.wideChecks.length) return;
     const [run] = Object.values(command.runs).flat();
     run.exit = { seconds: run.exit.seconds + (at - command.at) / 1000, failed: run.exit.failed || failed };
   };
