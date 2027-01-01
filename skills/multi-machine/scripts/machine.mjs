@@ -33,8 +33,8 @@ const USAGE = `usage: node machine.mjs <command>, in any folder of the project o
                             runs the parts of one command at the same time, spread over the machines, all on the same commit. It
                             ends with the code of a part that failed, or else with 125 when a part gave no result.
   clean <machine> <job> [--worktree]
-                            deletes a job folder there and here, and with --worktree also the branch and worktree there, once
-                            the job has come back
+                            deletes a job folder there and here, and with --worktree also the branch and worktree there, and
+                            the Docker images that the facts file's "images" names, once the job has come back
 Run "run", "wait", and a long "exec" as background commands: their exit is the wake-up.`;
 const DEFAULT_QUIET_MINUTES = 90;
 const RETRY_MS = Number(process.env.MULTI_MACHINE_RETRY_MS ?? 30_000);
@@ -171,7 +171,7 @@ const bundleFor = (machine, repo, tips, file) => {
 };
 
 const hubPath = (path) => {
-  const inside = (isAbsolute(path) ? relative(home, path) : path).replaceAll("\\", "/");
+  const inside = relative(home, resolve(home, path)).replaceAll("\\", "/");
   if (inside.startsWith("..") || isAbsolute(inside)) fail(`${path} is outside ${home}`);
   return inside;
 };
@@ -203,7 +203,8 @@ const refuseWhatItLacks = (machine, brief, { repo, branch, with: others = [], wi
   if (lacks.length) fail(`${machine.name} lacks what the brief or a sent file names:\n${lacks.map((name) => `  ${name}`).join("\n")}\nSend a file with --file and a branch with --with, or pass --without <path or branch> for each one that the job does not need.`);
 };
 
-const ship = (machine, paths) => {
+const ship = (machine, given) => {
+  const paths = [...new Set(given)].filter((path, _, all) => !all.some((folder) => path.startsWith(`${folder}/`)));
   const pack = spawnSync("tar", ["-cf", "-", ...paths], { cwd: home, maxBuffer: 1 << 30, windowsHide: true });
   if (pack.status !== 0) throw new Error(`tar: ${pack.stderr}`);
   const unpack = ssh(machine, `tar -xf - -C ${machine.hub}`, pack.stdout);
@@ -320,6 +321,14 @@ const wait = (machine, name, quietMinutes) => {
     if (lost >= TRIES_WITHOUT_ANSWER) fail(answer.error);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_MS);
   }
+};
+
+const imagesOf = (repo, worktree) => {
+  const patterns = facts.repos?.[repo]?.images ?? [];
+  const everyWorktree = patterns.find((pattern) => !pattern.includes("{worktree}"));
+  if (everyWorktree) fail(`"images" in ${FACTS_FILE} holds ${everyWorktree}, which would remove images of other worktrees. Put {worktree} in it`);
+  const tag = basename(worktree).toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^[.-]+/, "");
+  return patterns.map((pattern) => pattern.replaceAll("{worktree}", tag));
 };
 
 const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
@@ -498,27 +507,28 @@ try {
       if (!existsSync(`${folder}/out/result.json`)) fail(`${name} has not come back, so its worktree stays. Send a new job on ${code.branch}, or leave out --worktree.`);
       const { head } = JSON.parse(readFileSync(`${folder}/out/result.json`, "utf8"));
       if (head && !gitOk(["cat-file", "-e", head], `${home}/${lead.repo}`)) fail(`${lead.repo} here lacks ${head.slice(0, 10)}, the last commit of ${name}. Run "wait ${machine.name} ${name}" to bring it back first.`);
-      tree = { repo: code.repo, worktree: code.worktree, branch: code.branch, head };
+      tree = { repo: code.repo, worktree: code.worktree, branch: code.branch, head, images: imagesOf(lead.repo, code.worktree) };
     }
     const there = `${machine.jobs}/${name}`;
     const request = { action: "clean", folder: there, ...tree };
-    const removedThere = () => {
+    const removedThere = ({ removed, kept } = { removed: 0, kept: [] }) => {
       rmSync(folder, { recursive: true });
-      console.log(`${name}: removed from ${machine.name} and from here`);
+      console.log(`${name}: removed from ${machine.name} and from here${removed ? `, with ${removed} images` : ""}`);
+      for (const reason of kept) console.log(`IMAGES KEPT on ${machine.name}: ${reason}`);
     };
     if (sentTo && ask(machine, { action: "has", hub: machine.hub, paths: [`${facts.jobs}/${name}`] }).absent?.length) removedThere();
     else if (machine.session) {
       copyFileSync(join(scripts, "remote.mjs"), join(folder, "remote.mjs"));
       writeFileSync(join(folder, "clean.json"), JSON.stringify(request, null, 1));
       ship(machine, ["remote.mjs", "clean.json"].map((file) => `${facts.jobs}/${name}/${file}`));
-      const deletes = [...(tree.worktree ? [`the worktree ${tree.worktree}`, `its branch ${tree.branch}`] : []), `the job folder ${there}`].join(", ");
+      const deletes = [...(tree.worktree ? [`the worktree ${tree.worktree}`, `its branch ${tree.branch}`, ...tree.images.map((pattern) => `each Docker image named ${pattern}`)] : []), `the job folder ${there}`].join(", ");
       console.log(`Nothing is deleted yet. The account that ran the job deletes it, so send this to the session on ${machine.name} whose name starts with "${machine.session}":\n`);
       console.log(`Clean up job ${name}, which has ended. Run this, and send me what it prints:\n\nnode ${there}/remote.mjs ${there}/clean.json\n\nIt deletes ${deletes}.${tree.worktree ? ` It stops when the worktree is not at ${tree.head.slice(0, 10)}, the commit I have, or holds uncommitted work.` : ""}`);
       console.log("\nWhen the session has answered, run the same clean again to delete the job folder here.");
     } else {
       const answer = ask(machine, request);
       if (answer.error) fail(answer.error);
-      removedThere();
+      removedThere(answer.images);
     }
   } else {
     console.error(USAGE);

@@ -16,6 +16,8 @@ if (left) {
   writeFileSync(failures, String(left - 1));
   process.exit(255);
 }
+// Over SSH, Windows finds its own tar. In Git Bash on the lead, GNU tar comes first.
+if (process.platform === "win32") process.env.PATH = process.env.SystemRoot + "\\\\System32;" + process.env.PATH;
 const run = spawnSync(process.argv.at(-1), { shell: true, stdio: "inherit" });
 process.exit(run.status ?? 1);
 `;
@@ -178,6 +180,18 @@ test("every command works in any folder of the project and in a linked worktree,
   assert.equal(outside.stderr.trim(), `no docs/agents/machines.md in ${root} or above it`);
 });
 
+test("a file named twice, or also inside a folder that is sent, replaces the older one on the worker", (t) => {
+  const { lead, worker, run } = setUp(t);
+  for (const [root, text] of [[worker, "old"], [lead, "new"]]) {
+    mkdirSync(`${root}/notes`);
+    writeFileSync(`${root}/notes/1.md`, text);
+  }
+  const { stdout, stderr, status } = run("run", "BOX", "1-build", "--brief", "brief.md", ...["docs/agents/machines.md", "notes/1.md", "notes", "notes/"].flatMap((path) => ["--file", path]));
+  assert.equal(status, 0, stdout + stderr);
+  assert.equal(readFileSync(`${worker}/notes/1.md`, "utf8"), "new");
+  assert.ok(existsSync(`${worker}/docs/agents/machines.md`));
+});
+
 test("a job starts in its own worktree, may use the project folder, and brings back files from both", (t) => {
   const { lead, worker, run } = setUp(t);
   writeFileSync(`${lead}/brief.md`, "SAY WHERE");
@@ -247,6 +261,55 @@ test("clean keeps the worktree there while the lead lacks its last commit", (t) 
   rmSync(`${lead}/evidence`);
   assert.equal(run("wait", "BOX", "1-build").status, 0);
   assert.equal(run("clean", "BOX", "1-build", "--worktree").status, 0);
+});
+
+const FAKE_DOCKER = `import { readFileSync, writeFileSync } from "node:fs";
+import { posix } from "node:path";
+const file = import.meta.dirname + "/images.json";
+const images = JSON.parse(readFileSync(file, "utf8"));
+const args = process.argv.slice(2);
+if (args[1] === "ls") {
+  const wanted = args.filter((arg) => arg.startsWith("reference=")).map((arg) => arg.slice("reference=".length));
+  console.log(images.filter((image) => wanted.some((pattern) => posix.matchesGlob(image, pattern))).join("\\n"));
+} else {
+  const names = args.slice(2);
+  const inUse = names.filter((name) => name.startsWith("busy"));
+  writeFileSync(file, JSON.stringify(images.filter((image) => !names.includes(image) || inUse.includes(image))));
+  for (const name of inUse) console.error("Error response from daemon: conflict: " + name + " is in use");
+  process.exit(inUse.length ? 1 : 0);
+}
+`;
+
+test("clean --worktree removes the images that the worktree built, by the names in the facts file, and no others", (t) => {
+  const { root, lead, run } = setUp(t);
+  const facts = `${lead}/docs/agents/machines.md`;
+  writeFileSync(facts, readFileSync(facts, "utf8").replace('"prepare":', '"images": ["*:{worktree}-check-[0-9]", "tests:{worktree}"],\n"prepare":'));
+  const others = ["app:ticket-check-map-check-1", "app:ticket-2-check-1", "app:other-check-1", "tests:latest", "postgres:18"];
+  writeFileSync(`${root}/docker.mjs`, FAKE_DOCKER);
+  writeFileSync(`${root}/images.json`, JSON.stringify(["app:ticket-check-1", "web:ticket-check-2", "tests:ticket", "busy:ticket-check-1", ...others]));
+  process.env.MULTI_MACHINE_DOCKER = JSON.stringify([process.execPath, `${root}/docker.mjs`]);
+  t.after(() => { delete process.env.MULTI_MACHINE_DOCKER; });
+  for (const [job, branch] of [["1-build", "Ticket"], ["2-build", "later"]]) assert.equal(run("run", "BOX", job, "--brief", "brief.md", "--repo", "app", "--branch", branch, "--from", "main").status, 0);
+  const images = () => JSON.parse(readFileSync(`${root}/images.json`, "utf8"));
+
+  const { stdout, stderr, status } = run("clean", "BOX", "1-build", "--worktree");
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^1-build: removed from BOX and from here, with 3 images$/m);
+  assert.match(stdout, /^IMAGES KEPT on BOX: .*busy:ticket-check-1 is in use$/m);
+  assert.deepEqual(images(), ["busy:ticket-check-1", ...others]);
+
+  const safe = readFileSync(facts, "utf8");
+  writeFileSync(facts, safe.replace("tests:{worktree}", "tests:*"));
+  const tooWide = run("clean", "BOX", "2-build", "--worktree");
+  assert.equal(tooWide.status, 1);
+  assert.match(tooWide.stderr, /tests:\*, which would remove images of other worktrees/);
+  assert.deepEqual(images(), ["busy:ticket-check-1", ...others]);
+  writeFileSync(facts, safe);
+
+  process.env.MULTI_MACHINE_DOCKER = JSON.stringify([`${root}/no-docker-here`]);
+  const withoutDocker = run("clean", "BOX", "2-build", "--worktree");
+  assert.equal(withoutDocker.status, 0, withoutDocker.stderr);
+  assert.match(withoutDocker.stdout, /^2-build: removed from BOX and from here\nIMAGES KEPT on BOX: .*ENOENT/);
 });
 
 test("a job whose claude dies comes back as failed", (t) => {

@@ -42,6 +42,22 @@ const git = (args, cwd) => {
   if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr || run.error?.message}`);
   return run.stdout.trim();
 };
+const [dockerCommand, ...dockerArgs] = JSON.parse(process.env.MULTI_MACHINE_DOCKER ?? '["docker"]');
+const docker = (...args) => {
+  const run = spawnSync(dockerCommand, [...dockerArgs, ...args], { encoding: "utf8", windowsHide: true, timeout: 120_000 });
+  return { ok: run.status === 0, out: (run.stdout ?? "").trim(), error: (run.stderr || run.error?.message || "").trim() };
+};
+const removeImages = (patterns) => {
+  const found = docker("image", "ls", ...patterns.flatMap((pattern) => ["--filter", `reference=${pattern}`]), "--format", "{{.Repository}}:{{.Tag}}");
+  if (!found.ok) return { removed: 0, kept: [found.error] };
+  const kept = [];
+  const names = [...new Set(found.out.split(/\r?\n/).filter(Boolean))];
+  for (const name of names) {
+    const { ok, error } = docker("image", "rm", name);
+    if (!ok) kept.push(error);
+  }
+  return { removed: names.length - kept.length, kept };
+};
 const existing = (folder) => (existsSync(folder) ? folder : existing(dirname(folder)));
 const GB = (bytes) => Math.round(bytes / 2 ** 30);
 
@@ -74,7 +90,7 @@ const actions = {
       await sleep(5000);
     }
   },
-  clean: ({ folder, repo, worktree, branch, head }) => {
+  clean: ({ folder, repo, worktree, branch, head, images = [] }) => {
     if (stateOf(folder) === "running") throw new Error("the job is still running");
     if (worktree && existsSync(worktree)) {
       const now = git(["rev-parse", "HEAD"], worktree);
@@ -86,8 +102,9 @@ const actions = {
       git(["worktree", "prune"], repo);
       git(["branch", "-q", "-D", branch], repo);
     }
+    const removedImages = images.length ? removeImages(images) : undefined;
     rmSync(folder, { recursive: true });
-    return { state: "removed" };
+    return { state: "removed", images: removedImages };
   },
 };
 
