@@ -358,6 +358,61 @@ test("merge takes the branches in order, aborts and skips one that conflicts, an
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 
+test("a ticket whose branch came in with another ticket's branch is recorded within that ticket, and its worktree goes too", async (t) => {
+  const joined = (facts) => {
+    const made = setup({ remote: false, tickets: 3, ...facts });
+    const [one, two, three] = made.worktrees;
+    commit(one, "a.txt", "one\n");
+    commit(two, "b.txt", "two\n");
+    git(three, "merge", "-q", "--no-edit", "int-01-x");
+    git(three, "merge", "-q", "--no-edit", "int-02-x");
+    return { ...made, triples: (...ids) => ids.flatMap((id) => made.batch.slice(3 * (id - 1), 3 * id)) };
+  };
+  await t.test("the branch that holds the others is a fast-forward", () => {
+    const { repo, worktrees, runLog, triples } = joined();
+    const merged = run(repo, "merge", "int-03-x", "int-01-x", "int-02-x");
+    assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+    const finished = run(repo, "finish", runLog, ...triples(3, 1, 2));
+    assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+    const head = git(repo, "rev-parse", "HEAD").slice(0, 7);
+    assert.deepEqual(mergesRows(runLog), [
+      `| 03 | int-03-x | fast-forward | ${head} | pass | <minutes> |`,
+      `| 01 | int-01-x | within 03 | ${head} | pass | 0 |`,
+      `| 02 | int-02-x | within 03 | ${head} | pass | 0 |`,
+    ]);
+    assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [false, false, false]);
+  });
+  await t.test("a branch that conflicts on its own comes in with a later one that settled the conflict", () => {
+    const { repo, worktrees, runLog, triples } = joined();
+    commit(repo, "a.txt", "integration\n");
+    spawnSync("git", ["merge", "-q", "int"], { cwd: worktrees[2], env });
+    commit(worktrees[2], "a.txt", "both\n");
+    const merged = run(repo, "merge", "int-01-x", "int-02-x", "int-03-x");
+    assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+    assert.match(merged.stdout, /int-01-x is now in int, within another branch of this batch/);
+    const [last, second] = git(repo, "log", "--first-parent", "--format=%H", "-n", "2").split("\n").map((sha) => sha.slice(0, 7));
+    assert.equal(run(repo, "finish", runLog, ...triples(1, 2, 3)).status, 0);
+    assert.deepEqual(mergesRows(runLog), [
+      `| 02 | int-02-x | merge | ${second} | pass (batch ${last}) | 0 |`,
+      `| 03 | int-03-x | merge | ${last} | pass | <minutes> |`,
+      `| 01 | int-01-x | within 03 | ${last} | pass | 0 |`,
+    ]);
+  });
+  await t.test("when the suite fails on that merge, the tickets within it are reset with it", () => {
+    const { repo, worktrees, runLog, triples } = joined({ suite: markerSuite, tickets: 4 });
+    commit(worktrees[3], "d.txt", "d\n");
+    commit(worktrees[2], "broken.txt", "x\n");
+    run(repo, "merge", "int-04-x", "int-03-x", "int-01-x", "int-02-x");
+    const finished = run(repo, "finish", runLog, ...triples(4, 3, 1, 2));
+    assert.equal(finished.status, 1);
+    assert.match(finished.stdout, /^03 merge .*broke the suite/m);
+    assert.match(finished.stdout, /^01 within 03: .*merge it again with 03$/m);
+    assert.match(finished.stdout, /^02 within 03: .*merge it again with 03$/m);
+    assert.deepEqual(mergesRows(runLog).map((row) => row.slice(0, 6)), ["| 04 |"]);
+    assert.deepEqual(worktrees.map((worktree) => existsSync(worktree)), [true, true, true, false]);
+  });
+});
+
 test("finish refuses a run log whose Facts block lacks the suite command, and records nothing", () => {
   const { repo, worktree, runLog } = setup();
   writeFileSync(runLog, LOG("- Remote: none"));

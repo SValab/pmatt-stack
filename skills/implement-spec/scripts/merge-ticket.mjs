@@ -62,16 +62,23 @@ const mergeOne = (ticketBranch, branch, mayFastForward) => {
   return false;
 };
 
+const isIn = (ticketBranch, commit) => git("merge-base", "--is-ancestor", ticketBranch, commit).ok;
+
 const merge = (ticketBranches) => {
   if (!ticketBranches.length) return usage();
   const branch = gitValue("symbolic-ref", "--short", "HEAD");
   for (const ticketBranch of ticketBranches) {
     if (!git("rev-parse", "--verify", "--quiet", `refs/heads/${ticketBranch}`).ok) throw new MergeError(`No branch ${ticketBranch}.`);
-    if (git("merge-base", "--is-ancestor", ticketBranch, "HEAD").ok) throw new MergeError(`${ticketBranch} is already in ${branch}.`);
+    if (isIn(ticketBranch, "HEAD")) throw new MergeError(`${ticketBranch} is already in ${branch}.`);
   }
-  let merged = 0;
-  for (const ticketBranch of ticketBranches) if (mergeOne(ticketBranch, branch, merged === 0)) merged++;
-  return merged === ticketBranches.length ? 0 : CONFLICT;
+  const merged = new Set();
+  for (const ticketBranch of ticketBranches) {
+    if (!isIn(ticketBranch, "HEAD") && mergeOne(ticketBranch, branch, merged.size === 0)) merged.add(ticketBranch);
+  }
+  const rest = ticketBranches.filter((ticketBranch) => !merged.has(ticketBranch));
+  const within = rest.filter((ticketBranch) => isIn(ticketBranch, "HEAD"));
+  for (const ticketBranch of within) console.log(`${ticketBranch} is now in ${branch}, within another branch of this batch`);
+  return within.length === rest.length ? 0 : CONFLICT;
 };
 
 const short = (sha) => sha.slice(0, 7);
@@ -80,26 +87,33 @@ const belowMergersFixes = (head, ticketBranch) => {
   let commit = head;
   for (;;) {
     const parents = gitValue("rev-list", "--parents", "-n", "1", commit).split(" ").slice(1);
-    if (parents.length !== 1 || !git("merge-base", "--is-ancestor", ticketBranch, parents[0]).ok) return commit;
+    if (parents.length !== 1 || !isIn(ticketBranch, parents[0])) return commit;
     commit = parents[0];
   }
 };
 
 const mergesOf = (tickets, head) => {
-  let commit = tickets.length === 1 ? belowMergersFixes(head, tickets[0].ticketBranch) : head;
+  const left = tickets.map((ticket) => ({ ...ticket, tip: gitValue("rev-parse", ticket.ticketBranch) }));
+  const holder = left.find(({ ticketBranch }) => left.every(({ tip }) => isIn(tip, ticketBranch)));
+  let commit = holder ? belowMergersFixes(head, holder.ticketBranch) : head;
   const merges = [];
-  for (let k = tickets.length - 1; k >= 0; k--) {
-    const ticket = tickets[k];
-    const tip = gitValue("rev-parse", ticket.ticketBranch);
+  const take = (isMerge, kind) => {
+    const at = left.findLastIndex(isMerge);
+    if (at === -1) return false;
+    const [ticket] = left.splice(at, 1);
+    merges.unshift({ ...ticket, kind, sha: commit, within: [] });
+    return true;
+  };
+  while (left.length) {
+    if (take(({ tip }) => tip === commit, "fast-forward")) break;
     const parents = gitValue("rev-list", "--parents", "-n", "1", commit).split(" ").slice(1);
-    if (parents.length === 2 && parents[1] === tip) {
-      merges.unshift({ ...ticket, kind: "merge", sha: commit });
-      commit = parents[0];
-    } else if (k === 0 && commit === tip) {
-      merges.unshift({ ...ticket, kind: "fast-forward", sha: commit });
-    } else {
-      throw new MergeError(`${short(commit)} is neither ${ticket.ticketBranch} nor its merge commit. Run finish right after merge, with the batch in merge order.`);
-    }
+    if (parents.length !== 2 || !take(({ tip }) => tip === parents[1], "merge")) break;
+    commit = parents[0];
+  }
+  for (const ticket of left) {
+    const outer = merges.find(({ tip }) => isIn(ticket.tip, tip));
+    if (!outer) throw new MergeError(`${short(commit)} is neither ${ticket.ticketBranch} nor its merge commit, and no other branch of this batch holds ${ticket.ticketBranch}. Run finish right after merge, with the same batch.`);
+    outer.within.push(ticket);
   }
   return merges;
 };
@@ -166,8 +180,10 @@ const settle = (job, merges, run) => {
   const notes = confirmed.note ? [confirmed.note] : [];
   const tip = gitValue("rev-parse", "HEAD");
   refuseNewerCommits(run, confirmed.hasCommitted ? gitValue("rev-parse", `${tip}^`) : tip);
-  const rows = merges.map((entry) => {
-    const [suite, minutes] = entry === last ? [run.suite, run.minutes] : [`pass (batch ${sha})`, "0"];
+  const rows = merges.flatMap((merged) => {
+    const [suite, minutes] = merged === last ? [run.suite, run.minutes] : [`pass (batch ${sha})`, "0"];
+    return [{ entry: merged, suite, minutes }, ...merged.within.map((ticket) => ({ entry: { ...ticket, kind: `within ${merged.ticket}`, sha: merged.sha }, suite, minutes: "0" }))];
+  }).map(({ entry, suite, minutes }) => {
     const recorded = node("run-log.mjs", job.runLog, "add-merge", entry.ticket, entry.ticketBranch, entry.kind, short(entry.sha), suite, minutes);
     return { entry, suite, minutes, recorded: recorded.ok ? [] : [`run log not updated: ${recorded.out}`] };
   });
@@ -212,13 +228,14 @@ const bisect = async (job, merges, headRun) => {
   const reset = git("reset", "-q", "--keep", target);
   if (!reset.ok) throw new MergeError(`${culprit.ticket} broke the suite, log ${badRun.log}; git reset --keep ${short(target)} failed, so nothing was recorded: ${reset.out}`);
   const resetNote = `${job.branch} reset to ${short(target)}`;
+  const undone = (entry, line) => [
+    { ok: false, line },
+    ...entry.within.map(({ ticket }) => ({ ok: false, line: `${ticket} within ${entry.ticket}: ${resetNote}, merge it again with ${entry.ticket}` })),
+  ];
   return [
     ...(good ? settle(job, merges.slice(0, good), goodRun) : []),
-    {
-      ok: false,
-      line: `${culprit.ticket} ${culprit.kind} ${short(culprit.sha)}: suite ${badRun.suite} in ${badRun.minutes} min, log ${badRun.log}; broke the suite; ${resetNote}, merge it again after a fix`,
-    },
-    ...merges.slice(bad).map((entry) => ({ ok: false, line: `${entry.ticket} ${entry.kind} ${short(entry.sha)}: not tested on its own; ${resetNote}, merge it again` })),
+    ...undone(culprit, `${culprit.ticket} ${culprit.kind} ${short(culprit.sha)}: suite ${badRun.suite} in ${badRun.minutes} min, log ${badRun.log}; broke the suite; ${resetNote}, merge it again after a fix`),
+    ...merges.slice(bad).flatMap((entry) => undone(entry, `${entry.ticket} ${entry.kind} ${short(entry.sha)}: not tested on its own; ${resetNote}, merge it again`)),
   ];
 };
 
