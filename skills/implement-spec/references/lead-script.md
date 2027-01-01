@@ -80,7 +80,7 @@ One finding of another kind, or a merge with conflicts, makes the whole pass an 
 
 Take the first case that fits each test that still lacks a proof:
 
-- **It covers no key rule.** It needs no proof.
+- **It covers no key rule.** Start the review, and put the test in `extra/fix-<ticket>.md` for the fix pass. Start no fix pass for it alone.
 - **Its break needs the running app.** Give the break to the next job that holds the slot, and name that job to the reviewers.
 - **Your own subagent built the ticket.** Send it the lines with SendMessage, and start the review when each test has caught a break.
 - **A job on a worker built the ticket.** Start the review at once, tell the reviewers which tests are known to lack a proof, and put each one in `extra/fix-<ticket>.md` beside the review's findings. One fix pass then does both.
