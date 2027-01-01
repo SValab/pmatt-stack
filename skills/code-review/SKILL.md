@@ -82,7 +82,7 @@ Spawn both sub-agents together, in the foreground, with the Agent tool's default
 **The Standards prompt** adds:
 
 - The standards-source files from step 3, plus the smell baseline and the sorting rules from step 3, pasted in full (the sub-agent has no other access to them).
-- The brief: "Report, per file or hunk where relevant, (a) every place the diff violates a documented standard, citing the standard's file and rule, and (b) any baseline smell you spot, with its name and the quoted hunk. Sort each finding by the sorting rules and the limits in `garden-within-the-diff.md`, then start the finding with its kind in brackets: `[blocking]`, `[garden]`, or `[follow-up]`."
+- The brief: "Report, per file or hunk where relevant, (a) every place the diff violates a documented standard, citing the standard's file and rule, (b) any baseline smell you spot, with its name and the quoted hunk, and (c) each test assertion that the diff removes, loosens, or skips, whether or not a report mentions it, unless the diff adds a check at least as strong, or deliberately changes the behaviour that the assertion checked. Each (c) finding is `[blocking]`. Sort every other finding by the sorting rules and the limits in `garden-within-the-diff.md`, then start the finding with its kind in brackets: `[blocking]`, `[garden]`, or `[follow-up]`."
 
 **The Spec prompt** adds:
 
