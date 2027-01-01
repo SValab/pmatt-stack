@@ -63,6 +63,13 @@ node <dir>/scripts/machine.mjs exec DANTE -- npm test
 - **How to write the command.** One argument is a line for Bash, such as `-- ". scripts/env.sh && npm test"`. Several arguments reach the command with their spaces, quotes, and `$` as you wrote them. On Windows, Git Bash still turns an argument such as `/api/users` or `--url=/x` into a Windows path, so give such a command as one line that starts with `MSYS_NO_PATHCONV=1`, as in `-- "MSYS_NO_PATHCONV=1 npm test /api/users"`. The command runs at the root of the repo, with the machine's `env` from the facts file. A worker gives it none of your own shell's variables, and the lead's own machine gives it all of them. Its output comes back as one stream, on stdout. What `exec` itself says is on stderr.
 - **Put the worker's own gate in front** of a heavy command: `-- node <gate script> --cores 14 -- npm test`, with the script's path on that machine.
 - **Which machine.** `any` in place of the name takes the first worker in `priority` that has room, and else the lead's own machine. A machine with a `session` takes no commands, because the message to its session brings back no exit code.
+- **Split a long command over the machines.** Give `any` one `--part <name>=<line for Bash>` for each part, in place of the command after `--`. Give each part its own name, of letters, digits, `-`, and `_`. A part cannot use `--needs`:
+
+  ```bash
+  node <dir>/scripts/machine.mjs exec any --part "static=npm run lint" --part "tests-1=npm test -- --shard=1/2" --part "tests-2=npm test -- --shard=2/2"
+  ```
+
+  All parts run at the same time on the same commit. Each part goes to the machine with room that has the fewest of these parts. On a tie, a worker comes before the lead's own machine. `exec` prints the output of each part in one piece when that part ends. The exit code is 0 only when every part passed. When one part failed and another gave no result, `exec` ends with the code of the failed part.
 - **A shared resource.** With `--needs <slot>`, the command waits for a slot, finds its number in `MULTI_MACHINE_SLOT`, and gives it back when it ends. Let the command first remove what an earlier job left in the slot.
 
 | Exit code | What it means |

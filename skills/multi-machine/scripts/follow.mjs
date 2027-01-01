@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { timesFor } from "./lease.mjs";
 
-export const follow = async ({ machine, commandFrom, leaseMs, retryMs }) => {
+export const follow = async ({ machine, commandFrom, leaseMs, retryMs, show = (output) => process.stdout.write(output) }) => {
   const { heartbeatMs, silentMs, giveUpMs } = timesFor(leaseMs);
   let received = 0;
   let lastAnswer = Date.now();
@@ -19,7 +19,7 @@ export const follow = async ({ machine, commandFrom, leaseMs, retryMs }) => {
     if (frame.output) {
       const output = Buffer.from(frame.output, "base64");
       received += output.length;
-      process.stdout.write(output);
+      show(output);
     }
     ended ??= frame.ended;
   };

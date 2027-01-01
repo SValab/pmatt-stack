@@ -29,6 +29,9 @@ const USAGE = `usage: node machine.mjs <command>, in any folder of the project o
                             runs one command on the last commit of this checkout, in a worktree there that stays for the next
                             run, and ends with the command's exit code, or with 125 when the command gave no result. One argument
                             is a line for Bash. "any" takes the first worker with room, or else the lead's own machine.
+  exec any [--repo <repo>] [--from <ref>] --part <name>=<line for Bash>...
+                            runs the parts of one command at the same time, spread over the machines, all on the same commit. It
+                            ends with the code of a part that failed, or else with 125 when a part gave no result.
   clean <machine> <job> [--worktree]
                             deletes a job folder there and here, and with --worktree also the branch and worktree there, once
                             the job has come back
@@ -359,9 +362,9 @@ const sendCommand = (machine, repo, sha, line) => {
   return (received) => (machine.ssh ? [sshCommand, ...sshArgs, machine.ssh, `node ${script} ${received}`] : [process.execPath, script, String(received)]);
 };
 
-const sendToAnyWorker = (send) => {
+const sendToAnyWorker = (send, isWanted = () => true) => {
   const { needs } = values;
-  let workers = inPriority().map(machineNamed).filter(({ ssh: host, session, slots }) => host && !session && (!needs || slots[needs]));
+  let workers = inPriority().map(machineNamed).filter((worker) => worker.ssh && !worker.session && (!needs || worker.slots[needs]) && isWanted(worker));
   if (facts.priority === "any") workers = bySpecs(workers.map((worker) => withRoom(worker)));
   for (const worker of workers) {
     const machine = worker.running ? worker : withRoom(worker);
@@ -396,7 +399,49 @@ const exec = async (target, words) => {
   const ended = await follow({ machine: machine.name, commandFrom, leaseMs: LEASE_MS, retryMs: RECONNECT_MS });
   if (ended.failed) fail(ended.failed);
   console.error(`exec: on ${machine.name} the command ended with ${ended.code} after ${ended.minutes.toFixed(1)} min`);
-  process.exitCode = ended.code === NO_RESULT || ended.code !== (ended.code & 255) ? 1 : ended.code;
+  process.exitCode = exitCodeOf(ended);
+};
+
+const exitCodeOf = ({ failed, code }) => {
+  if (failed) return NO_RESULT;
+  return code === NO_RESULT || code !== (code & 255) ? 1 : code;
+};
+
+const sendPart = (send, partsOn) => {
+  const lead = machineNamed(leadName);
+  const most = Math.max(...Object.keys(facts.machines).map(partsOn));
+  for (let parts = 0; parts <= most; parts += 1) {
+    const sent = sendToAnyWorker(send, ({ name }) => partsOn(name) === parts);
+    if (sent) return sent;
+    if (partsOn(leadName) === parts && !withRoom(lead).noRoom) break;
+  }
+  return sendTo(lead, send);
+};
+
+const execParts = async (parts) => {
+  const { repo, checkout } = checkoutOf(values.repo);
+  const sha = commitToRun(checkout, values.from);
+  const sentTo = [];
+  const partsOn = (name) => sentTo.filter((machine) => machine === name).length;
+  const ended = await Promise.all(parts.map(async ({ name, line }) => {
+    const { machine, commandFrom } = sendPart((to) => sendCommand(to, repo, sha, line), partsOn);
+    sentTo.push(machine.name);
+    console.error(`exec: runs ${name} of ${sha.slice(0, 10)} on ${machine.name}`);
+    const output = [];
+    const result = await follow({ machine: machine.name, commandFrom, leaseMs: LEASE_MS, retryMs: RECONNECT_MS, show: (bytes) => output.push(bytes) });
+    process.stdout.write(Buffer.concat([Buffer.from(`== ${name} on ${machine.name}\n`), ...output]));
+    return { ...result, name, machine: machine.name };
+  }));
+  for (const { name, machine, failed, code, minutes } of ended) {
+    console.error(failed ? `exec: ${name} on ${machine} gave no result: ${failed}` : `exec: ${name} on ${machine} ended with ${code} after ${minutes.toFixed(1)} min`);
+  }
+  const codes = ended.map(exitCodeOf);
+  process.exitCode = codes.find((code) => code !== 0 && code !== NO_RESULT) ?? Math.max(...codes);
+};
+
+const partFrom = (text) => {
+  const [, name, line] = /^([\w-]+)=([^]*\S[^]*)$/.exec(text) ?? fail(`write a part as <name>=<command>, not ${text}`);
+  return { name, line };
 };
 
 const dash = isExec ? process.argv.indexOf("--") : -1;
@@ -405,6 +450,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     repo: { type: "string" }, from: { type: "string" }, needs: { type: "string" },
+    ...(isExec && { part: { type: "string", multiple: true } }),
     ...(!isExec && {
       brief: { type: "string" }, branch: { type: "string" }, report: { type: "string" }, model: { type: "string" },
       file: { type: "string", multiple: true }, collect: { type: "string", multiple: true }, quiet: { type: "string" }, worktree: { type: "boolean" },
@@ -419,6 +465,12 @@ const thisMachine = Object.keys(facts.machines).find((key) => key.toLowerCase() 
 if (["place", "run", "exec"].includes(command) && facts.machines[thisMachine]?.ssh) fail(`${thisMachine} is a worker. Only ${leadName} hands out jobs`);
 try {
   if (command === "check") check(positionals.slice(1));
+  else if (isExec && values.part) {
+    if (target !== "any" || dash !== -1 || name || values.needs) fail("--part goes with any, and without --needs or a command after --");
+    const parts = values.part.map(partFrom);
+    if (new Set(parts.map((part) => part.name)).size < parts.length) fail("two parts have the same name");
+    await execParts(parts);
+  }
   else if (isExec && (dash === -1 || name || !process.argv.slice(dash + 1).join("").trim())) fail("put the command after --, as in: exec <machine> -- <command> [args...]");
   else if (isExec) await exec(target ?? fail("name a machine, or any"), process.argv.slice(dash + 1));
   else if (command === "place" && target && values.lead) place(positionals.slice(1).map(jobFrom), values.lead.filter((job) => job !== "none").map(jobFrom));

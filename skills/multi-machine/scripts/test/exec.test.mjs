@@ -173,6 +173,9 @@ test("a run whose command gave no result ends with 125 and says why", (t) => {
   refused(["--", "true"], "name a machine, or any");
   for (const args of [["true"], ["ls", "--", "true"], ["--", ""], ["--", " ", ""]]) refused(["BOX", ...args], "put the command after --");
   for (const option of ["--typo", "--branch", "--with"]) refused(["BOX", option, "main", "--", "true"], `Unknown option '${option}'`);
+  for (const args of [["BOX", "--part", "a=true"], ["any", "--part", "a=true", "--", "true"], ["any", "--needs", "stack", "--part", "a=true"]]) refused(args, "--part goes with any");
+  for (const part of ["true", "a=", "two words=true"]) refused(["any", "--part", part], "write a part as <name>=<command>");
+  refused(["any", "--part", "a=true", "--part", "a=false"], "two parts have the same name");
   refused(["BOX", "--from", "gone", "--", "true"], "git rev-parse");
   writeFileSync(`${root}/off`, "");
   refused(["BOX", "--", "true"], "BOX takes no job now: no answer from BOX");
@@ -343,6 +346,41 @@ test("any sends a command that needs a slot only to a machine with a free one", 
     writeFileSync(`${root}/go`, "");
     assert.equal(await holder.ended, 0);
   }
+});
+
+test("parts run at the same time on the machines with the fewest parts, and each part shows its output in one piece", (t) => {
+  const { root, exec } = setUp(t);
+  const names = ["a", "b", "c"];
+  const waitForAll = names.map((name) => `until [ -e ${root}/${name} ]; do sleep 0.1; done`).join("; ");
+  const { status, stdout, stderr } = exec("any", ...names.flatMap((name) => ["--part", `${name}=echo ${name} one; touch ${root}/${name}; ${waitForAll}; echo ${name} two; pwd`]));
+  assert.equal(status, 0, stderr);
+  const shown = Object.fromEntries([...stdout.matchAll(/^== (\w) on (\w+)\n(\w) one\n\3 two\n.*\/(lead|worker)\/\.worktrees\/app\/exec-\d\n/gm)].map(([, part, machine, , hub]) => [part, [machine, hub]]));
+  assert.deepEqual(shown, { a: ["BOX", "worker"], b: ["LEAD", "lead"], c: ["BOX", "worker"] }, stdout);
+});
+
+test("while the lead has no room, the parts still spread over the workers", (t) => {
+  const { root, lead, worker, exec } = setUp(t, { box: { maxJobs: 4 } });
+  cpSync(worker, `${root}/second`, { recursive: true });
+  const file = `${lead}/docs/agents/machines.md`;
+  const facts = JSON.parse(readFileSync(file, "utf8").split("```json")[1].split("```")[0]);
+  facts.machines.LEAD.maxJobs = 0;
+  facts.machines.SECOND = { ...facts.machines.BOX, hub: `${root}/second` };
+  facts.priority.push("SECOND");
+  writeFileSync(file, `\`\`\`json\n${JSON.stringify(facts)}\n\`\`\`\n`);
+  const { status, stderr } = exec("any", ...["a", "b", "c", "d"].flatMap((name) => ["--part", `${name}=true`]));
+  assert.equal(status, 0, stderr);
+  assert.deepEqual([...stderr.matchAll(/runs (\w) of \w+ on (\w+)/g)].map(([, part, machine]) => `${part} ${machine}`), ["a BOX", "b SECOND", "c BOX", "d SECOND"]);
+});
+
+test("a part that failed decides the exit code, before a part that gave no result", (t) => {
+  const { exec } = setUp(t, { repo: { prepare: "case $PWD in */worker/*) exit 3;; esac" } });
+  const onWorkerWithoutResult = ["--part", "lost=true"];
+  const onLead = (command) => exec("any", ...onWorkerWithoutResult, "--part", `checks=${command}`);
+  const failed = onLead("echo broken; exit 7");
+  assert.equal(failed.status, 7);
+  assert.match(failed.stdout, /^== checks on LEAD\nbroken$/m);
+  assert.match(failed.stderr, /lost on BOX gave no result: prepare ended with 3[^]*checks on LEAD ended with 7/);
+  assert.equal(onLead("true").status, 125);
 });
 
 test("a machine at its Claude usage limit still runs a command", (t) => {

@@ -59,6 +59,14 @@ With worker machines, let the suite run on one of them, through the `exec` comma
 
 The single quotes keep all of a Full run such as `npm run lint && npm test` in the gate: without them, Bash ends the gate's command at `&&`. The gate runs that line with the machine's default shell, which is `cmd` on Windows. When the Full run itself holds a quote, put it in a script.
 
+When one Full run takes more than about 5 minutes and two or more machines have room, split it into parts that run at the same time. Put the Static run, which is the checks without tests, in one part, and one shard of the tests in each of the other parts. Give each part its own gate:
+
+```
+- Suite command: `node <multi-machine>/scripts/machine.mjs exec any --part "static=node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the Static run>'" --part "tests-1=node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the tests, shard 1 of 2>'" --part "tests-2=node <dir>/scripts/heavy-gate.mjs --cores <workers> --timeout <minutes> -- '<the tests, shard 2 of 2>'"`
+```
+
+Together, the parts must run everything that the Full run runs. Before the first merge, add up the tests that the shards run, and compare the total with the number of tests in one Full run. Time the split command and the unsplit command once each, and keep the faster one.
+
 `any` can fall back to the lead's own machine, so use it only when the gate script has the same path on every machine. Leave the dependency install out of the command, because the `prepare` command in the facts file of the machines runs it.
 
 Change the three tables only with `node <dir>/scripts/run-log.mjs <run-log.md> <command> <args>`. Run it with no arguments to print each command's arguments. `lead.mjs` writes this plugin's commit in the `Plugin` column, so that a later comparison knows which version built a ticket. In a log without that column, the script leaves the commit out. `merge-ticket.mjs finish` runs `add-merge` for you. `cite <rule> <ticket>` records that a blocking finding on that ticket cited that written rule, and prints how many tickets have cited it. `rules` prints the cited rules with their tickets, or `none`. `agent <agent-id or job>` prints one agent's row as JSON.
